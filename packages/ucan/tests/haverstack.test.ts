@@ -26,6 +26,12 @@ const BOTH = [
 const issue = (issuer: TestSigner, overrides: Partial<DelegationOptions> = {}) =>
   issueAny(issuer, { pol: BOTH, ...overrides });
 
+/** The CIDs the stack's live revocations name. */
+const revokedCids = async (stack: Stack) =>
+  (await stack.query({ filter: { typeId: '_revocation@1' } })).records.map(
+    (r) => (r.content as { cid: string }).cid,
+  );
+
 const openStack = async (ownerDid: string) =>
   Stack.open(await MemoryAdapter.open({ ownerEntityId: ownerDid }), {
     verifyDelegation: delegationVerifier(),
@@ -72,10 +78,8 @@ describe('a stack opened with delegationVerifier()', () => {
       principalId: app.did,
       expiresAt: new Date(2e9 * 1000),
     });
-    expect(verified.families).toEqual([
-      { baseId: 'com.example.test/note', verbs: ['create', 'read', 'update', 'delete'] },
-      { baseId: 'com.example.test/comment', verbs: ['create', 'read', 'update', 'delete'] },
-    ]);
+    expect(verified.families).toEqual(['com.example.test/note', 'com.example.test/comment']);
+    expect(verified.verbs).toEqual(['create', 'read', 'update', 'delete']);
   });
 
   it('refuses a chain to another key, a key delegating to itself, and bytes that are no chain', async () => {
@@ -178,8 +182,8 @@ describe('revoking through the stack', () => {
       stack.verifyDelegationChain(chain, { principalId: device.did }),
     ).resolves.toBeDefined();
     for (const issuer of [member, app]) {
-      const record = await stack.asEntity(issuer.did).revokeDelegation!(chain);
-      expect(record.content).toEqual({ cid: leaf.cid });
+      await stack.asEntity(issuer.did).revokeDelegation!(chain);
+      expect(await revokedCids(stack)).toEqual([leaf.cid]);
     }
     await expect(stack.verifyDelegationChain(chain, { principalId: device.did })).rejects.toThrow(
       DelegationRefusedError,
@@ -197,8 +201,8 @@ describe('revoking through the stack', () => {
     const later = await issue(member, { audience: app.did, nbf: now + 3600 });
     const past = await issue(member, { audience: app.did, exp: now - 3600 });
     for (const d of [later, past]) {
-      const record = await stack.asEntity(member.did).revokeDelegation!([d.bytes]);
-      expect(record.content).toEqual({ cid: d.cid });
+      await stack.asEntity(member.did).revokeDelegation!([d.bytes]);
+      expect(await revokedCids(stack)).toContain(d.cid);
     }
     const forged = new Uint8Array(later.bytes);
     forged[forged.length - 1]! ^= 1;
@@ -279,9 +283,12 @@ describe('what a chain allows', () => {
   const member = makeSigner();
   const app = makeSigner();
   const device = makeSigner();
-  const allowed = async (chain: Uint8Array[], audience = app.did) =>
-    (await (await openStack(owner.did)).verifyDelegationChain(chain, { principalId: audience }))
-      .families;
+  const allowed = async (chain: Uint8Array[], audience = app.did) => {
+    const verified = await (
+      await openStack(owner.did)
+    ).verifyDelegationChain(chain, { principalId: audience });
+    return verified.families!.map((baseId) => ({ baseId, verbs: verified.verbs }));
+  };
   const note = (family: string) => [['==', '.baseId', family]];
 
   it('is the families its links name, intersected, with the verbs every command covers', async () => {
@@ -325,7 +332,7 @@ describe('what a chain allows', () => {
   it('does not bear on revoking', async () => {
     const stack = await openStack(owner.did);
     const unnamed = await issueAny(member, { audience: app.did, cmd: '/haverstack/record' });
-    const record = await stack.asEntity(member.did).revokeDelegation!([unnamed.bytes]);
-    expect(record.content).toEqual({ cid: unnamed.cid });
+    await stack.asEntity(member.did).revokeDelegation!([unnamed.bytes]);
+    expect(await revokedCids(stack)).toEqual([unnamed.cid]);
   });
 });

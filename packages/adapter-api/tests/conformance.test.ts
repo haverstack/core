@@ -959,13 +959,13 @@ describe('revocation fixtures', () => {
 
       const chain = fixture.requestBody!.delegationChain.map(base64urlDecode);
       const attempt = adapter.revokeDelegation!(chain);
-      const body = fixture.responseBody!;
-      if ('error' in body) {
+      const body = fixture.responseBody;
+      if (body) {
         await expect(attempt).rejects.toBeInstanceOf(
           ERROR_CLASS_FOR_CODE[body.error.code as never],
         );
       } else {
-        expect((await attempt).content).toEqual(body.content);
+        expect(await attempt).toBeUndefined();
       }
 
       const [url, init] = mockFetch.mock.lastCall as [string, RequestInit];

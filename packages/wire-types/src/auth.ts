@@ -50,7 +50,7 @@ export function supportsDelegation(
 /**
  * The request bodies, re-exported from `@haverstack/core/wire`, whose
  * parsers return them — one definition, as with `parseDate`. `POST
- * /revocations` answers 201 with the `_revocation` record.
+ * /revocations` answers 204: the revoker cannot read what it wrote.
  */
 export type {
   WireAuthChallengeRequest,

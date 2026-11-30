@@ -61,7 +61,7 @@ authorizes(chain, '/haverstack/record/read', { baseId: 'commons/note' }); // tru
 
 ## Serving delegated sessions
 
-A server opens its stack with `delegationVerifier()`. The stack then validates the chain a session carries on every operation, with its own revocations, so a server never handles a verified delegation itself:
+A server opens its stack with `delegationVerifier()`. The stack then checks the chain a session carries on every operation, against its own clock and revocations, so a server never handles a verified delegation itself:
 
 ```ts
 import { delegationVerifier, didVerifier } from '@haverstack/ucan';
@@ -84,9 +84,9 @@ const scoped = stack.asActor(await tokens.lookupToken(bearer));
 
 Answer `DelegationRefusedError` with `invalid_delegation` at `/auth/token` and with 401 on any other request. Passing the same `resolveKey` to both means a server authenticates as principals exactly the identities it accepts as issuers.
 
-Haverstack's commands mirror its grant actions: `/haverstack/record/create`, `/haverstack/record/read`, `/haverstack/record/update` and `/haverstack/record/delete`, each with `{ baseId }` as the arguments a policy constrains. `/haverstack/record` covers all four and will never cover more, so delegating it can't later grant something new. A chain must name the families it allows, as a grant does: each link's policy is empty or `[['==', '.baseId', family]]`, or an `or` of those, and at least one link names them, so `delegationVerifier()` refuses a pattern like `like`. The delegation counts on the app's side of the stack's permission check, beside grants naming the app, and never reaches further than the subject's own grants. A did:key link's signature is checked once and remembered by CID, so revalidating on every operation costs only the time bounds and the revocation check.
+Haverstack's commands mirror its grant actions: `/haverstack/record/create`, `/haverstack/record/read`, `/haverstack/record/update` and `/haverstack/record/delete`, each with `{ baseId }` as the arguments a policy constrains. `/haverstack/record` covers all four and will never cover more, so delegating it can't later grant something new. A chain must name the families it allows, as a grant does: each link's policy is empty or `[['==', '.baseId', family]]`, or an `or` of those, and at least one link names them, so `delegationVerifier()` refuses a pattern like `like`. The delegation counts on the app's side of the stack's permission check, beside grants naming the app, and never reaches further than the subject's own grants. `delegationVerifier()` reads what a chain is; the stack checks its time bounds and its own revocations, so the verifier keeps no clock and no revocation list. A did:key link's signature is checked once and remembered by CID, up to a bound, so reading a chain on every operation stays cheap.
 
-A delegation's issuer, or the owner, revokes it with `revokeDelegation(chain)`, served as `POST /revocations`. The verifier validates that chain too, but for its time bounds, so the stack knows who issued each link. See [Access control § Revoking a delegation](../../docs/spec/access-control.md#revoking-a-delegation).
+A delegation's issuer, or the owner, revokes it with `revokeDelegation(chain)`, served as `POST /revocations`. The verifier reads that chain too, so the stack knows who issued each link. See [Access control § Revoking a delegation](../../docs/spec/access-control.md#revoking-a-delegation).
 
 ## Readings of the spec
 

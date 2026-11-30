@@ -1,5 +1,5 @@
-import type { WireError, WireRecord, WireRevocationRequest } from '@haverstack/wire-types';
-import { AUTH_FIXTURE_DELEGATION, AUTH_FIXTURE_SUBJECT_DID } from './auth.js';
+import type { WireError, WireRevocationRequest } from '@haverstack/wire-types';
+import { AUTH_FIXTURE_DELEGATION } from './auth.js';
 import type { ConformanceFixture } from './types.js';
 
 // POST /revocations withdraws a delegation: the owner, or an identity that
@@ -11,33 +11,22 @@ import type { ConformanceFixture } from './types.js';
 /** The CID of AUTH_FIXTURE_DELEGATION, which a revocation of it names. */
 export const AUTH_FIXTURE_DELEGATION_CID = 'zdpuAyHgSVWpaZyMo36Pfq4oanEXU1CMNi67EagHapZ3jvBp5';
 
-export const revocationFixtures: ConformanceFixture<
-  WireRevocationRequest,
-  WireRecord | WireError
->[] = [
+export const revocationFixtures: ConformanceFixture<WireRevocationRequest, WireError>[] = [
   {
     name: 'revocation-by-issuer',
     description:
       'POST /revocations from AUTH_FIXTURE_SUBJECT_DID, which issued AUTH_FIXTURE_DELEGATION, ' +
-      'answers 201 with the _revocation record naming its CID, attributed to the revoker. From ' +
+      'answers 204: the revoker writes a _revocation record naming its CID, attributed to it, ' +
+      'and is shown nothing, since it cannot read that family. Revoking a revoked delegation ' +
+      'again answers the same and writes nothing. From ' +
       'then on no chain through that delegation validates on this stack, and every session ' +
       'resting on one is refused with 401. The record is the stack owner’s to delete; the ' +
-      'revoker cannot lift it. The chain must validate but for its time bounds, so a ' +
-      'delegation can be revoked before it starts or after it ends.',
+      'revoker cannot lift it. Only the chain’s signatures and links are checked, so a ' +
+      'delegation can be revoked whatever it allows, before it starts or after it ends.',
     method: 'POST',
     path: '/revocations',
     requestBody: { delegationChain: [AUTH_FIXTURE_DELEGATION] },
-    responseStatus: 201,
-    responseBody: {
-      id: '1hk153x0000r',
-      typeId: '_revocation@1',
-      createdAt: '2024-01-01T00:00:00.000Z',
-      updatedAt: '2024-01-01T00:00:00.000Z',
-      content: { cid: AUTH_FIXTURE_DELEGATION_CID },
-      version: 1,
-      createdBy: { subjectId: AUTH_FIXTURE_SUBJECT_DID },
-      updatedBy: { subjectId: AUTH_FIXTURE_SUBJECT_DID },
-    },
+    responseStatus: 204,
   },
   {
     name: 'revocation-not-an-issuer',
@@ -52,14 +41,15 @@ export const revocationFixtures: ConformanceFixture<
     responseBody: {
       error: {
         code: 'permission',
-        message: 'Only the owner or an issuer in its chain may revoke a delegation',
+        message:
+          'Only the owner or an issuer in its chain, acting as itself, may revoke a delegation',
       },
     },
   },
   {
     name: 'revocation-chain-invalid',
     description:
-      'POST /revocations whose chain does not validate — malformed, badly signed, or not ' +
+      'POST /revocations whose chain does not hold — malformed, badly signed, or not ' +
       'linked from its subject — answers 400 with code "bad_request". A revoker never names ' +
       'links it could not have signed. A refused chain here is a bad request, not a 401: the ' +
       'session itself authenticated.',

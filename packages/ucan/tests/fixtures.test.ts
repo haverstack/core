@@ -35,9 +35,8 @@ describe('delegation fixtures', () => {
     ).verifyDelegationChain([decode(AUTH_FIXTURE_DELEGATION)], { principalId: AUTH_FIXTURE_DID });
     expect(accepted.subjectId).toBe(AUTH_FIXTURE_SUBJECT_DID);
     expect(accepted.expiresAt).toBeNull();
-    expect(accepted.families).toEqual([
-      { baseId: 'com.example/note', verbs: ['create', 'read', 'update', 'delete'] },
-    ]);
+    expect(accepted.families).toEqual(['com.example/note']);
+    expect(accepted.verbs).toEqual(['create', 'read', 'update', 'delete']);
     expect((fixture.responseBody as { subjectId: string }).subjectId).toBe(
       AUTH_FIXTURE_SUBJECT_DID,
     );
@@ -61,9 +60,10 @@ describe('delegation fixtures', () => {
     expect(d.cid).toBe(AUTH_FIXTURE_DELEGATION_CID);
     const stack = await openStack();
     const issued = revocationFixtures.find((f) => f.name === 'revocation-by-issuer')!;
-    const record = await stack.asEntity(AUTH_FIXTURE_SUBJECT_DID).revokeDelegation!(
+    await stack.asEntity(AUTH_FIXTURE_SUBJECT_DID).revokeDelegation!(
       issued.requestBody!.delegationChain.map(decode),
     );
-    expect(record.content).toEqual((issued.responseBody as { content: unknown }).content);
+    const [record] = (await stack.query({ filter: { typeId: '_revocation@1' } })).records;
+    expect(record!.content).toEqual({ cid: AUTH_FIXTURE_DELEGATION_CID });
   });
 });

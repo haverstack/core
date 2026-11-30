@@ -136,7 +136,8 @@ import {
   validateIdTimestampSkew,
   DEFAULT_ID_TIMESTAMP_SKEW_MS,
 } from './record-id.js';
-import { queryAllPages, lookupEntityByDid, isRevokedCid } from './reads.js';
+import { queryAllPages, lookupEntityByDid, findRevocation, loadRevokedCids } from './reads.js';
+import { assertDelegationHolds } from './delegations.js';
 import { contentEqual } from '../record-changes.js';
 import {
   assertAssociationSet,
@@ -390,21 +391,11 @@ export class Stack implements StackClient {
   }
 
   /**
-   * Whether the signed delegation `cid` names is revoked: a live
-   * `_revocation` Record names it. Every one counts, since each was
-   * written by the owner or checked by revokeDelegation() as it entered.
-   * See docs/spec/access-control.md § Revoking a delegation.
-   */
-  async isDelegationRevoked(cid: string): Promise<boolean> {
-    this.assertOpen();
-    return isRevokedCid(this, cid);
-  }
-
-  /**
    * The body of revokeDelegation(). The chain's signatures and links must
-   * hold, so no one revokes through links they could not have signed; the
-   * revoker's standing is checked here, where every
-   * non-owner revocation is written, so every stored one counts.
+   * hold, so no one revokes through links they could not have signed; what
+   * it allows and when don't bear on withdrawing it. The revoker's standing
+   * is checked here, where every non-owner revocation is written, so every
+   * stored one counts. A CID already revoked keeps its one revocation.
    */
   private async writeRevocation(
     verifier: DelegationVerifier,
@@ -414,7 +405,7 @@ export class Stack implements StackClient {
     this.assertOpen();
     let verified: VerifiedDelegation;
     try {
-      verified = await verifier(chain, { purpose: 'revoke' });
+      verified = await verifier(chain);
     } catch {
       throw new StackBadRequestError('The delegation chain does not validate');
     }
@@ -430,6 +421,8 @@ export class Stack implements StackClient {
       }
     }
     const cid = verified.links[verified.links.length - 1]!.cid;
+    const existing = await findRevocation(this, cid);
+    if (existing) return existing;
     return this.create<RevocationContent>(
       `${SYSTEM_TYPES.REVOCATION}@1`,
       { cid },
@@ -455,25 +448,44 @@ export class Stack implements StackClient {
   /**
    * Scope to a Session — a delegated app acting for its user, or a
    * TokenSession as StackTokenStore.lookupToken() returns it, which is what
-   * a server should pass at its request boundary. A chain is validated by
-   * verifyDelegationChain() on every operation of the view, not here.
+   * a server should pass at its request boundary. A chain is validated on
+   * every operation of the view, as verifyDelegationChain() does, not here.
    * See docs/spec/access-control.md § Signed delegations.
    */
   asActor(session: Session): ScopedStack {
     const { subjectId, principalId = subjectId } = normalizeActor(session)!;
-    return this.scope(principalId, subjectId, session.delegationChain ?? null);
+    const chain = session.delegationChain;
+    return this.scope(
+      principalId,
+      subjectId,
+      chain ? () => this.readDelegationChain(chain, { principalId, subjectId }) : null,
+    );
   }
 
   /**
    * Validate a delegation chain presented by the key that authenticated as
    * `principalId`, and, given `subjectId`, for that subject: what a server
    * runs at `/auth/token` before issuing a delegated token, and what every
-   * operation of a delegated view runs again. Revocation is this stack's
-   * own `_revocation` Records. Every refusal is DelegationRefusedError, a
-   * stack opened without `verifyDelegation` included.
-   * See docs/spec/access-control.md § Signed delegations.
+   * operation of a delegated view asks again. It holds when the verifier
+   * accepts it, it names its families, and now falls within its time
+   * bounds with no link revoked here. Every refusal is
+   * DelegationRefusedError, a stack opened without `verifyDelegation`
+   * included. See docs/spec/access-control.md § Signed delegations.
    */
   async verifyDelegationChain(
+    chain: readonly Uint8Array[],
+    expect: { principalId: EntityId; subjectId?: EntityId },
+  ): Promise<VerifiedDelegation> {
+    const verified = await this.readDelegationChain(chain, expect);
+    assertDelegationHolds(verified, await loadRevokedCids((q) => this.query(q)), Date.now());
+    return verified;
+  }
+
+  /**
+   * verifyDelegationChain() but for what moves after a chain is read, time
+   * and revocation, which a held authority snapshot checks itself.
+   */
+  private async readDelegationChain(
     chain: readonly Uint8Array[],
     expect: { principalId: EntityId; subjectId?: EntityId },
   ): Promise<VerifiedDelegation> {
@@ -483,10 +495,7 @@ export class Stack implements StackClient {
     }
     let verified: VerifiedDelegation;
     try {
-      verified = await this.delegationVerifier(chain, {
-        purpose: 'act',
-        isRevoked: (cid) => this.isDelegationRevoked(cid),
-      });
+      verified = await this.delegationVerifier(chain);
     } catch (cause) {
       throw new DelegationRefusedError('The delegation chain does not validate.', { cause });
     }
@@ -501,6 +510,11 @@ export class Stack implements StackClient {
     if (expect.subjectId !== undefined && verified.subjectId !== expect.subjectId) {
       throw new DelegationRefusedError('The delegation chain is from a different subject.');
     }
+    if (verified.families === null) {
+      throw new DelegationRefusedError(
+        'The delegation chain does not name the families it allows, as a grant does.',
+      );
+    }
     return verified;
   }
 
@@ -513,7 +527,7 @@ export class Stack implements StackClient {
   private scope(
     principalId: EntityId | null,
     subjectId: EntityId | null,
-    delegationChain: readonly Uint8Array[] | null = null,
+    delegation: (() => Promise<VerifiedDelegation>) | null = null,
   ): ScopedStack {
     this.assertOpen();
     const queryReadable = this.adapter.queryReadable?.bind(this.adapter);
@@ -535,7 +549,7 @@ export class Stack implements StackClient {
       stack: this,
       principalId,
       subjectId,
-      delegationChain,
+      delegation,
       idTimestampSkewMs: this.idTimestampSkewMsValue,
       adapter: this.adapter,
       changes: this.changes,

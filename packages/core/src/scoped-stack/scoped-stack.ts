@@ -32,7 +32,7 @@ import { validatePatchValues } from '../validate.js';
 import { ChangeEmitter, assertSinceUsable } from '../stack/changes.js';
 import { SYSTEM_TYPES } from '../types/index.js';
 import type {
-  RevocationContent,
+  VerifiedDelegation,
   ActorOptions,
   AppContent,
   AppId,
@@ -134,8 +134,8 @@ export type ScopedStackInit = {
   stack: Stack;
   principalId: EntityId | null;
   subjectId: EntityId | null;
-  /** The delegation chain the session carries, validated in each operation's snapshot. */
-  delegationChain: readonly Uint8Array[] | null;
+  /** Reads the session's delegation chain, or null when it carries none — see Stack.asActor(). */
+  delegation: (() => Promise<VerifiedDelegation>) | null;
   idTimestampSkewMs: number | null;
   /**
    * Bytes-storage primitive for putAttachment(), which composes bytes with
@@ -176,9 +176,7 @@ export class ScopedStack implements StackClient {
    * issued a link of it or is the owner. Present exactly when the Stack's
    * is. See docs/spec/access-control.md § Revoking a delegation.
    */
-  declare readonly revokeDelegation?: (
-    chain: readonly Uint8Array[],
-  ) => Promise<StackRecord & { content: RevocationContent }>;
+  declare readonly revokeDelegation?: (chain: readonly Uint8Array[]) => Promise<void>;
 
   /** Not callable from outside the package — see ScopedStackInit. */
   constructor(token: typeof scopeToken, init: ScopedStackInit) {
@@ -190,7 +188,7 @@ export class ScopedStack implements StackClient {
       init.stack,
       init.principalId,
       init.subjectId,
-      init.delegationChain,
+      init.delegation,
       init.queryReadable,
     );
     this.idTimestampSkewMs = init.idTimestampSkewMs;
@@ -208,7 +206,8 @@ export class ScopedStack implements StackClient {
     if (init.stack.revokeDelegation) {
       this.revokeDelegation = async (chain) => {
         this.requireActingAlone('A delegation is revoked by a key acting as itself');
-        return this.stack.revokeDelegation!(chain, this.actor);
+        // Nothing returned: the requester cannot read the family it writes.
+        await this.stack.revokeDelegation!(chain, this.actor);
       };
     }
     if (init.stack.head) {

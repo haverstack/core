@@ -55,49 +55,38 @@ export type Actor = {
 export type RecordVerb = 'create' | 'read' | 'update' | 'delete';
 
 /**
- * What a delegation verifier reports of a chain it accepted: whom it acts
- * for, through whom, until when, what it lets the principal do, and who
- * issued each link. See docs/spec/access-control.md § Signed delegations.
+ * What a delegation verifier reports of a chain whose signatures and links
+ * hold: whom it acts for, through whom, when, what it lets the principal
+ * do, and who issued each link. Whether it holds now — its time bounds and
+ * this stack's revocations — is core's to decide.
+ * See docs/spec/access-control.md § Signed delegations.
  */
 export type VerifiedDelegation = {
   subjectId: EntityId;
   principalId: EntityId;
+  /** The chain's latest start, or null if no link has one. */
+  notBefore: Date | null;
   /** The chain's earliest expiry, or null if no link expires. */
   expiresAt: Date | null;
   /**
-   * What the principal may do for its subject, named family by family as
-   * grants are: never a pattern, so the set needs no list of the stack's
-   * families to read.
+   * The families the principal may act on for its subject, named as a
+   * grant names one, or null where the chain doesn't name them that way:
+   * a chain is refused to act on unless it does.
    */
-  families: readonly { baseId: BaseId; verbs: readonly RecordVerb[] }[];
+  families: readonly BaseId[] | null;
+  /** The verbs allowed on every family named. */
+  verbs: readonly RecordVerb[];
   /** Each link, root first: the CID naming it and the identity that issued it. */
   links: readonly { cid: string; issuerId: EntityId }[];
 };
 
 /**
- * Why core asks. To `act`, a chain is checked whole, against this stack's
- * revocations. To `revoke` one of its delegations, only who signed each
- * link matters: a delegation can be withdrawn before it starts, after it
- * ends, and whatever it allows, so time bounds, revocations and authority
- * go unread and `families` is empty.
+ * Decodes an encoded delegation chain, root first, and checks its
+ * signatures and links, throwing to refuse it. Nothing about time or
+ * revocation: core decides those against its own clock and Records.
+ * `@haverstack/ucan`'s delegationVerifier() is one.
  */
-export type DelegationCheck =
-  | {
-      purpose: 'act';
-      /** Whether the delegation `cid` names is revoked on this stack. */
-      isRevoked: (cid: string) => Promise<boolean>;
-    }
-  | { purpose: 'revoke' };
-
-/**
- * Validates an encoded delegation chain, root first, throwing to refuse it.
- * Core supplies the revocation check, so the stack's own `_revocation`
- * Records always apply. `@haverstack/ucan`'s delegationVerifier() is one.
- */
-export type DelegationVerifier = (
-  chain: readonly Uint8Array[],
-  check: DelegationCheck,
-) => Promise<VerifiedDelegation>;
+export type DelegationVerifier = (chain: readonly Uint8Array[]) => Promise<VerifiedDelegation>;
 
 /**
  * An Actor as a request presents it: the identities, and the signed

@@ -800,13 +800,13 @@ How the identity that issued a delegation takes it back on this stack (see [Acce
 
 **The body is `{ "delegationChain": ["glhA…", …] }`**, base64url envelopes, root first, as on [`/auth/token`](#the-handshake); the delegation revoked is the last. `parseRevocationBody()` from `@haverstack/core/wire` reads it. The server passes the decoded chain to `ScopedStack.revokeDelegation()`, present on a stack opened with `verifyDelegation`, which decides the rest:
 
-| Status | Body          | When                                                                                                                                                |
-| ------ | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `201`  | the record    | The session's key, acting as itself, is the owner or issued a link of the chain. The body is the `_revocation` record naming the last link's CID.   |
-| `403`  | `permission`  | The key issued no link and is not the owner, or the session acts for someone else: revoking is the issuer's own act.                                |
-| `400`  | `bad_request` | The chain's signatures or links do not hold. What it allows, its time bounds and its revocations are not checked, so any delegation can be revoked. |
+| Status | Body          | When                                                                                                                                                                                                                 |
+| ------ | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `204`  | none          | The session's key, acting as itself, is the owner or issued a link of the chain. The `_revocation` naming the last link's CID is written, unless one already is. No body, since the revoker cannot read that family. |
+| `403`  | `permission`  | The key issued no link and is not the owner, or the session acts for someone else: revoking is the issuer's own act.                                                                                                 |
+| `400`  | `bad_request` | The chain's signatures or links do not hold. What it allows, its time bounds and its revocations are not checked, so any delegation can be revoked.                                                                  |
 
-A refused chain is a 400 here, not a 401: the session presenting it authenticated, and the chain is what it asks about rather than what it rests on. From the `201` on, every session resting on that delegation, or on one delegated from it, is answered 401.
+A refused chain is a 400 here, not a 401: the session presenting it authenticated, and the chain is what it asks about rather than what it rests on. From the `204` on, every session resting on that delegation, or on one delegated from it, is answered 401.
 
 ## Entity
 

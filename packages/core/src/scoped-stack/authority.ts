@@ -27,6 +27,7 @@ import { claimedFamilies, familyStanding, INSTALL_APP_LABEL, linkedIds } from '.
 import {
   findFirstMatch,
   loadGrantRecords,
+  loadRevokedCids,
   loadInstallRecords,
   loadRosterRoles,
   queryAllPages,
@@ -80,6 +81,25 @@ const VERBS: Record<RecordVerb, { any: GrantAction; own?: GrantAction; bit?: 're
 
 const ANYONE: AuthorityAssociation = { kind: 'anyone', label: 'read' };
 
+/**
+ * The family a grant conveys one of `actions` on, or null: how every grant
+ * the principal's or subject's side reads is judged, a delegation's
+ * included. See docs/spec/access-control.md § What a grant covers.
+ */
+function familyConveying(
+  grant: { baseId: unknown; actions: unknown },
+  actions: readonly GrantAction[],
+): BaseId | null {
+  // A stored baseId is judged by grantReach(), which refuses a versioned one.
+  const reach = grantReach(grant);
+  if (!reach) return null;
+  // grantType() refuses to write these, but a grant can reach evaluation
+  // another way — an unscoped write, an import, a delegation naming one —
+  // so refusing at the point of use is what makes the rule hold.
+  if (UNGRANTABLE_SYSTEM_TYPES.has(reach.familyId)) return null;
+  return actions.some((a) => grantConveys(reach.actions, a)) ? reach.familyId : null;
+}
+
 export class ScopeAuthority {
   constructor(
     private readonly stack: Stack,
@@ -87,8 +107,8 @@ export class ScopeAuthority {
     readonly principalId: EntityId | null,
     /** Whom this request acts for and attributes writes to — see ScopedStack.subjectId. */
     readonly subjectId: EntityId | null,
-    /** The delegation chain the session carries, read on the principal's side. */
-    private readonly delegationChain: readonly Uint8Array[] | null,
+    /** Reads the session's delegation chain, or null when it carries none. */
+    private readonly delegation: (() => Promise<VerifiedDelegation>) | null,
     /** Stack.query() within a reach — see ScopedStack.query(). */
     private readonly queryReadable: (split: SplitQuery, reach: Reach) => Promise<QueryResult>,
   ) {}
@@ -108,22 +128,9 @@ export class ScopeAuthority {
         subject === null
           ? Promise.resolve(new Map())
           : loadRosterRoles((q) => this.stack.query(q), subject),
-      delegation: () => this.verifyDelegation(),
+      delegation: () => (this.delegation ? this.delegation() : Promise.resolve(null)),
+      revocations: () => loadRevokedCids((q) => this.stack.query(q)),
       reach: (verb, snapshot) => this.buildReach(verb, snapshot),
-    });
-  }
-
-  /**
-   * The session's delegation, validated now: once per operation, so expiry
-   * and revocation reach a view held across requests. Null when the
-   * session carries none. See docs/spec/access-control.md § Signed delegations.
-   */
-  private async verifyDelegation(): Promise<VerifiedDelegation | null> {
-    if (!this.delegationChain) return null;
-    // A chain arrives only through asActor(), which always names both.
-    return this.stack.verifyDelegationChain(this.delegationChain, {
-      principalId: this.principalId!,
-      subjectId: this.subjectId!,
     });
   }
 
@@ -200,47 +207,32 @@ export class ScopeAuthority {
     const families = new Set<BaseId>();
     for (const r of await snapshot.grants()) {
       const c = r.content as GrantContent;
-      // A stored baseId is judged by grantReach(), which refuses a
-      // versioned one.
-      const reach = grantReach(c);
-      if (!reach || families.has(reach.familyId)) continue;
-      // grantType() refuses to write these, but a _grant record is an
-      // ordinary Record: an unscoped Stack, an import, or a server mapping
-      // a request body onto Stack can mint one anyway. Refusing at the
-      // point of use is what makes the rule hold regardless of how the
-      // record got there.
-      if (UNGRANTABLE_SYSTEM_TYPES.has(reach.familyId)) continue;
-      if (!actions.some((a) => grantConveys(reach.actions, a))) continue;
+      const family = familyConveying(c, actions);
+      if (family === null || families.has(family)) continue;
       if (await grantCoversGrantee(c, grantee, { ...side, roles: snapshot.roles })) {
-        families.add(reach.familyId);
+        families.add(family);
       }
     }
     return [...families];
   }
 
   /**
-   * The families the session's delegation lets the principal `verb`, read
-   * as familiesConveying() reads a grant: each verb as its `-any` action
-   * through grantConveys(), and never an ungrantable family.
-   * See docs/spec/access-control.md § Signed delegations.
+   * The families the session's delegation lets the principal `verb`. Each
+   * family it names is read as a grant naming the principal, with each verb
+   * as its `-any` action, through the same familyConveying() a stored grant
+   * goes through. See docs/spec/access-control.md § Signed delegations.
    */
   private async familiesDelegated(
     verb: RecordVerb,
     snapshot: AuthoritySnapshot,
   ): Promise<BaseId[]> {
-    const delegation = await snapshot.delegation();
+    const delegation = await snapshot.delegationHolding();
     if (!delegation) return [];
-    const action = VERBS[verb].any;
-    return delegation.families
-      .filter(
-        ({ baseId, verbs }) =>
-          !UNGRANTABLE_SYSTEM_TYPES.has(baseId) &&
-          grantConveys(
-            verbs.map((v) => VERBS[v].any),
-            action,
-          ),
-      )
-      .map(({ baseId }) => baseId);
+    const actions = delegation.verbs.map((v) => VERBS[v].any);
+    return (delegation.families ?? []).flatMap((baseId) => {
+      const family = familyConveying({ baseId, actions }, [VERBS[verb].any]);
+      return family === null ? [] : [family];
+    });
   }
 
   /**
@@ -253,7 +245,7 @@ export class ScopeAuthority {
   private async buildReach(verb: RecordVerb, snapshot: AuthoritySnapshot): Promise<Reach> {
     // Validated even where the principal's side reads nothing from it, so a
     // revoked or expired chain ends the session whoever its principal is.
-    await snapshot.delegation();
+    await snapshot.delegationHolding();
     const { any, own, bit } = VERBS[verb];
     const reach: Reach = this.principalUnbounded
       ? {}

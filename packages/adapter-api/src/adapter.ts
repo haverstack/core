@@ -26,7 +26,6 @@
 
 import { StackError } from '@haverstack/core';
 import type {
-  RevocationContent,
   JournalQuery,
   VersionsQuery,
   RecordJournalEntry,
@@ -239,9 +238,7 @@ export class APIAdapter implements StackAdapter {
    * only when discovery advertises delegations, since a server that accepts
    * them takes revocations. See docs/spec/wire-format.md § Revocations.
    */
-  readonly revokeDelegation?: (
-    chain: readonly Uint8Array[],
-  ) => Promise<StackRecord & { content: RevocationContent }>;
+  readonly revokeDelegation?: (chain: readonly Uint8Array[]) => Promise<void>;
 
   /**
    * `GET /blobs`, present only when discovery advertises it: an optional
@@ -294,10 +291,11 @@ export class APIAdapter implements StackAdapter {
     if (changeFeed) this.subscribeChanges = (opts, handler) => this.relayFeed(opts, handler);
     if (installRequests) this.requestInstall = (manifest) => this.postInstall(manifest);
     if (delegations) {
-      this.revokeDelegation = async (chain) =>
-        (await this.requestRecord('POST', '/revocations', {
+      this.revokeDelegation = async (chain) => {
+        await this.request('POST', '/revocations', {
           delegationChain: chain.map(base64urlEncode),
-        })) as StackRecord & { content: RevocationContent };
+        });
+      };
     }
     if (reportsHead) {
       this.head = async () => (await this.requestBody<WireHeadResponse>('GET', '/head')).head;

@@ -2,17 +2,17 @@
  * Authority snapshot
  * -------------------------------------------------------
  * The authority one request acts with, read once: the `_grant` Records,
- * the roles the subject holds on rosters, the session's delegation as
- * validated now, and the reach each verb
- * builds from them — each loaded on first use and shared after, so an operation
- * reads each at most once however many Records it decides. An operation
- * takes its own and drops it when done; a subscription holds one for its
- * life. Events clear what Record writes move; on each use the snapshot
- * checks the one input no event carries, the clock, against the
- * delegation's expiry. See docs/spec/access-control.md § Reach.
+ * the roles the subject holds on rosters, the session's delegation, the
+ * revoked CIDs, and the reach each verb builds from them — each loaded on
+ * first use and shared after, so an operation reads each at most once
+ * however many Records it decides. An operation takes its own and drops it
+ * when done; a subscription holds one for its life. Events clear what
+ * Record writes move; the one input no event carries, the clock, is
+ * checked on each use. See docs/spec/access-control.md § Reach.
  */
 
 import { Lazy } from '../lazy.js';
+import { assertDelegationHolds, delegationLiveUntil } from '../stack/delegations.js';
 import { SYSTEM_TYPES } from '../types/index.js';
 import type { RosterRoles } from '../access.js';
 import type { Reach, RecordVerb, StackRecord, VerifiedDelegation } from '../types/index.js';
@@ -20,7 +20,9 @@ import type { Reach, RecordVerb, StackRecord, VerifiedDelegation } from '../type
 export type AuthoritySources = {
   grants: () => Promise<StackRecord[]>;
   roles: RosterRoles;
+  /** The session's delegation as its verifier reads it, or null without one. */
   delegation: () => Promise<VerifiedDelegation | null>;
+  revocations: () => Promise<ReadonlySet<string>>;
   reach: (verb: RecordVerb, snapshot: AuthoritySnapshot) => Promise<Reach>;
 };
 
@@ -28,8 +30,9 @@ export class AuthoritySnapshot {
   private readonly grantSet: Lazy<StackRecord[]>;
   private readonly roleSet: Lazy<Awaited<ReturnType<RosterRoles>>>;
   private readonly delegationSet: Lazy<VerifiedDelegation | null>;
-  /** When the loaded delegation stops being valid, so a held snapshot never outlives it. */
-  private delegationExpiry: number | null = null;
+  private readonly revokedSet: Lazy<ReadonlySet<string>>;
+  /** When the loaded delegation stops holding, so no reach built on it outlives it. */
+  private liveUntil: number | null = null;
   private readonly reaches = new Map<RecordVerb, Lazy<Reach>>();
 
   constructor(private readonly sources: AuthoritySources) {
@@ -37,19 +40,29 @@ export class AuthoritySnapshot {
     this.roleSet = new Lazy(sources.roles);
     this.delegationSet = new Lazy(async () => {
       const delegation = await sources.delegation();
-      this.delegationExpiry = delegation?.expiresAt?.getTime() ?? null;
+      this.liveUntil = delegation && delegationLiveUntil(delegation);
       return delegation;
     });
+    this.revokedSet = new Lazy(sources.revocations);
   }
 
   readonly grants = (): Promise<StackRecord[]> => this.grantSet.get();
   readonly roles: RosterRoles = () => this.roleSet.get();
-  readonly delegation = (): Promise<VerifiedDelegation | null> => this.delegationSet.get();
+
+  /**
+   * The session's delegation if it holds now, refused with
+   * DelegationRefusedError if it doesn't, or null without one. Revocations
+   * are read only for a session that has one.
+   */
+  async delegationHolding(): Promise<VerifiedDelegation | null> {
+    const delegation = await this.delegationSet.get();
+    if (!delegation) return null;
+    assertDelegationHolds(delegation, await this.revokedSet.get(), Date.now());
+    return delegation;
+  }
 
   reach(verb: RecordVerb): Promise<Reach> {
-    if (this.delegationExpiry !== null && Date.now() > this.delegationExpiry) {
-      this.clearDelegation();
-    }
+    if (this.liveUntil !== null && Date.now() > this.liveUntil) this.reaches.clear();
     let reach = this.reaches.get(verb);
     if (!reach) {
       reach = new Lazy(() => this.sources.reach(verb, this));
@@ -66,14 +79,8 @@ export class AuthoritySnapshot {
   invalidateFor(typeFamily: string): void {
     if (typeFamily === SYSTEM_TYPES.GRANT) this.grantSet.clear();
     else if (typeFamily === SYSTEM_TYPES.GROUP) this.roleSet.clear();
-    else if (typeFamily === SYSTEM_TYPES.REVOCATION) return this.clearDelegation();
+    else if (typeFamily === SYSTEM_TYPES.REVOCATION) this.revokedSet.clear();
     else return;
-    this.reaches.clear();
-  }
-
-  private clearDelegation(): void {
-    this.delegationSet.clear();
-    this.delegationExpiry = null;
     this.reaches.clear();
   }
 }
