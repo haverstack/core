@@ -153,30 +153,6 @@ export async function loadInstallRecords(
 }
 
 /**
- * The live `_revocation` naming `cid`, if any. Unlisted ones count; a
- * deleted one refuses nothing, as a deleted `_grant` grants nothing. Takes
- * the unscoped Stack, as findAppCardByDid().
- * See docs/spec/access-control.md § Revoking a delegation.
- */
-export async function findRevocation(
-  stack: Stack,
-  cid: string,
-): Promise<(StackRecord & { content: RevocationContent }) | undefined> {
-  const match = await findFirstMatch(
-    (q) => stack.query(q),
-    {
-      filter: {
-        typeId: `${SYSTEM_TYPES.REVOCATION}@1`,
-        includeUnlisted: true,
-        ...(filtersContent(stack.capabilities) && { content: { cid } }),
-      },
-    },
-    (r) => (r.content as RevocationContent).cid === cid,
-  );
-  return match as (StackRecord & { content: RevocationContent }) | undefined;
-}
-
-/**
  * The CID every live `_revocation` names, read the way loadGrantRecords()
  * reads grants: unlisted ones count, deleted ones don't.
  * See docs/spec/access-control.md § Revoking a delegation.

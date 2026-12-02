@@ -57,7 +57,7 @@ export type RecordVerb = 'create' | 'read' | 'update' | 'delete';
 /**
  * What a delegation verifier reports of a chain whose signatures and links
  * hold: whom it acts for, through whom, when, what it lets the principal
- * do, and who issued each link. Whether it holds now — its time bounds and
+ * do, and the CID of each link. Whether it holds now — its time bounds and
  * this stack's revocations — is core's to decide.
  * See docs/spec/access-control.md § Signed delegations.
  */
@@ -76,9 +76,15 @@ export type VerifiedDelegation = {
   families: readonly BaseId[] | null;
   /** The verbs allowed on every family named. */
   verbs: readonly RecordVerb[];
-  /** Each link, root first: the CID naming it and the identity that issued it. */
-  links: readonly { cid: string; issuerId: EntityId }[];
+  /**
+   * Each link's CID, root first: what a `_revocation` names, so revoking
+   * one cuts off the chain through it.
+   */
+  cids: readonly string[];
 };
+
+/** A VerifiedDelegation core has read to act on: one that names its families. */
+export type HeldDelegation = VerifiedDelegation & { families: readonly BaseId[] };
 
 /**
  * Decodes an encoded delegation chain, root first, and checks its

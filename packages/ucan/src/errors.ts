@@ -10,12 +10,8 @@ export type UcanErrorCode =
   | 'unsupported'
   /** The signature does not verify against the issuer's key. */
   | 'signature'
-  /** Outside a delegation's validity period. */
-  | 'expired'
-  | 'not-yet-valid'
   /** The chain does not link from its subject to its audience. */
-  | 'misaligned'
-  | 'revoked';
+  | 'misaligned';
 
 export class UcanError extends Error {
   readonly code: UcanErrorCode;

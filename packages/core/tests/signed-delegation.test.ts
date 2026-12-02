@@ -2,11 +2,10 @@ import { describe, test, expect, beforeEach } from 'vitest';
 import { Stack } from '../src/stack/stack.js';
 import {
   DelegationRefusedError,
-  StackBadRequestError,
   StackPermissionError,
   StackValidationError,
 } from '../src/errors.js';
-import { IncapableMemoryAdapter, MemoryAdapter } from '../src/testing.js';
+import { MemoryAdapter } from '../src/testing.js';
 import type { DelegationVerifier, RecordVerb, VerifiedDelegation } from '../src/types/index.js';
 
 const OWNER = 'did:key:z6MkOwner';
@@ -39,7 +38,7 @@ const delegation = (
   subjectId: string,
   allowed: [RecordVerb, string][],
   principalId = APP,
-  links = [{ cid: `zdpu${subjectId}`, issuerId: subjectId }],
+  cids = [`zdpu${subjectId}`],
 ): VerifiedDelegation => ({
   subjectId,
   principalId,
@@ -47,15 +46,13 @@ const delegation = (
   expiresAt: null,
   families: [...new Set(allowed.map(([, baseId]) => baseId))],
   verbs: [...new Set(allowed.map(([verb]) => verb))],
-  links,
+  cids,
 });
 
 /** Whether `s` refuses a chain whose one link is `cid`, as revoked. */
 const refuses = async (s: Stack, cid: string): Promise<boolean> => {
-  const chain = chainFor(
-    delegation(MEMBER, [['read', fam(NOTE)]], APP, [{ cid, issuerId: MEMBER }]),
-  );
-  return s.verifyDelegationChain(chain, { principalId: APP }).then(
+  const chain = chainFor(delegation(MEMBER, [['read', fam(NOTE)]], APP, [cid]));
+  return s.verifyDelegationChain!(chain, { principalId: APP }).then(
     () => false,
     (err: unknown) => {
       if (err instanceof DelegationRefusedError) return true;
@@ -276,19 +273,17 @@ describe('Signed delegations — the session carries the chain', () => {
     await expect(view.create(COMMENT, { text: 'hi' })).rejects.toThrow(DelegationRefusedError);
   });
 
-  // Every chain check is verifyDelegationChain()'s, so each failure is one
-  // refusal from one place, a server's missing verifier included.
+  // A stack that can't read a chain has no verifyDelegationChain() to
+  // offer, and refuses a delegated session the way it refuses any chain.
   test('a stack opened without a verifier refuses every delegated operation', async () => {
     const plain = await Stack.open(await MemoryAdapter.open({ ownerEntityId: OWNER }));
+    expect(plain.verifyDelegationChain).toBeUndefined();
     const view = plain.asActor({
       subjectId: MEMBER,
       principalId: APP,
       delegationChain: chainFor(delegation(MEMBER, [])),
     });
     await expect(view.query({})).rejects.toThrow(DelegationRefusedError);
-    await expect(
-      plain.verifyDelegationChain([Uint8Array.of(1)], { principalId: APP }),
-    ).rejects.toThrow(DelegationRefusedError);
   });
 
   test('an undelegated actor presenting a chain is refused', async () => {
@@ -302,17 +297,17 @@ describe('Signed delegations — the session carries the chain', () => {
 
   test('verifyDelegationChain() refuses a key delegating to itself', async () => {
     await expect(
-      stack.verifyDelegationChain(chainFor(delegation(APP, [])), { principalId: APP }),
+      stack.verifyDelegationChain!(chainFor(delegation(APP, [])), { principalId: APP }),
     ).rejects.toThrow(DelegationRefusedError);
   });
 
   test('verifyDelegationChain() refuses a chain from a subject other than the one expected', async () => {
     const chain = chainFor(delegation(MEMBER, []));
     await expect(
-      stack.verifyDelegationChain(chain, { principalId: APP, subjectId: MEMBER }),
+      stack.verifyDelegationChain!(chain, { principalId: APP, subjectId: MEMBER }),
     ).resolves.toBeDefined();
     await expect(
-      stack.verifyDelegationChain(chain, { principalId: APP, subjectId: OWNER }),
+      stack.verifyDelegationChain!(chain, { principalId: APP, subjectId: OWNER }),
     ).rejects.toThrow(DelegationRefusedError);
   });
 
@@ -322,15 +317,13 @@ describe('Signed delegations — the session carries the chain', () => {
     const now = Date.now();
     const at = (ms: number) => new Date(now + ms);
     const holds = (bounds: Partial<VerifiedDelegation>) =>
-      stack
-        .verifyDelegationChain(
-          chainFor({ ...delegation(MEMBER, [['read', fam(NOTE)]]), ...bounds }),
-          { principalId: APP },
-        )
-        .then(
-          () => true,
-          () => false,
-        );
+      stack.verifyDelegationChain!(
+        chainFor({ ...delegation(MEMBER, [['read', fam(NOTE)]]), ...bounds }),
+        { principalId: APP },
+      ).then(
+        () => true,
+        () => false,
+      );
     // Sixty seconds of skew on each bound.
     expect(await holds({ expiresAt: at(-30_000) })).toBe(true);
     expect(await holds({ expiresAt: at(-90_000) })).toBe(false);
@@ -383,7 +376,7 @@ describe('Signed delegations — the session carries the chain', () => {
       });
     await stack.create(COMMENT, { text: 'before' });
     await new Promise((resolve) => setTimeout(resolve, 0));
-    await stack.revokeDelegation!(chainFor(verified));
+    await stack.create('_revocation@1', { cid: verified.cids[0]! });
     await stack.create(COMMENT, { text: 'after' });
     await stack.create(COMMENT, { text: 'later' });
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -393,95 +386,95 @@ describe('Signed delegations — the session carries the chain', () => {
   });
 });
 
-// Whoever grants authority can withdraw it: the owner, or an identity that
-// issued the delegation or one upstream of it, each acting as itself. The
-// rule is checked as the revocation is written, so every one stored counts.
-describe('revokeDelegation() — refusing a delegation', () => {
+// One gate: a refused delegation earns the same 401 from every verb,
+// before any standing is asked, rather than a 403 from verbs that ask
+// standing first or an answer from verbs that ask nothing.
+test('every scoped verb refuses a delegation that no longer holds', async () => {
+  const verified = everything(OWNER);
+  await stack.create('_revocation@1', { cid: verified.cids[0]! });
+  const view = stack.asActor({
+    subjectId: OWNER,
+    principalId: APP,
+    delegationChain: chainFor(verified),
+  });
+  const note = (await stack.create(NOTE, { text: 'x' })).id;
+  const calls: [string, () => Promise<unknown>][] = [
+    ['create', () => view.create(NOTE, { text: 'y' })],
+    ['get', () => view.get(note)],
+    ['getEntityByDid', () => view.getEntityByDid(OWNER)],
+    ['getOwnerEntity', () => view.getOwnerEntity()],
+    ['query', () => view.query({})],
+    ['patchContent', () => view.patchContent(note, { text: 'z' })],
+    ['setParent', () => view.setParent(note, null)],
+    ['setUnlisted', () => view.setUnlisted(note, true)],
+    ['editAssociations', () => view.editAssociations(note, [])],
+    ['setAssociations', () => view.setAssociations(note, [])],
+    ['editAccess', () => view.editAccess(note, [])],
+    ['setAccess', () => view.setAccess(note, [])],
+    ['delete', () => view.delete(note)],
+    ['undelete', () => view.undelete(note)],
+    ['getVersions', () => view.getVersions(note)],
+    ['getJournal', () => view.getJournal(note)],
+    ['getVersion', () => view.getVersion(note, 1)],
+    ['restoreVersion', () => view.restoreVersion(note, 1)],
+    ['commitMigration', () => view.commitMigration(note, NOTE, { text: 'z' })],
+    ['putAttachment', () => view.putAttachment(Uint8Array.of(1), { mimeType: 'text/plain' })],
+    ['getAttachment', () => view.getAttachment('0'.repeat(64))],
+    ['deleteAttachment', () => view.deleteAttachment('0'.repeat(64))],
+    ['collectAttachmentGarbage', () => view.collectAttachmentGarbage()],
+    ['defineType', () => view.defineType({ id: 'com.example.test/x@1', name: 'X', schema: {} })],
+    ['getType', () => view.getType(NOTE)],
+    ['listTypes', () => view.listTypes()],
+    ['typeIsCompatible', () => view.typeIsCompatible(NOTE, {})],
+    [
+      'answerInstall',
+      () => view.answerInstall({ appId: 'com.example.test', name: 'T', types: [], requests: [] }),
+    ],
+    ['subscribe', () => view.subscribe(() => {})],
+  ];
+  if (view.listBlobs) calls.push(['listBlobs', () => view.listBlobs!()]);
+  if (view.head) calls.push(['head', () => view.head!()]);
+  for (const [name, call] of calls) {
+    await expect(call(), name).rejects.toThrow(DelegationRefusedError);
+  }
+});
+
+// Revoking is the owner's, so a withdrawal is never done unseen: the owner
+// writes a `_revocation` naming a delegation, as they write a grant.
+describe('_revocation — the owner refusing a delegation', () => {
   const REVOCATION = '_revocation@1';
   const ROOT = 'zdpuRoot';
   const LEAF = 'zdpuLeaf';
-  const OTHER = 'did:key:z6MkOther';
-  const twoLinks = () =>
-    chainFor(
-      delegation(MEMBER, [], 'did:key:z6MkLeaf', [
-        { cid: ROOT, issuerId: MEMBER },
-        { cid: LEAF, issuerId: APP },
-      ]),
+
+  test('a revocation refuses every chain with a link it names', async () => {
+    const chain = chainFor(delegation(MEMBER, [['read', fam(NOTE)]], APP, [ROOT, LEAF]));
+    const { cids } = await stack.verifyDelegationChain!(chain, { principalId: APP });
+    expect(cids).toEqual([ROOT, LEAF]);
+    await stack.create(REVOCATION, { cid: ROOT });
+    await expect(stack.verifyDelegationChain!(chain, { principalId: APP })).rejects.toThrow(
+      DelegationRefusedError,
     );
-  const revocations = async (s: Stack = stack) =>
-    (await s.query({ filter: { typeId: REVOCATION, includeUnlisted: true } })).records;
-
-  test('the owner revokes the delegation a chain ends at, and only that one', async () => {
-    expect(await refuses(stack, LEAF)).toBe(false);
-    const record = await stack.revokeDelegation!(twoLinks());
-    expect(record.content).toEqual({ cid: LEAF });
-    expect(await refuses(stack, LEAF)).toBe(true);
-    expect(await refuses(stack, ROOT)).toBe(false);
-  });
-
-  // A scoped revoker can't read the family it writes, so it is told nothing.
-  test('every issuer in the chain may revoke it, acting as itself, and is answered with nothing', async () => {
-    expect(await stack.asEntity(MEMBER).revokeDelegation!(twoLinks())).toBeUndefined();
-    expect((await revocations()).map((r) => r.createdBy)).toEqual([{ subjectId: MEMBER }]);
-    await stack.delete((await revocations())[0]!.id);
-    await stack.asEntity(APP).revokeDelegation!(twoLinks());
-    await stack.asEntity(OWNER).revokeDelegation!(twoLinks());
-    expect(await refuses(stack, LEAF)).toBe(true);
-  });
-
-  // One revocation per CID, so lifting it is deleting one Record.
-  test('revoking a revoked delegation again writes nothing', async () => {
-    const first = await stack.revokeDelegation!(twoLinks());
-    await stack.asEntity(MEMBER).revokeDelegation!(twoLinks());
-    expect((await stack.revokeDelegation!(twoLinks())).id).toBe(first.id);
-    expect(await revocations()).toHaveLength(1);
-  });
-
-  test('no one else may, nor anyone acting for an issuer', async () => {
-    await expect(stack.asEntity(OTHER).revokeDelegation!(twoLinks())).rejects.toThrow(
-      StackPermissionError,
-    );
-    const delegated = stack.asActor({ subjectId: MEMBER, principalId: OTHER });
-    await expect(delegated.revokeDelegation!(twoLinks())).rejects.toThrow(StackPermissionError);
     expect(await refuses(stack, LEAF)).toBe(false);
   });
 
-  // A revoker never names a chain it could not have signed, but what the
-  // delegation allows and when it is valid don't bear on withdrawing it.
-  test('a chain is revoked whatever it names and whenever it holds', async () => {
-    await expect(stack.revokeDelegation!([Uint8Array.of(0xff)])).rejects.toThrow(
-      StackBadRequestError,
-    );
-    const lapsed = chainFor({
-      ...delegation(MEMBER, [], APP, [{ cid: 'zdpuLapsed', issuerId: MEMBER }]),
-      families: null,
-      expiresAt: new Date(0),
-    });
-    expect((await stack.revokeDelegation!(lapsed)).content).toEqual({ cid: 'zdpuLapsed' });
-  });
-
-  test('revoking needs a verifier, so a stack without one has no such verb', async () => {
-    const plain = await Stack.open(await MemoryAdapter.open({ ownerEntityId: OWNER }));
-    expect(plain.revokeDelegation).toBeUndefined();
-    expect(plain.asEntity(MEMBER).revokeDelegation).toBeUndefined();
-  });
-
-  test('only the owner may write or lift one through the ordinary verbs', async () => {
-    await stack.asEntity(MEMBER).revokeDelegation!(twoLinks());
-    const [record] = await revocations();
-    await expect(stack.asEntity(MEMBER).delete(record!.id)).rejects.toThrow();
-    await expect(stack.asEntity(MEMBER).create(REVOCATION, { cid: ROOT })).rejects.toThrow(
-      StackPermissionError,
-    );
+  test('no one but the owner acting alone writes or lifts one', async () => {
+    const record = await stack.create(REVOCATION, { cid: LEAF });
+    for (const view of [
+      stack.asEntity(MEMBER),
+      stack.asActor({ subjectId: OWNER, principalId: APP }),
+    ]) {
+      await expect(view.create(REVOCATION, { cid: ROOT })).rejects.toThrow(StackPermissionError);
+      await expect(view.delete(record.id)).rejects.toThrow();
+    }
     await expect(
       stack.grantType('_revocation', {
         actions: ['create', 'read-any'],
         grantee: { kind: 'entity', entityId: MEMBER },
       }),
     ).rejects.toThrow(StackValidationError);
-    await stack.delete(record!.id);
+    await stack.asEntity(OWNER).delete(record.id);
     expect(await refuses(stack, LEAF)).toBe(false);
-    await stack.undelete(record!.id);
+    await stack.undelete(record.id);
     expect(await refuses(stack, LEAF)).toBe(true);
   });
 
@@ -491,17 +484,6 @@ describe('revokeDelegation() — refusing a delegation', () => {
     expect(await refuses(stack, LEAF)).toBe(true);
   });
 
-  test('the same answer on an adapter that cannot filter by content', async () => {
-    const plain = await Stack.open(await IncapableMemoryAdapter.open({ ownerEntityId: OWNER }), {
-      verifyDelegation: fakeVerifier,
-    });
-    await plain.create(REVOCATION, { cid: 'zdpuFirst' });
-    const first = await plain.revokeDelegation!(twoLinks());
-    expect((await plain.revokeDelegation!(twoLinks())).id).toBe(first.id);
-    expect(await refuses(plain, LEAF)).toBe(true);
-    expect(await refuses(plain, 'zdpuAbsent')).toBe(false);
-  });
-
   // Owner-written like a grant, and editable by the owner as a grant is.
   test('its cid is required, and the owner may move it', async () => {
     await expect(stack.create(REVOCATION, {})).rejects.toThrow(StackValidationError);
@@ -509,17 +491,5 @@ describe('revokeDelegation() — refusing a delegation', () => {
     await stack.patchContent(record.id, { cid: ROOT });
     expect(await refuses(stack, LEAF)).toBe(false);
     expect(await refuses(stack, ROOT)).toBe(true);
-  });
-
-  // The rule lives in Stack, where every non-owner revocation is written.
-  test('an unscoped revocation for an actor is held to the same rule', async () => {
-    await expect(
-      stack.revokeDelegation!(twoLinks(), { actor: { subjectId: OTHER } }),
-    ).rejects.toThrow(StackPermissionError);
-    await expect(
-      stack.revokeDelegation!(twoLinks(), { actor: { subjectId: MEMBER, principalId: OTHER } }),
-    ).rejects.toThrow(StackPermissionError);
-    const record = await stack.revokeDelegation!(twoLinks(), { actor: { subjectId: APP } });
-    expect(record.createdBy).toEqual({ subjectId: APP });
   });
 });

@@ -124,7 +124,7 @@ export function parseAuthTokenBody(body: unknown): WireAuthTokenRequest {
   };
 }
 
-/** `delegationChain`, as every body carrying one holds it. */
+/** `delegationChain`: base64url envelopes, root first. */
 function delegationChainField(b: Record<string, unknown>): string[] {
   const chain = b.delegationChain;
   if (
@@ -135,26 +135,6 @@ function delegationChainField(b: Record<string, unknown>): string[] {
     fieldError('delegationChain', 'delegationChain must be a non-empty array of base64url strings');
   }
   return chain as string[];
-}
-
-// -------------------------------------------------------
-// POST /revocations
-// -------------------------------------------------------
-
-/** The delegation to revoke is the last of `delegationChain`, root first. */
-export type WireRevocationRequest = { delegationChain: string[] };
-
-/**
- * Parse a `POST /revocations` body. Whether the chain validates, and
- * whether the requester issued a link of it, are revokeDelegation()'s to
- * judge. See docs/spec/wire-format.md § Revocations.
- */
-export function parseRevocationBody(body: unknown): WireRevocationRequest {
-  const b = requireKnownBody(body, ['delegationChain'], 'revocation body');
-  if (b.delegationChain === undefined) {
-    throw new StackBadRequestError('Invalid revocation body: delegationChain is required');
-  }
-  return { delegationChain: delegationChainField(b) };
 }
 
 // -------------------------------------------------------

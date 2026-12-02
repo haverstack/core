@@ -75,7 +75,7 @@ import type {
   Actor,
   DelegationVerifier,
   Session,
-  RevocationContent,
+  HeldDelegation,
   VerifiedDelegation,
   ActorOptions,
   ChangeActor,
@@ -99,7 +99,6 @@ import {
   StackMigrationError,
   StackNotFoundError,
   StackBadRequestError,
-  StackPermissionError,
   StackSchemaDriftError,
   StackValidationError,
   StackVersionConflictError,
@@ -136,7 +135,7 @@ import {
   validateIdTimestampSkew,
   DEFAULT_ID_TIMESTAMP_SKEW_MS,
 } from './record-id.js';
-import { queryAllPages, lookupEntityByDid, findRevocation, loadRevokedCids } from './reads.js';
+import { queryAllPages, lookupEntityByDid, loadRevokedCids } from './reads.js';
 import { assertDelegationHolds } from './delegations.js';
 import { contentEqual } from '../record-changes.js';
 import {
@@ -272,16 +271,18 @@ export class Stack implements StackClient {
   declare readonly head?: () => Promise<string>;
 
   /**
-   * Revoke the last delegation of `chain`: write the `_revocation` Record
-   * naming it, so no chain through it validates here again. Without
-   * `actor` the revoker is the owner; an `actor` must be an issuer of a
-   * link, or the owner, acting as itself. Present only on a stack opened
-   * with `verifyDelegation`. See docs/spec/access-control.md § Revoking a delegation.
+   * Validate a delegation chain presented by the key that authenticated as
+   * `principalId`, and, given `subjectId`, for that subject: what a server
+   * runs at `/auth/token` before issuing a delegated token. It holds when
+   * the verifier accepts it, it names its families, and now falls within
+   * its time bounds with no link revoked here; each refusal is
+   * DelegationRefusedError. Present exactly when the stack was opened with
+   * `verifyDelegation`. See docs/spec/access-control.md § Signed delegations.
    */
-  declare readonly revokeDelegation?: (
+  declare readonly verifyDelegationChain?: (
     chain: readonly Uint8Array[],
-    opts?: ActorOptions,
-  ) => Promise<StackRecord & { content: RevocationContent }>;
+    expect: { principalId: EntityId; subjectId?: EntityId },
+  ) => Promise<HeldDelegation>;
 
   private constructor(
     private readonly adapter: StackAdapter,
@@ -302,8 +303,11 @@ export class Stack implements StackClient {
       };
     }
     if (delegationVerifier) {
-      this.revokeDelegation = (chain, opts) =>
-        this.writeRevocation(delegationVerifier, chain, opts);
+      this.verifyDelegationChain = async (chain, expect) => {
+        const verified = await this.readDelegationChain(chain, expect);
+        assertDelegationHolds(verified, await loadRevokedCids((q) => this.query(q)), Date.now());
+        return verified;
+      };
     }
   }
 
@@ -390,46 +394,6 @@ export class Stack implements StackClient {
     return this.getEntityByDid(this.ownerEntityId);
   }
 
-  /**
-   * The body of revokeDelegation(). The chain's signatures and links must
-   * hold, so no one revokes through links they could not have signed; what
-   * it allows and when don't bear on withdrawing it. The revoker's standing
-   * is checked here, where every non-owner revocation is written, so every
-   * stored one counts. A CID already revoked keeps its one revocation.
-   */
-  private async writeRevocation(
-    verifier: DelegationVerifier,
-    chain: readonly Uint8Array[],
-    opts: ActorOptions = {},
-  ): Promise<StackRecord & { content: RevocationContent }> {
-    this.assertOpen();
-    let verified: VerifiedDelegation;
-    try {
-      verified = await verifier(chain);
-    } catch {
-      throw new StackBadRequestError('The delegation chain does not validate');
-    }
-    const actor = normalizeActor(opts.actor);
-    if (actor) {
-      const issuer =
-        actor.subjectId === this.ownerEntityId ||
-        verified.links.some((link) => link.issuerId === actor.subjectId);
-      if (actor.principalId !== undefined || !issuer) {
-        throw new StackPermissionError(
-          'Only the owner or an issuer in its chain, acting as itself, may revoke a delegation',
-        );
-      }
-    }
-    const cid = verified.links[verified.links.length - 1]!.cid;
-    const existing = await findRevocation(this, cid);
-    if (existing) return existing;
-    return this.create<RevocationContent>(
-      `${SYSTEM_TYPES.REVOCATION}@1`,
-      { cid },
-      actor ? { createdBy: actor } : {},
-    );
-  }
-
   get capabilities(): StackCapabilities {
     return this.adapter.capabilities;
   }
@@ -463,32 +427,15 @@ export class Stack implements StackClient {
   }
 
   /**
-   * Validate a delegation chain presented by the key that authenticated as
-   * `principalId`, and, given `subjectId`, for that subject: what a server
-   * runs at `/auth/token` before issuing a delegated token, and what every
-   * operation of a delegated view asks again. It holds when the verifier
-   * accepts it, it names its families, and now falls within its time
-   * bounds with no link revoked here. Every refusal is
-   * DelegationRefusedError, a stack opened without `verifyDelegation`
-   * included. See docs/spec/access-control.md § Signed delegations.
-   */
-  async verifyDelegationChain(
-    chain: readonly Uint8Array[],
-    expect: { principalId: EntityId; subjectId?: EntityId },
-  ): Promise<VerifiedDelegation> {
-    const verified = await this.readDelegationChain(chain, expect);
-    assertDelegationHolds(verified, await loadRevokedCids((q) => this.query(q)), Date.now());
-    return verified;
-  }
-
-  /**
    * verifyDelegationChain() but for what moves after a chain is read, time
-   * and revocation, which a held authority snapshot checks itself.
+   * and revocation, which a held authority snapshot checks itself. A
+   * delegated session on a stack with no verifier is refused here, at the
+   * first operation, like any chain that can't be read.
    */
   private async readDelegationChain(
     chain: readonly Uint8Array[],
     expect: { principalId: EntityId; subjectId?: EntityId },
-  ): Promise<VerifiedDelegation> {
+  ): Promise<HeldDelegation> {
     this.assertOpen();
     if (!this.delegationVerifier) {
       throw new DelegationRefusedError('This stack was opened without `verifyDelegation`.');
@@ -510,12 +457,13 @@ export class Stack implements StackClient {
     if (expect.subjectId !== undefined && verified.subjectId !== expect.subjectId) {
       throw new DelegationRefusedError('The delegation chain is from a different subject.');
     }
-    if (verified.families === null) {
+    const { families } = verified;
+    if (families === null) {
       throw new DelegationRefusedError(
         'The delegation chain does not name the families it allows, as a grant does.',
       );
     }
-    return verified;
+    return { ...verified, families };
   }
 
   /**
@@ -527,7 +475,7 @@ export class Stack implements StackClient {
   private scope(
     principalId: EntityId | null,
     subjectId: EntityId | null,
-    delegation: (() => Promise<VerifiedDelegation>) | null = null,
+    delegation: (() => Promise<HeldDelegation>) | null = null,
   ): ScopedStack {
     this.assertOpen();
     const queryReadable = this.adapter.queryReadable?.bind(this.adapter);

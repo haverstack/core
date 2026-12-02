@@ -3,10 +3,13 @@
  * -------------------------------------------------------
  * A chain runs from its subject to the principal holding it: the first
  * delegation is issued by the subject itself, and each one's audience
- * issues the next. Validating it checks every link (signature, time
- * bounds, revocation) and the links between them. Whether the chain
- * authorizes a particular command and arguments is a separate question,
- * asked of a validated chain by authorizes(), since one chain answers many.
+ * issues the next. Validating it checks what the chain is: every link's
+ * signature and the links between them. Whether it holds at a moment —
+ * its time bounds, and whether a link was revoked — is the caller's, who
+ * owns the clock and the revocations, so the bounds are reported, not
+ * enforced. Whether the chain authorizes a particular command and
+ * arguments is asked of a validated chain by authorizes(), since one
+ * chain answers many.
  *
  * Powerline delegations (`sub: null`) are refused. A stack grants through
  * its own records rather than by receiving delegations, so a chain always
@@ -21,24 +24,8 @@ import { evaluatePolicy, type IpldValue } from './policy.js';
 import { verifySignature } from './signature.js';
 
 export type ChainOptions = {
-  /** Unix seconds; defaults to the current time. */
-  now?: number;
-  /** Seconds of clock drift tolerated on each bound. UCAN recommends 60. */
-  clockSkew?: number;
   /** The key behind a DID that isn't a did:key, or null if it can't be resolved. */
   resolveKey?: (did: string) => Promise<IssuerKey | null>;
-  /**
-   * Whether a delegation, named by CID, has been revoked by someone entitled
-   * to: `issuers` are the identities that issued it and every delegation
-   * upstream of it, root first, any of whom may revoke it, as UCAN
-   * Revocation has it.
-   */
-  isRevoked?: (cid: string, issuers: readonly string[]) => boolean | Promise<boolean>;
-  /**
-   * Whether each link's `nbf` and `exp` apply; default true. False checks a
-   * chain naming a delegation to revoke, which may be withdrawn whenever.
-   */
-  timeBounds?: boolean;
 };
 
 export type ValidChain = {
@@ -46,14 +33,12 @@ export type ValidChain = {
   subject: string;
   /** The DID the last delegation names: who may act under the chain. */
   audience: string;
-  /** Latest `nbf` in the chain, in Unix seconds, if any link has one. */
-  notBefore?: number;
+  /** Latest `nbf` in the chain, in Unix seconds, or null if no link has one. */
+  notBefore: number | null;
   /** Earliest `exp` in the chain, in Unix seconds, or null if no link expires. */
   expiresAt: number | null;
   delegations: readonly Delegation[];
 };
-
-const DEFAULT_CLOCK_SKEW = 60;
 
 const issuerKey = async (did: string, options: ChainOptions): Promise<IssuerKey> => {
   const key = parseDidKey(did) ?? (await options.resolveKey?.(stripFragment(did))) ?? null;
@@ -78,8 +63,6 @@ export const checkChain = async (
   verified: Set<string> | null,
 ): Promise<ValidChain> => {
   if (chain.length === 0) throw new UcanError('misaligned', 'A delegation chain cannot be empty.');
-  const now = options.now ?? Math.floor(Date.now() / 1000);
-  const skew = options.clockSkew ?? DEFAULT_CLOCK_SKEW;
 
   const root = chain[0]!;
   if (root.sub === null || stripFragment(root.iss) !== stripFragment(root.sub)) {
@@ -87,12 +70,10 @@ export const checkChain = async (
   }
   const subject = stripFragment(root.sub);
 
-  let notBefore: number | undefined;
+  let notBefore: number | null = null;
   let expiresAt: number | null = null;
-  const issuers: string[] = [];
   for (let i = 0; i < chain.length; i++) {
     const link = chain[i]!;
-    issuers.push(stripFragment(link.iss));
     if (link.sub === null) {
       throw new UcanError('misaligned', 'Powerline delegations (sub: null) are not accepted.');
     }
@@ -105,16 +86,6 @@ export const checkChain = async (
         `Delegation ${i} is not issued by its predecessor's audience.`,
       );
     }
-    if (options.timeBounds !== false && link.nbf !== undefined && now < link.nbf - skew) {
-      throw new UcanError(
-        'not-yet-valid',
-        `Delegation ${link.cid} is not valid until ${link.nbf}.`,
-      );
-    }
-    if (options.timeBounds !== false && link.exp !== null && now > link.exp + skew) {
-      throw new UcanError('expired', `Delegation ${link.cid} expired at ${link.exp}.`);
-    }
-
     if (!verified?.has(link.cid)) {
       const key = await issuerKey(link.iss, options);
       if (key.alg !== link.alg) {
@@ -128,9 +99,6 @@ export const checkChain = async (
       }
       if (parseDidKey(link.iss)) verified?.add(link.cid);
     }
-    if (await options.isRevoked?.(link.cid, [...issuers])) {
-      throw new UcanError('revoked', `Delegation ${link.cid} has been revoked.`);
-    }
 
     if (link.nbf !== undefined) notBefore = Math.max(notBefore ?? link.nbf, link.nbf);
     if (link.exp !== null) expiresAt = Math.min(expiresAt ?? link.exp, link.exp);
@@ -139,7 +107,7 @@ export const checkChain = async (
   return {
     subject,
     audience: stripFragment(chain[chain.length - 1]!.aud),
-    ...(notBefore !== undefined && { notBefore }),
+    notBefore,
     expiresAt,
     delegations: chain,
   };

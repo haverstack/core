@@ -32,7 +32,7 @@ export function assertDelegationHolds(
   if (until !== null && now > until) {
     throw new DelegationRefusedError('The delegation chain has expired.');
   }
-  if (delegation.links.some((link) => revoked.has(link.cid))) {
+  if (delegation.cids.some((cid) => revoked.has(cid))) {
     throw new DelegationRefusedError('The delegation chain has been revoked.');
   }
 }

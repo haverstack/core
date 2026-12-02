@@ -25,7 +25,6 @@ import type { Delegation } from './delegation.js';
 import type { Statement } from './policy.js';
 import { checkChain, type ChainOptions } from './chain.js';
 import { decodeDelegation } from './delegation.js';
-import { stripFragment } from './did-key.js';
 
 /** Proves every record verb, and only those. */
 export const RECORD_COMMAND = '/haverstack/record';
@@ -79,21 +78,19 @@ const SIGNATURE_CACHE_SIZE = 10_000;
  * same `resolveKey` to didVerifier(), so the handshake authenticates
  * exactly the identities chains accept as issuers.
  */
-export const delegationVerifier = (
-  options: Pick<ChainOptions, 'resolveKey'> = {},
-): DelegationVerifier => {
+export const delegationVerifier = (options: ChainOptions = {}): DelegationVerifier => {
   const verified = new Set<string>();
   return async (chain): Promise<VerifiedDelegation> => {
     const valid = await checkChain(
       await Promise.all(chain.map((link) => decodeDelegation(new Uint8Array(link)))),
-      { ...options, timeBounds: false },
+      options,
       verified,
     );
     for (const cid of verified) {
       if (verified.size <= SIGNATURE_CACHE_SIZE) break;
       verified.delete(cid);
     }
-    const seconds = (s: number | null | undefined) => (s == null ? null : new Date(s * 1000));
+    const seconds = (s: number | null) => (s === null ? null : new Date(s * 1000));
     return {
       subjectId: valid.subject,
       principalId: valid.audience,
@@ -103,7 +100,7 @@ export const delegationVerifier = (
       verbs: RECORD_VERBS.filter((verb) =>
         valid.delegations.every((link) => commandCovers(link.cmd, recordCommand(verb))),
       ),
-      links: valid.delegations.map((d) => ({ cid: d.cid, issuerId: stripFragment(d.iss) })),
+      cids: valid.delegations.map((d) => d.cid),
     };
   };
 };

@@ -48,7 +48,7 @@ import type {
   QueryResult,
   Reach,
   RecordVerb,
-  VerifiedDelegation,
+  HeldDelegation,
   StackRecord,
   TypeId,
 } from '../types/index.js';
@@ -108,7 +108,7 @@ export class ScopeAuthority {
     /** Whom this request acts for and attributes writes to — see ScopedStack.subjectId. */
     readonly subjectId: EntityId | null,
     /** Reads the session's delegation chain, or null when it carries none. */
-    private readonly delegation: (() => Promise<VerifiedDelegation>) | null,
+    private readonly delegation: (() => Promise<HeldDelegation>) | null,
     /** Stack.query() within a reach — see ScopedStack.query(). */
     private readonly queryReadable: (split: SplitQuery, reach: Reach) => Promise<QueryResult>,
   ) {}
@@ -229,7 +229,7 @@ export class ScopeAuthority {
     const delegation = await snapshot.delegationHolding();
     if (!delegation) return [];
     const actions = delegation.verbs.map((v) => VERBS[v].any);
-    return (delegation.families ?? []).flatMap((baseId) => {
+    return delegation.families.flatMap((baseId) => {
       const family = familyConveying({ baseId, actions }, [VERBS[verb].any]);
       return family === null ? [] : [family];
     });

@@ -39,23 +39,22 @@ The issuer must be a `did:key`. ECDSA signatures are normalized to low-S before 
 ```ts
 import { authorizes, decodeDelegation, validateChain } from '@haverstack/ucan';
 
-const chain = await validateChain(await Promise.all(tokens.map(decodeDelegation)), {
-  isRevoked: (cid) => revoked.has(cid),
-});
+const chain = await validateChain(await Promise.all(tokens.map(decodeDelegation)));
 chain.subject; // whose authority the chain carries
 chain.audience; // who may act under it
+chain.notBefore; // the latest nbf, or null
 chain.expiresAt; // the earliest exp, or null
 
 authorizes(chain, '/haverstack/record/read', { baseId: 'commons/note' }); // true
 ```
 
-`validateChain()` takes the chain root first and checks:
+`validateChain()` takes the chain root first and checks what the chain is:
 
 - **Encoding:** each envelope is the canonical DAG-CBOR encoding of a `ucan/dlg@1.0.0` payload with exactly the spec's fields. Decoding refuses anything else.
 - **Signatures:** Ed25519, P-256 and secp256k1, as UCAN requires. Ed25519 is verified under strict RFC 8032 rules, and ECDSA only in low-S compact form, so a token has one valid signature and one CID. Non-`did:key` issuers resolve through the `resolveKey` option.
 - **Principal alignment:** the first delegation is issued by its subject, and each later one by the previous audience, ignoring DID fragments.
-- **Time bounds:** every link's `nbf` and `exp`, with 60 seconds of clock skew by default, unless `timeBounds: false`, which checking a chain to revoke uses.
-- **Revocation:** each link's CID against the `isRevoked` option, which also receives the issuers upstream of that link, who may revoke it.
+
+Whether it holds at a given moment is the caller's to decide, since the caller owns the clock and the revocations: `validateChain()` reports the chain's bounds and each delegation's CID rather than enforcing either. UCAN recommends 60 seconds of clock skew on each bound.
 
 `authorizes()` then asks whether every link's command proves the one invoked and every link's policy accepts the arguments.
 
@@ -72,11 +71,8 @@ const verifyDid = didVerifier({ resolveKey });
 
 // At POST /auth/token, when the body carries a delegationChain:
 if (!(await verifyAuthChallenge(challenge, signature, { verifyDid }))) throw unauthorized();
-const { subjectId, expiresAt } = await stack.verifyDelegationChain(chain, { principalId: did });
-await tokens.createToken(
-  { subjectId, principalId: did, delegationChain: chain },
-  { expiresAt: expiresAt ?? undefined },
-);
+const { subjectId } = await stack.verifyDelegationChain!(chain, { principalId: did });
+await tokens.createToken({ subjectId, principalId: did, delegationChain: chain });
 
 // On each request:
 const scoped = stack.asActor(await tokens.lookupToken(bearer));
@@ -86,7 +82,7 @@ Answer `DelegationRefusedError` with `invalid_delegation` at `/auth/token` and w
 
 Haverstack's commands mirror its grant actions: `/haverstack/record/create`, `/haverstack/record/read`, `/haverstack/record/update` and `/haverstack/record/delete`, each with `{ baseId }` as the arguments a policy constrains. `/haverstack/record` covers all four and will never cover more, so delegating it can't later grant something new. A chain must name the families it allows, as a grant does: each link's policy is empty or `[['==', '.baseId', family]]`, or an `or` of those, and at least one link names them, so `delegationVerifier()` refuses a pattern like `like`. The delegation counts on the app's side of the stack's permission check, beside grants naming the app, and never reaches further than the subject's own grants. `delegationVerifier()` reads what a chain is; the stack checks its time bounds and its own revocations, so the verifier keeps no clock and no revocation list. A did:key link's signature is checked once and remembered by CID, up to a bound, so reading a chain on every operation stays cheap.
 
-A delegation's issuer, or the owner, revokes it with `revokeDelegation(chain)`, served as `POST /revocations`. The verifier reads that chain too, so the stack knows who issued each link. See [Access control § Revoking a delegation](../../docs/spec/access-control.md#revoking-a-delegation).
+The stack's owner revokes a delegation by writing a `_revocation` Record naming one of its CIDs, which `verifyDelegationChain()` reports. See [Access control § Revoking a delegation](../../docs/spec/access-control.md#revoking-a-delegation).
 
 ## Readings of the spec
 

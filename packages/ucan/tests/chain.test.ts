@@ -14,7 +14,7 @@ import {
 } from '../src/index.js';
 import { issue, makeSigner, NOW } from './helpers.js';
 
-const codeOf = async (chain: Delegation[], options: ChainOptions = { now: NOW }) => {
+const codeOf = async (chain: Delegation[], options: ChainOptions = {}) => {
   try {
     await validateChain(chain, options);
     return 'valid';
@@ -31,7 +31,7 @@ describe('validateChain', () => {
     const device = makeSigner('ES256K');
     const root = await issue(alice, { audience: app.did, exp: NOW + 600, nbf: NOW - 10 });
     const leaf = await issue(app, { audience: device.did, subject: alice.did, exp: NOW + 60 });
-    await expect(validateChain([root, leaf], { now: NOW })).resolves.toMatchObject({
+    await expect(validateChain([root, leaf])).resolves.toMatchObject({
       subject: alice.did,
       audience: device.did,
       notBefore: NOW - 10,
@@ -87,35 +87,20 @@ describe('validateChain', () => {
     expect(await codeOf([root, leaf])).toBe('valid');
   });
 
-  it('applies time bounds with the clock skew, to every link', async () => {
+  // The caller owns the clock and the revocations, so a chain past its
+  // bounds still validates; its bounds are what the caller checks.
+  it('reports time bounds rather than enforcing them', async () => {
     const alice = makeSigner();
     const app = makeSigner();
-    const root = await issue(alice, { audience: app.did, exp: NOW });
-    const leaf = await issue(app, { subject: alice.did, nbf: NOW });
-    expect(await codeOf([root, leaf], { now: NOW + 60 })).toBe('valid');
-    expect(await codeOf([root, leaf], { now: NOW + 61 })).toBe('expired');
-    expect(await codeOf([root, leaf], { now: NOW - 60 })).toBe('valid');
-    expect(await codeOf([root, leaf], { now: NOW - 61 })).toBe('not-yet-valid');
-    expect(await codeOf([root, leaf], { now: NOW + 61, clockSkew: 0 })).toBe('expired');
-    expect(await codeOf([root, leaf], { now: NOW + 61, timeBounds: false })).toBe('valid');
-    expect(await codeOf([root, leaf], { now: NOW - 61, timeBounds: false })).toBe('valid');
-  });
-
-  it('refuses a chain with a revoked link', async () => {
-    const alice = makeSigner();
-    const app = makeSigner();
-    const root = await issue(alice, { audience: app.did });
-    const leaf = await issue(app, { subject: alice.did });
-    expect(await codeOf([root, leaf], { isRevoked: (cid) => cid === root.cid })).toBe('revoked');
-    const asked: [string, readonly string[]][] = [];
-    await codeOf([root, leaf], {
-      now: NOW,
-      isRevoked: (cid, issuers) => (asked.push([cid, issuers]), false),
+    const root = await issue(alice, { audience: app.did, exp: 1 });
+    const leaf = await issue(app, { subject: alice.did, nbf: 4e9 });
+    await expect(validateChain([root, leaf])).resolves.toMatchObject({
+      notBefore: 4e9,
+      expiresAt: 1,
     });
-    expect(asked).toEqual([
-      [root.cid, [alice.did]],
-      [leaf.cid, [alice.did, app.did]],
-    ]);
+    await expect(validateChain([await issue(alice, { audience: app.did })])).resolves.toMatchObject(
+      { notBefore: null, expiresAt: null },
+    );
   });
 
   it('resolves non-did:key issuers through resolveKey, and refuses them without it', async () => {
@@ -138,11 +123,11 @@ describe('validateChain', () => {
     expect(await codeOf([d])).toBe('unsupported');
 
     const resolveKey = async (asked: string) => (asked === did ? parseDidKey(key.did) : null);
-    expect(await codeOf([d], { now: NOW, resolveKey })).toBe('valid');
+    expect(await codeOf([d], { resolveKey })).toBe('valid');
     const wrongKey = async () => parseDidKey(makeSigner().did);
-    expect(await codeOf([d], { now: NOW, resolveKey: wrongKey })).toBe('signature');
+    expect(await codeOf([d], { resolveKey: wrongKey })).toBe('signature');
     const wrongAlg = async () => parseDidKey(makeSigner('ES256').did);
-    expect(await codeOf([d], { now: NOW, resolveKey: wrongAlg })).toBe('signature');
+    expect(await codeOf([d], { resolveKey: wrongAlg })).toBe('signature');
   });
 
   it('refuses an empty chain', async () => {
@@ -160,7 +145,7 @@ describe('authorizes', () => {
       cmd: '/haverstack/record/read',
       pol: [['like', '.baseId', 'commons/*']],
     });
-    const chain = await validateChain([root, leaf], { now: NOW });
+    const chain = await validateChain([root, leaf]);
     expect(authorizes(chain, '/haverstack/record/read', { baseId: 'commons/note' })).toBe(true);
     expect(authorizes(chain, '/haverstack/record/read', { baseId: 'private/diary' })).toBe(false);
     expect(authorizes(chain, '/haverstack/record/update', { baseId: 'commons/note' })).toBe(false);
@@ -172,7 +157,7 @@ describe('authorizes', () => {
     const app = makeSigner();
     const root = await issue(alice, { audience: app.did, cmd: '/haverstack/record/read' });
     const leaf = await issue(app, { subject: alice.did, cmd: '/' });
-    const chain = await validateChain([root, leaf], { now: NOW });
+    const chain = await validateChain([root, leaf]);
     expect(authorizes(chain, '/haverstack/record/read', {})).toBe(true);
     expect(authorizes(chain, '/haverstack/record/delete', {})).toBe(false);
   });

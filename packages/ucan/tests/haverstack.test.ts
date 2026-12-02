@@ -1,10 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import {
-  DelegationRefusedError,
-  Stack,
-  StackBadRequestError,
-  StackPermissionError,
-} from '@haverstack/core';
+import { DelegationRefusedError, Stack, StackPermissionError } from '@haverstack/core';
 import { MemoryAdapter } from '@haverstack/core/testing';
 import { delegationVerifier } from '../src/index.js';
 import { issue as issueAny, makeSigner, type TestSigner } from './helpers.js';
@@ -25,12 +20,6 @@ const BOTH = [
 ];
 const issue = (issuer: TestSigner, overrides: Partial<DelegationOptions> = {}) =>
   issueAny(issuer, { pol: BOTH, ...overrides });
-
-/** The CIDs the stack's live revocations name. */
-const revokedCids = async (stack: Stack) =>
-  (await stack.query({ filter: { typeId: '_revocation@1' } })).records.map(
-    (r) => (r.content as { cid: string }).cid,
-  );
 
 const openStack = async (ownerDid: string) =>
   Stack.open(await MemoryAdapter.open({ ownerEntityId: ownerDid }), {
@@ -72,7 +61,7 @@ describe('a stack opened with delegationVerifier()', () => {
 
   it('reports the subject and earliest expiry for the key that authenticated', async () => {
     const d = await issue(member, { audience: app.did, cmd: '/haverstack/record', exp: 2e9 });
-    const verified = await stack.verifyDelegationChain([d.bytes], { principalId: app.did });
+    const verified = await stack.verifyDelegationChain!([d.bytes], { principalId: app.did });
     expect(verified).toMatchObject({
       subjectId: member.did,
       principalId: app.did,
@@ -85,14 +74,14 @@ describe('a stack opened with delegationVerifier()', () => {
   it('refuses a chain to another key, a key delegating to itself, and bytes that are no chain', async () => {
     const toOther = await issue(member, { audience: makeSigner().did });
     await expect(
-      stack.verifyDelegationChain([toOther.bytes], { principalId: app.did }),
+      stack.verifyDelegationChain!([toOther.bytes], { principalId: app.did }),
     ).rejects.toThrow(DelegationRefusedError);
     const self = await issue(app, { audience: app.did });
     await expect(
-      stack.verifyDelegationChain([self.bytes], { principalId: app.did }),
+      stack.verifyDelegationChain!([self.bytes], { principalId: app.did }),
     ).rejects.toThrow(DelegationRefusedError);
     await expect(
-      stack.verifyDelegationChain([Uint8Array.of(1, 2, 3)], { principalId: app.did }),
+      stack.verifyDelegationChain!([Uint8Array.of(1, 2, 3)], { principalId: app.did }),
     ).rejects.toThrow(DelegationRefusedError);
   });
 
@@ -147,68 +136,35 @@ describe('revoking through the stack', () => {
     const chain = [root.bytes, leaf.bytes];
 
     await expect(
-      stack.verifyDelegationChain(chain, { principalId: device.did }),
+      stack.verifyDelegationChain!(chain, { principalId: device.did }),
     ).resolves.toBeDefined();
-    const revocation = await stack.revokeDelegation!([root.bytes]);
-    expect(revocation.content).toEqual({ cid: root.cid });
-    await expect(stack.verifyDelegationChain(chain, { principalId: device.did })).rejects.toThrow(
+    // The CIDs a revocation names come from reading the chain.
+    const { cids } = await stack.verifyDelegationChain!(chain, { principalId: device.did });
+    expect(cids).toEqual([root.cid, leaf.cid]);
+    const revocation = await stack.create('_revocation@1', { cid: root.cid });
+    await expect(stack.verifyDelegationChain!(chain, { principalId: device.did })).rejects.toThrow(
       DelegationRefusedError,
     );
     await stack.delete(revocation.id);
     await expect(
-      stack.verifyDelegationChain(chain, { principalId: device.did }),
+      stack.verifyDelegationChain!(chain, { principalId: device.did }),
     ).resolves.toBeDefined();
   });
 
-  // Whoever granted the authority can withdraw it, not only the owner.
-  it('every issuer in the chain may revoke it; a stranger may not', async () => {
+  // Revoking is the owner's, so it is never done unseen: a member who
+  // signed a delegation asks the owner to withdraw it.
+  it('a member cannot write a revocation, even of their own delegation', async () => {
     const owner = makeSigner();
     const member = makeSigner();
     const app = makeSigner();
-    const device = makeSigner();
     const stack = await openStack(owner.did);
-    const root = await issue(member, { audience: app.did, cmd: '/haverstack/record' });
-    const leaf = await issue(app, {
-      audience: device.did,
-      subject: member.did,
-      cmd: '/haverstack/record',
-    });
-    const chain = [root.bytes, leaf.bytes];
-
-    await expect(stack.asEntity(makeSigner().did).revokeDelegation!(chain)).rejects.toThrow(
-      StackPermissionError,
-    );
+    const d = await issue(member, { audience: app.did, cmd: '/haverstack/record' });
     await expect(
-      stack.verifyDelegationChain(chain, { principalId: device.did }),
+      stack.asEntity(member.did).create('_revocation@1', { cid: d.cid }),
+    ).rejects.toThrow(StackPermissionError);
+    await expect(
+      stack.verifyDelegationChain!([d.bytes], { principalId: app.did }),
     ).resolves.toBeDefined();
-    for (const issuer of [member, app]) {
-      await stack.asEntity(issuer.did).revokeDelegation!(chain);
-      expect(await revokedCids(stack)).toEqual([leaf.cid]);
-    }
-    await expect(stack.verifyDelegationChain(chain, { principalId: device.did })).rejects.toThrow(
-      DelegationRefusedError,
-    );
-  });
-
-  // Withdrawing a delegation is still withdrawing it before it starts or
-  // after it ends, so a revocation's chain is checked but for time bounds.
-  it('a delegation can be revoked outside its time bounds', async () => {
-    const owner = makeSigner();
-    const member = makeSigner();
-    const app = makeSigner();
-    const stack = await openStack(owner.did);
-    const now = Math.floor(Date.now() / 1000);
-    const later = await issue(member, { audience: app.did, nbf: now + 3600 });
-    const past = await issue(member, { audience: app.did, exp: now - 3600 });
-    for (const d of [later, past]) {
-      await stack.asEntity(member.did).revokeDelegation!([d.bytes]);
-      expect(await revokedCids(stack)).toContain(d.cid);
-    }
-    const forged = new Uint8Array(later.bytes);
-    forged[forged.length - 1]! ^= 1;
-    await expect(stack.asEntity(member.did).revokeDelegation!([forged])).rejects.toThrow(
-      StackBadRequestError,
-    );
   });
 
   it('revoking reaches a subscription already open', async () => {
@@ -232,7 +188,7 @@ describe('revoking through the stack', () => {
       });
     const before = await stack.create(NOTE, { text: 'before' });
     await settle();
-    await stack.asEntity(member.did).revokeDelegation!([d.bytes]);
+    await stack.create('_revocation@1', { cid: d.cid });
     await stack.create(NOTE, { text: 'after' });
     await settle();
     expect(seen).toEqual([before.id]);
@@ -286,7 +242,7 @@ describe('what a chain allows', () => {
   const allowed = async (chain: Uint8Array[], audience = app.did) => {
     const verified = await (
       await openStack(owner.did)
-    ).verifyDelegationChain(chain, { principalId: audience });
+    ).verifyDelegationChain!(chain, { principalId: audience });
     return verified.families!.map((baseId) => ({ baseId, verbs: verified.verbs }));
   };
   const note = (family: string) => [['==', '.baseId', family]];
@@ -325,14 +281,5 @@ describe('what a chain allows', () => {
     for (const d of [unnamed, pattern, twoStatements]) {
       await expect(allowed([d.bytes])).rejects.toThrow(DelegationRefusedError);
     }
-  });
-
-  // What a delegation allows has no bearing on withdrawing it, so a root
-  // that names no family is revoked like any other.
-  it('does not bear on revoking', async () => {
-    const stack = await openStack(owner.did);
-    const unnamed = await issueAny(member, { audience: app.did, cmd: '/haverstack/record' });
-    await stack.asEntity(member.did).revokeDelegation!([unnamed.bytes]);
-    expect(await revokedCids(stack)).toEqual([unnamed.cid]);
   });
 });

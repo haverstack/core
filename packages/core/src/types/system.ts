@@ -150,9 +150,8 @@ export type AttachmentContent = {
 };
 
 /**
- * Content for _revocation records: a refusal of one signed delegation,
- * named by its CID. Every live one counts, since only the owner or
- * revokeDelegation()'s check writes one; deleting it lifts the refusal.
+ * Content for _revocation records: the owner's refusal of one signed
+ * delegation, named by its CID; deleting it lifts the refusal.
  * See docs/spec/access-control.md § Revoking a delegation.
  */
 export type RevocationContent = {

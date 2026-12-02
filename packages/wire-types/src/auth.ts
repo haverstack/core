@@ -37,26 +37,23 @@ export function supportsDidChallenge(discovery: { auth?: DiscoveryAuth }): boole
   return discovery.auth?.methods?.includes(AUTH_METHOD_DID_CHALLENGE) ?? false;
 }
 
-/** Whether a server's handshake accepts delegations in `format`. */
+/**
+ * Whether a server accepts delegations in `format`, the tag its envelopes
+ * carry. Any method that proves a key can carry one, so this asks nothing
+ * about `methods`.
+ */
 export function supportsDelegation(
   discovery: { auth?: DiscoveryAuth },
   format: string = DELEGATION_FORMAT_UCAN,
 ): boolean {
-  return (
-    supportsDidChallenge(discovery) && (discovery.auth?.delegations?.includes(format) ?? false)
-  );
+  return discovery.auth?.delegations?.includes(format) ?? false;
 }
 
 /**
- * The request bodies, re-exported from `@haverstack/core/wire`, whose
- * parsers return them — one definition, as with `parseDate`. `POST
- * /revocations` answers 204: the revoker cannot read what it wrote.
+ * The two request bodies, re-exported from `@haverstack/core/wire`, whose
+ * parsers return them — one definition, as with `parseDate`.
  */
-export type {
-  WireAuthChallengeRequest,
-  WireAuthTokenRequest,
-  WireRevocationRequest,
-} from '@haverstack/core/wire';
+export type { WireAuthChallengeRequest, WireAuthTokenRequest } from '@haverstack/core/wire';
 
 /** POST /auth/challenge response. */
 export type WireAuthChallengeResponse = {

@@ -36,7 +36,7 @@ describe('iso-ucan interop', () => {
       } as never);
       const d = await decodeDelegation(iso.bytes);
       expect(d.cid).toBe(iso.cid.toString(base58btc));
-      const chain = await validateChain([d], { now: NOW });
+      const chain = await validateChain([d]);
       expect(chain.audience).toBe(audience);
       expect(authorizes(chain, '/haverstack/record/read', { baseId: 'note' })).toBe(true);
     },

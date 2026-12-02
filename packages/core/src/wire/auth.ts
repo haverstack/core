@@ -179,7 +179,7 @@ export type DidCredential = {
    * root. Sent with every handshake, so a renewed session acts for the same
    * subject. See docs/spec/wire-format.md § The handshake.
    */
-  delegationChain?: Uint8Array[];
+  delegationChain?: readonly Uint8Array[];
 };
 
 /**

@@ -96,7 +96,7 @@ describe('issue and decode', () => {
       cid: d.cid,
     });
     expect(decoded.cid).toMatch(/^zdpu/);
-    await expect(validateChain([decoded], { now: 1e9 })).resolves.toMatchObject({
+    await expect(validateChain([decoded])).resolves.toMatchObject({
       subject: issuer.did,
     });
   });

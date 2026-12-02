@@ -130,9 +130,9 @@ export const authTokenFixtures: ConformanceFixture<
       'subject to the DID that signs — issues a token acting for that subject. The signature ' +
       'proves the principal; the chain, signed by the subject, is the only way a subject reaches ' +
       'the session, so a client never names one. A server listing "ucan/dlg@1.0.0" in `auth.delegations` ' +
-      'validates the chain (signatures, alignment, time bounds, revocation), requires it to end ' +
-      'at `did` and begin elsewhere, keeps it with the token to validate again on every request, ' +
-      "and caps the token at the chain's earliest expiry.",
+      'validates the chain (signatures, alignment, the families it names, time bounds and ' +
+      'revocation), requires it to end at `did` and begin elsewhere, and keeps it with the ' +
+      'token to validate again on every request.',
     method: 'POST',
     path: '/auth/token',
     requestBody: {

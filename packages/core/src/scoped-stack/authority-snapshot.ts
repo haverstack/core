@@ -15,13 +15,13 @@ import { Lazy } from '../lazy.js';
 import { assertDelegationHolds, delegationLiveUntil } from '../stack/delegations.js';
 import { SYSTEM_TYPES } from '../types/index.js';
 import type { RosterRoles } from '../access.js';
-import type { Reach, RecordVerb, StackRecord, VerifiedDelegation } from '../types/index.js';
+import type { HeldDelegation, Reach, RecordVerb, StackRecord } from '../types/index.js';
 
 export type AuthoritySources = {
   grants: () => Promise<StackRecord[]>;
   roles: RosterRoles;
   /** The session's delegation as its verifier reads it, or null without one. */
-  delegation: () => Promise<VerifiedDelegation | null>;
+  delegation: () => Promise<HeldDelegation | null>;
   revocations: () => Promise<ReadonlySet<string>>;
   reach: (verb: RecordVerb, snapshot: AuthoritySnapshot) => Promise<Reach>;
 };
@@ -29,7 +29,7 @@ export type AuthoritySources = {
 export class AuthoritySnapshot {
   private readonly grantSet: Lazy<StackRecord[]>;
   private readonly roleSet: Lazy<Awaited<ReturnType<RosterRoles>>>;
-  private readonly delegationSet: Lazy<VerifiedDelegation | null>;
+  private readonly delegationSet: Lazy<HeldDelegation | null>;
   private readonly revokedSet: Lazy<ReadonlySet<string>>;
   /** When the loaded delegation stops holding, so no reach built on it outlives it. */
   private liveUntil: number | null = null;
@@ -54,7 +54,7 @@ export class AuthoritySnapshot {
    * DelegationRefusedError if it doesn't, or null without one. Revocations
    * are read only for a session that has one.
    */
-  async delegationHolding(): Promise<VerifiedDelegation | null> {
+  async delegationHolding(): Promise<HeldDelegation | null> {
     const delegation = await this.delegationSet.get();
     if (!delegation) return null;
     assertDelegationHolds(delegation, await this.revokedSet.get(), Date.now());
