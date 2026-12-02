@@ -540,9 +540,8 @@ describe.each([
       });
 
     const header =
-      `Record "rec000000001" could not be migrated from ${BookV1.id} to ${Book.id}.\n` +
-      `Repair it at ${BookV1.id} and migrate again:\n` +
-      '  status: ';
+      `Migrated content for record "rec000000001" (${BookV1.id} → ${Book.id}) ` +
+      'failed validation:\n  status: ';
 
     test('migrateAll() stops there, keeps what it committed, and resumes once it is repaired', async () => {
       // A pass runs newest first: `passed` is migrated before the foreign record stops it.

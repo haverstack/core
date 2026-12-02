@@ -55,19 +55,15 @@ const CONTENT_INVALID = 'Content validation failed';
 export const ARGUMENTS_INVALID = 'Invalid arguments';
 export const SCHEMA_INVALID = 'Schema validation failed';
 
-/**
- * A migration write names its record: a failed `migrateAll()` stops an
- * app's install, and someone has to find the record to repair it.
- * See docs/spec/data-model.md § Type migrations.
- */
+/** A migration failure has to be located before it can be fixed, so it names the record. */
 export const migrationInvalid = (id: string, from: string, to: string): string =>
-  `Record "${id}" could not be migrated from ${from} to ${to}.\n` +
-  `Repair it at ${from} and migrate again`;
+  `Migrated content for record "${id}" (${from} → ${to}) failed validation`;
 
 /**
- * `header` names what was validated — record content, or the arguments a
- * call was given — so a refusal of `editAssociations(id, [])` doesn't read as a
- * content failure. Only the message varies: `code` is the contract.
+ * `header` names what was validated — record content, the arguments a call
+ * was given, a migration's result — so a refusal of `editAssociations(id, [])`
+ * doesn't read as a content failure. It is one line: the wire rebuilds it from
+ * the message's first. Only the message varies: `code` is the contract.
  */
 export class StackValidationError extends StackError {
   static readonly code = 'validation' as const;
