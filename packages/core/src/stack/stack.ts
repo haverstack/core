@@ -99,6 +99,7 @@ import {
   StackVersionConflictError,
   ARGUMENTS_INVALID,
   SCHEMA_INVALID,
+  migrationInvalid,
   softDeletedRefusal,
 } from '../errors.js';
 import {
@@ -1331,7 +1332,7 @@ export class Stack implements StackClient {
       ...typedContentErrors(toTypeId, content, type.schema),
     ];
     if (errors.length > 0) {
-      throw new StackValidationError(errors);
+      throw new StackValidationError(errors, migrationInvalid(id, existing.typeId, toTypeId));
     }
 
     assertContentSize(content, this.capabilities.limits.contentBytes, 'Content');

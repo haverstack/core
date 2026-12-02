@@ -56,6 +56,15 @@ export const ARGUMENTS_INVALID = 'Invalid arguments';
 export const SCHEMA_INVALID = 'Schema validation failed';
 
 /**
+ * A migration write names its record: a failed `migrateAll()` stops an
+ * app's install, and someone has to find the record to repair it.
+ * See docs/spec/data-model.md § Type migrations.
+ */
+export const migrationInvalid = (id: string, from: string, to: string): string =>
+  `Record "${id}" could not be migrated from ${from} to ${to}.\n` +
+  `Repair it at ${from} and migrate again`;
+
+/**
  * `header` names what was validated — record content, or the arguments a
  * call was given — so a refusal of `editAssociations(id, [])` doesn't read as a
  * content failure. Only the message varies: `code` is the contract.
