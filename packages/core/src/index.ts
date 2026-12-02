@@ -123,7 +123,6 @@ export type {
   ActorOptions,
   RecordVerb,
   VerifiedDelegation,
-  HeldDelegation,
   DelegationVerifier,
   Session,
   ChangeKind,

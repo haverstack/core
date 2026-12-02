@@ -8,20 +8,22 @@
  * verb it wasn't signed for. There is no `-own`/`-any` split, since on the
  * principal's side of a request the two mean the same thing.
  *
- * A chain must name its families, as a grant does: each link's policy is
- * empty or constrains `.baseId` to listed values, with `==` or an `or` of
- * `==`, and at least one link constrains it. Any other policy, and a chain
- * reaching every family, is refused to act on, so what a delegation allows
- * is a list core reads without asking which families the stack defines.
+ * A chain must convey something, named as a grant names it: each link's
+ * policy is empty or constrains `.baseId` to listed values, with `==` or
+ * an `or` of `==`, at least one link constrains it, and some family and
+ * some record verb survive every link. Any other chain is refused, so what
+ * a delegation allows is a list core reads without asking which families
+ * the stack defines.
  *
  * delegationVerifier() is what `Stack.open({ verifyDelegation })` takes:
- * core hands it each session's chain, once per operation, and each chain a
- * revocation names. See docs/spec/access-control.md § Signed delegations.
+ * core hands it each session's chain, once per operation.
+ * See docs/spec/access-control.md § Signed delegations.
  */
 
 import type { DelegationVerifier, RecordVerb, VerifiedDelegation } from '@haverstack/core';
 import { commandCovers } from './command.js';
 import type { Delegation } from './delegation.js';
+import { UcanError } from './errors.js';
 import type { Statement } from './policy.js';
 import { checkChain, type ChainOptions } from './chain.js';
 import { decodeDelegation } from './delegation.js';
@@ -41,29 +43,36 @@ const namedFamily = (statement: Statement): string | null =>
     ? statement.value
     : null;
 
-/** Families a link's policy names: none (null), a set, or `false` for a policy that doesn't list them. */
-const linkFamilies = (link: Delegation): Set<string> | null | false => {
+const conveysNothing = (why: string): UcanError =>
+  new UcanError('unsupported', `The delegation chain conveys nothing: ${why}.`);
+
+/** The families a link's policy names, or null when it constrains none. */
+const linkFamilies = (link: Delegation): Set<string> | null => {
   if (link.policy.length === 0) return null;
-  if (link.policy.length !== 1) return false;
   const statement = link.policy[0]!;
   const named =
-    statement.op === 'or' ? statement.statements.map(namedFamily) : [namedFamily(statement)];
-  if (named.length === 0 || named.some((family) => family === null)) return false;
+    link.policy.length !== 1
+      ? []
+      : statement.op === 'or'
+        ? statement.statements.map(namedFamily)
+        : [namedFamily(statement)];
+  if (named.length === 0 || named.some((family) => family === null)) {
+    throw conveysNothing(`delegation ${link.cid}'s policy does not list the families it allows`);
+  }
   return new Set(named as string[]);
 };
 
-/**
- * The families every constraining link names, or null where the chain
- * doesn't name them as a grant does: no link constrains `.baseId`, or one
- * constrains it any other way. Core refuses such a chain to act on, and
- * reads no families from it to revoke.
- */
-const chainFamilies = (chain: readonly Delegation[]): string[] | null => {
-  const each = chain.map(linkFamilies);
-  if (each.includes(false)) return null;
-  const named = each.filter((set): set is Set<string> => set instanceof Set);
-  if (named.length === 0) return null;
-  return [...named[0]!].filter((family) => named.every((set) => set.has(family)));
+/** What a chain conveys: the families every constraining link names, and the verbs every link covers. */
+const conveyed = (chain: readonly Delegation[]): { families: string[]; verbs: RecordVerb[] } => {
+  const named = chain.map(linkFamilies).filter((set): set is Set<string> => set !== null);
+  if (named.length === 0) throw conveysNothing('no link names a family');
+  const families = [...named[0]!].filter((family) => named.every((set) => set.has(family)));
+  if (families.length === 0) throw conveysNothing('no family is named by every link');
+  const verbs = RECORD_VERBS.filter((verb) =>
+    chain.every((link) => commandCovers(link.cmd, recordCommand(verb))),
+  );
+  if (verbs.length === 0) throw conveysNothing('no record verb is covered by every link');
+  return { families, verbs };
 };
 
 /** How many did:key signatures a verifier remembers, oldest dropped first. */
@@ -96,10 +105,7 @@ export const delegationVerifier = (options: ChainOptions = {}): DelegationVerifi
       principalId: valid.audience,
       notBefore: seconds(valid.notBefore),
       expiresAt: seconds(valid.expiresAt),
-      families: chainFamilies(valid.delegations),
-      verbs: RECORD_VERBS.filter((verb) =>
-        valid.delegations.every((link) => commandCovers(link.cmd, recordCommand(verb))),
-      ),
+      ...conveyed(valid.delegations),
       cids: valid.delegations.map((d) => d.cid),
     };
   };

@@ -59,6 +59,9 @@ export class ScopedSubscription extends Subscription {
   private async filterAndDeliver(emission: EmittedChange): Promise<void> {
     if (this.isClosed) return;
     try {
+      // Each delivery begins as each operation does, so expiry and
+      // revocation reach a subscription by the same check.
+      await this.snapshot.delegationHolding();
       if (!(await this.canRead(emission.record, this.snapshot))) return;
     } catch (err) {
       // Fail closed: an undecided permission question is not a yes. A

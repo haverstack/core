@@ -10,14 +10,13 @@
  */
 
 import { DelegationRefusedError } from '../errors.js';
-import type { VerifiedDelegation } from '../types/index.js';
+import { baseIdOf } from '../schema.js';
+import { SYSTEM_TYPES } from '../types/index.js';
+import type { TypeId, VerifiedDelegation } from '../types/index.js';
+import type { ValidationError } from '../validate.js';
 
 /** Clock drift tolerated on each bound, as UCAN recommends. */
 const CLOCK_SKEW_MS = 60_000;
-
-/** The last moment, in ms, the delegation holds, or null if it never expires. */
-export const delegationLiveUntil = (delegation: VerifiedDelegation): number | null =>
-  delegation.expiresAt === null ? null : delegation.expiresAt.getTime() + CLOCK_SKEW_MS;
 
 /** Refuse a delegation outside its time bounds or with a revoked link. */
 export function assertDelegationHolds(
@@ -28,11 +27,27 @@ export function assertDelegationHolds(
   if (delegation.notBefore && now < delegation.notBefore.getTime() - CLOCK_SKEW_MS) {
     throw new DelegationRefusedError('The delegation chain is not valid yet.');
   }
-  const until = delegationLiveUntil(delegation);
-  if (until !== null && now > until) {
+  if (delegation.expiresAt && now > delegation.expiresAt.getTime() + CLOCK_SKEW_MS) {
     throw new DelegationRefusedError('The delegation chain has expired.');
   }
   if (delegation.cids.some((cid) => revoked.has(cid))) {
     throw new DelegationRefusedError('The delegation chain has been revoked.');
   }
+}
+
+/** A delegation's CID: CIDv1, DAG-CBOR, SHA-256, in base58btc. */
+const DELEGATION_CID = /^zdpu[1-9A-HJ-NP-Za-km-z]+$/;
+
+/**
+ * A `_revocation`'s `cid` must be a delegation's CID, checked where it is
+ * written: one that isn't would refuse nothing, silently. Read as data
+ * like a grant's `baseId`. See docs/spec/access-control.md
+ * § Revoking a delegation.
+ */
+export function validateRevocationCid(typeId: TypeId, content: unknown): ValidationError[] {
+  if (baseIdOf(typeId) !== SYSTEM_TYPES.REVOCATION) return [];
+  const cid = (content as { cid?: unknown } | null)?.cid;
+  // A missing or non-string cid is the schema's to refuse.
+  if (typeof cid !== 'string' || DELEGATION_CID.test(cid)) return [];
+  return [{ path: 'cid', message: 'cid must be a delegation CID: base58btc, beginning "zdpu"' }];
 }

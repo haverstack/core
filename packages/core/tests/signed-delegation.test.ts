@@ -38,7 +38,7 @@ const delegation = (
   subjectId: string,
   allowed: [RecordVerb, string][],
   principalId = APP,
-  cids = [`zdpu${subjectId}`],
+  cids = [`zdpu${subjectId.replace(/[^1-9A-HJ-NP-Za-km-z]/g, '')}`],
 ): VerifiedDelegation => ({
   subjectId,
   principalId,
@@ -193,7 +193,7 @@ describe('Signed delegations — the principal side', () => {
   // Withdrawing authority is authority: an app must not lift a revocation,
   // its own or a sibling's, however wide its delegation.
   test('it never reaches _revocation, which governs delegations themselves', async () => {
-    const revocation = await stack.create('_revocation@1', { cid: 'zdpuSibling' });
+    const revocation = await stack.create('_revocation@1', { cid: 'zdpuSister' });
     const view = stack.asActor({
       subjectId: OWNER,
       principalId: APP,
@@ -201,7 +201,7 @@ describe('Signed delegations — the principal side', () => {
     });
     expect((await view.query({ filter: { typeId: '_revocation@1' } })).records).toHaveLength(0);
     await expect(view.delete(revocation.id)).rejects.toThrow();
-    await expect(view.create('_revocation@1', { cid: 'zdpuOther' })).rejects.toThrow(
+    await expect(view.create('_revocation@1', { cid: 'zdpuAnother' })).rejects.toThrow(
       StackPermissionError,
     );
   });
@@ -356,15 +356,6 @@ describe('Signed delegations — the session carries the chain', () => {
     expect(reads).toBe(1);
   });
 
-  test('a chain that does not name its families is refused to act on', async () => {
-    const view = stack.asActor({
-      subjectId: OWNER,
-      principalId: APP,
-      delegationChain: chainFor({ ...delegation(OWNER, [['read', fam(NOTE)]]), families: null }),
-    });
-    await expect(view.query({})).rejects.toThrow(DelegationRefusedError);
-  });
-
   test('a refused delegation ends a subscription at its next delivery', async () => {
     const seen: string[] = [];
     const errors: unknown[] = [];
@@ -482,6 +473,17 @@ describe('_revocation — the owner refusing a delegation', () => {
     const record = await stack.create(REVOCATION, { cid: LEAF });
     await stack.setUnlisted(record.id, true);
     expect(await refuses(stack, LEAF)).toBe(true);
+  });
+
+  // A cid that names no delegation would refuse nothing, silently.
+  test('its cid must be a delegation CID', async () => {
+    for (const cid of ['zdpu', 'bafyLeaf', 'zdpuNotBase58!', 'zdpu0lIO']) {
+      await expect(stack.create(REVOCATION, { cid })).rejects.toThrow(StackValidationError);
+    }
+    const record = await stack.create(REVOCATION, { cid: LEAF });
+    await expect(stack.patchContent(record.id, { cid: 'nope' })).rejects.toThrow(
+      StackValidationError,
+    );
   });
 
   // Owner-written like a grant, and editable by the owner as a grant is.

@@ -70,10 +70,10 @@ export type VerifiedDelegation = {
   expiresAt: Date | null;
   /**
    * The families the principal may act on for its subject, named as a
-   * grant names one, or null where the chain doesn't name them that way:
-   * a chain is refused to act on unless it does.
+   * grant names one. A verifier refuses a chain conveying nothing: no
+   * family, or no verb.
    */
-  families: readonly BaseId[] | null;
+  families: readonly BaseId[];
   /** The verbs allowed on every family named. */
   verbs: readonly RecordVerb[];
   /**
@@ -82,9 +82,6 @@ export type VerifiedDelegation = {
    */
   cids: readonly string[];
 };
-
-/** A VerifiedDelegation core has read to act on: one that names its families. */
-export type HeldDelegation = VerifiedDelegation & { families: readonly BaseId[] };
 
 /**
  * Decodes an encoded delegation chain, root first, and checks its
@@ -95,9 +92,10 @@ export type HeldDelegation = VerifiedDelegation & { families: readonly BaseId[] 
 export type DelegationVerifier = (chain: readonly Uint8Array[]) => Promise<VerifiedDelegation>;
 
 /**
- * An Actor as a request presents it: the identities, and the signed
- * delegation chain, root first, a delegated session rests on. The chain
- * never reaches a Record's attribution. Passes to `Stack.asActor()`.
- * See docs/spec/access-control.md § Signed delegations.
+ * What asActor() scopes to: an Actor plus the delegation chain, root
+ * first, a delegated session rests on. Of the four shapes, Actor is who
+ * acted, as Records store it; ActorOptions hands one to a Stack verb;
+ * Session adds the chain, which never reaches attribution; TokenSession
+ * is a Session with `principalId` always filled.
  */
 export type Session = Actor & { delegationChain?: readonly Uint8Array[] };

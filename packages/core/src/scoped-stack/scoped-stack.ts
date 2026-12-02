@@ -32,7 +32,7 @@ import { validatePatchValues } from '../validate.js';
 import { ChangeEmitter, assertSinceUsable } from '../stack/changes.js';
 import { SYSTEM_TYPES } from '../types/index.js';
 import type {
-  HeldDelegation,
+  VerifiedDelegation,
   ActorOptions,
   AppContent,
   AppId,
@@ -135,7 +135,7 @@ export type ScopedStackInit = {
   principalId: EntityId | null;
   subjectId: EntityId | null;
   /** Reads the session's delegation chain, or null when it carries none — see Stack.asActor(). */
-  delegation: (() => Promise<HeldDelegation>) | null;
+  delegation: (() => Promise<VerifiedDelegation>) | null;
   idTimestampSkewMs: number | null;
   /**
    * Bytes-storage primitive for putAttachment(), which composes bytes with
@@ -532,8 +532,8 @@ export class ScopedStack implements StackClient {
     return this.present(card);
   }
 
+  /** getEntityByDid() for the owner, gated by it. */
   async getOwnerEntity(): Promise<StackRecord | null> {
-    await this.#begin();
     return this.getEntityByDid(this.stack.ownerEntityId);
   }
 
@@ -1104,7 +1104,6 @@ export class ScopedStack implements StackClient {
     opts: SubscribeOptions = {},
   ): Promise<Unsubscribe> {
     const snapshot = await this.#begin();
-    this.assertStackOpen();
     // A scoped view exists only over a stack that relays nothing, so
     // `since` never has a cursor to mean anything by.
     assertSinceUsable(opts.since, false);

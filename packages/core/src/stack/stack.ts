@@ -75,7 +75,6 @@ import type {
   Actor,
   DelegationVerifier,
   Session,
-  HeldDelegation,
   VerifiedDelegation,
   ActorOptions,
   ChangeActor,
@@ -136,7 +135,7 @@ import {
   DEFAULT_ID_TIMESTAMP_SKEW_MS,
 } from './record-id.js';
 import { queryAllPages, lookupEntityByDid, loadRevokedCids } from './reads.js';
-import { assertDelegationHolds } from './delegations.js';
+import { assertDelegationHolds, validateRevocationCid } from './delegations.js';
 import { contentEqual } from '../record-changes.js';
 import {
   assertAssociationSet,
@@ -225,8 +224,8 @@ function throwValidation(
 
 /**
  * Every problem `content` has as a record of `typeId`: its schema, plus the
- * rules the `_grant` and `_install` families hold their content to on top
- * of one. Owed by every write that sets content, whatever shape it takes.
+ * rules the `_grant`, `_install` and `_revocation` families hold their
+ * content to on top of one. Owed by every write that sets content, whatever shape it takes.
  */
 function typedContentErrors(
   typeId: TypeId,
@@ -239,6 +238,7 @@ function typedContentErrors(
     ...validateGrantBaseId(typeId, content),
     ...validateGrantActions(typeId, content),
     ...validateInstall(typeId, content),
+    ...validateRevocationCid(typeId, content),
   ];
 }
 
@@ -282,7 +282,7 @@ export class Stack implements StackClient {
   declare readonly verifyDelegationChain?: (
     chain: readonly Uint8Array[],
     expect: { principalId: EntityId; subjectId?: EntityId },
-  ) => Promise<HeldDelegation>;
+  ) => Promise<VerifiedDelegation>;
 
   private constructor(
     private readonly adapter: StackAdapter,
@@ -410,9 +410,9 @@ export class Stack implements StackClient {
   }
 
   /**
-   * Scope to a Session — a delegated app acting for its user, or a
-   * TokenSession as StackTokenStore.lookupToken() returns it, which is what
-   * a server should pass at its request boundary. A chain is validated on
+   * Scope to the requester a Session names — see Session for how it
+   * relates to Actor — such as a TokenSession as lookupToken() returns
+   * it, which is what a server should pass at its request boundary. A chain is validated on
    * every operation of the view, as verifyDelegationChain() does, not here.
    * See docs/spec/access-control.md § Signed delegations.
    */
@@ -435,7 +435,7 @@ export class Stack implements StackClient {
   private async readDelegationChain(
     chain: readonly Uint8Array[],
     expect: { principalId: EntityId; subjectId?: EntityId },
-  ): Promise<HeldDelegation> {
+  ): Promise<VerifiedDelegation> {
     this.assertOpen();
     if (!this.delegationVerifier) {
       throw new DelegationRefusedError('This stack was opened without `verifyDelegation`.');
@@ -457,13 +457,7 @@ export class Stack implements StackClient {
     if (expect.subjectId !== undefined && verified.subjectId !== expect.subjectId) {
       throw new DelegationRefusedError('The delegation chain is from a different subject.');
     }
-    const { families } = verified;
-    if (families === null) {
-      throw new DelegationRefusedError(
-        'The delegation chain does not name the families it allows, as a grant does.',
-      );
-    }
-    return { ...verified, families };
+    return verified;
   }
 
   /**
@@ -475,7 +469,7 @@ export class Stack implements StackClient {
   private scope(
     principalId: EntityId | null,
     subjectId: EntityId | null,
-    delegation: (() => Promise<HeldDelegation>) | null = null,
+    delegation: (() => Promise<VerifiedDelegation>) | null = null,
   ): ScopedStack {
     this.assertOpen();
     const queryReadable = this.adapter.queryReadable?.bind(this.adapter);

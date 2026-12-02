@@ -7,21 +7,22 @@
  * first use and shared after, so an operation reads each at most once
  * however many Records it decides. An operation takes its own and drops it
  * when done; a subscription holds one for its life. Events clear what
- * Record writes move; the one input no event carries, the clock, is
- * checked on each use. See docs/spec/access-control.md § Reach.
+ * Record writes move. Whether the session's delegation still holds is
+ * asked of delegationHolding() as each operation, and each delivery,
+ * begins. See docs/spec/access-control.md § Reach.
  */
 
 import { Lazy } from '../lazy.js';
-import { assertDelegationHolds, delegationLiveUntil } from '../stack/delegations.js';
+import { assertDelegationHolds } from '../stack/delegations.js';
 import { SYSTEM_TYPES } from '../types/index.js';
 import type { RosterRoles } from '../access.js';
-import type { HeldDelegation, Reach, RecordVerb, StackRecord } from '../types/index.js';
+import type { Reach, RecordVerb, StackRecord, VerifiedDelegation } from '../types/index.js';
 
 export type AuthoritySources = {
   grants: () => Promise<StackRecord[]>;
   roles: RosterRoles;
   /** The session's delegation as its verifier reads it, or null without one. */
-  delegation: () => Promise<HeldDelegation | null>;
+  delegation: () => Promise<VerifiedDelegation | null>;
   revocations: () => Promise<ReadonlySet<string>>;
   reach: (verb: RecordVerb, snapshot: AuthoritySnapshot) => Promise<Reach>;
 };
@@ -29,32 +30,28 @@ export type AuthoritySources = {
 export class AuthoritySnapshot {
   private readonly grantSet: Lazy<StackRecord[]>;
   private readonly roleSet: Lazy<Awaited<ReturnType<RosterRoles>>>;
-  private readonly delegationSet: Lazy<HeldDelegation | null>;
+  private readonly delegationSet: Lazy<VerifiedDelegation | null>;
   private readonly revokedSet: Lazy<ReadonlySet<string>>;
-  /** When the loaded delegation stops holding, so no reach built on it outlives it. */
-  private liveUntil: number | null = null;
   private readonly reaches = new Map<RecordVerb, Lazy<Reach>>();
 
   constructor(private readonly sources: AuthoritySources) {
     this.grantSet = new Lazy(sources.grants);
     this.roleSet = new Lazy(sources.roles);
-    this.delegationSet = new Lazy(async () => {
-      const delegation = await sources.delegation();
-      this.liveUntil = delegation && delegationLiveUntil(delegation);
-      return delegation;
-    });
+    this.delegationSet = new Lazy(sources.delegation);
     this.revokedSet = new Lazy(sources.revocations);
   }
 
   readonly grants = (): Promise<StackRecord[]> => this.grantSet.get();
   readonly roles: RosterRoles = () => this.roleSet.get();
+  /** The session's delegation as read, or null without one — see delegationHolding(). */
+  readonly delegation = (): Promise<VerifiedDelegation | null> => this.delegationSet.get();
 
   /**
    * The session's delegation if it holds now, refused with
    * DelegationRefusedError if it doesn't, or null without one. Revocations
    * are read only for a session that has one.
    */
-  async delegationHolding(): Promise<HeldDelegation | null> {
+  async delegationHolding(): Promise<VerifiedDelegation | null> {
     const delegation = await this.delegationSet.get();
     if (!delegation) return null;
     assertDelegationHolds(delegation, await this.revokedSet.get(), Date.now());
@@ -62,7 +59,6 @@ export class AuthoritySnapshot {
   }
 
   reach(verb: RecordVerb): Promise<Reach> {
-    if (this.liveUntil !== null && Date.now() > this.liveUntil) this.reaches.clear();
     let reach = this.reaches.get(verb);
     if (!reach) {
       reach = new Lazy(() => this.sources.reach(verb, this));

@@ -282,4 +282,29 @@ describe('what a chain allows', () => {
       await expect(allowed([d.bytes])).rejects.toThrow(DelegationRefusedError);
     }
   });
+
+  // One rule for a chain that conveys nothing, however it comes to: no
+  // family named, none named by every link, or no record verb covered.
+  it('refuses a chain whose families or verbs come to nothing', async () => {
+    const root = await issueAny(member, {
+      audience: app.did,
+      cmd: '/haverstack/record',
+      pol: note('com.example.test/note'),
+    });
+    const disjoint = await issueAny(app, {
+      audience: device.did,
+      subject: member.did,
+      cmd: '/haverstack/record',
+      pol: note('com.example.test/comment'),
+    });
+    const otherVerb = await issueAny(member, {
+      audience: app.did,
+      cmd: '/haverstack/other',
+      pol: note('com.example.test/note'),
+    });
+    await expect(allowed([root.bytes, disjoint.bytes], device.did)).rejects.toThrow(
+      DelegationRefusedError,
+    );
+    await expect(allowed([otherVerb.bytes])).rejects.toThrow(DelegationRefusedError);
+  });
 });

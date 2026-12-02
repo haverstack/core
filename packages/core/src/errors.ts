@@ -316,8 +316,8 @@ export class ScopeUnavailableError extends Error {
 /**
  * A session's delegation chain does not validate: malformed, badly signed,
  * expired, revoked, or not from its subject to its principal. Thrown by
- * every operation of a view scoped to it, and a server answers 401: an
- * authentication failure, so outside the StackError taxonomy.
+ * every operation of a view scoped to it. A server answers a bodyless
+ * 401, so it carries no coded body and is not a StackError.
  * See docs/spec/wire-format.md § The taxonomy root.
  */
 export class DelegationRefusedError extends Error {

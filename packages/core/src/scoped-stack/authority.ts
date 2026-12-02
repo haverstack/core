@@ -48,7 +48,7 @@ import type {
   QueryResult,
   Reach,
   RecordVerb,
-  HeldDelegation,
+  VerifiedDelegation,
   StackRecord,
   TypeId,
 } from '../types/index.js';
@@ -108,7 +108,7 @@ export class ScopeAuthority {
     /** Whom this request acts for and attributes writes to — see ScopedStack.subjectId. */
     readonly subjectId: EntityId | null,
     /** Reads the session's delegation chain, or null when it carries none. */
-    private readonly delegation: (() => Promise<HeldDelegation>) | null,
+    private readonly delegation: (() => Promise<VerifiedDelegation>) | null,
     /** Stack.query() within a reach — see ScopedStack.query(). */
     private readonly queryReadable: (split: SplitQuery, reach: Reach) => Promise<QueryResult>,
   ) {}
@@ -226,7 +226,7 @@ export class ScopeAuthority {
     verb: RecordVerb,
     snapshot: AuthoritySnapshot,
   ): Promise<BaseId[]> {
-    const delegation = await snapshot.delegationHolding();
+    const delegation = await snapshot.delegation();
     if (!delegation) return [];
     const actions = delegation.verbs.map((v) => VERBS[v].any);
     return delegation.families.flatMap((baseId) => {
@@ -243,9 +243,6 @@ export class ScopeAuthority {
    * subject everything. See docs/spec/access-control.md § Reach.
    */
   private async buildReach(verb: RecordVerb, snapshot: AuthoritySnapshot): Promise<Reach> {
-    // Validated even where the principal's side reads nothing from it, so a
-    // revoked or expired chain ends the session whoever its principal is.
-    await snapshot.delegationHolding();
     const { any, own, bit } = VERBS[verb];
     const reach: Reach = this.principalUnbounded
       ? {}

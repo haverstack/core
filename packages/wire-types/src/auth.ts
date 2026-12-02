@@ -42,10 +42,7 @@ export function supportsDidChallenge(discovery: { auth?: DiscoveryAuth }): boole
  * carry. Any method that proves a key can carry one, so this asks nothing
  * about `methods`.
  */
-export function supportsDelegation(
-  discovery: { auth?: DiscoveryAuth },
-  format: string = DELEGATION_FORMAT_UCAN,
-): boolean {
+export function supportsDelegation(discovery: { auth?: DiscoveryAuth }, format: string): boolean {
   return discovery.auth?.delegations?.includes(format) ?? false;
 }
 

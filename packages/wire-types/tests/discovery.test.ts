@@ -174,8 +174,8 @@ describe('normalizeCapabilities', () => {
 describe('supportsDelegation', () => {
   it('asks for the format by its tag, whatever the methods', () => {
     const auth = { methods: [], delegations: ['ucan/dlg@1.0.0'] } as never;
-    expect(supportsDelegation({ auth })).toBe(true);
+    expect(supportsDelegation({ auth }, 'ucan/dlg@1.0.0')).toBe(true);
     expect(supportsDelegation({ auth }, 'other/dlg@1.0.0')).toBe(false);
-    expect(supportsDelegation({})).toBe(false);
+    expect(supportsDelegation({}, 'ucan/dlg@1.0.0')).toBe(false);
   });
 });
