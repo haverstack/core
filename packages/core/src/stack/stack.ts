@@ -99,6 +99,7 @@ import {
   StackVersionConflictError,
   ARGUMENTS_INVALID,
   SCHEMA_INVALID,
+  migrationFailed,
   softDeletedRefusal,
 } from '../errors.js';
 import {
@@ -139,7 +140,7 @@ import {
   assertUnlistedArgument,
 } from './arguments.js';
 import { ScopedStack, scopeToken } from '../scoped-stack/scoped-stack.js';
-import { MigrationRegistry } from './migrations.js';
+import { MigrationRegistry, applyMigration } from './migrations.js';
 import * as apps from './install-app.js';
 import * as typeGrants from './type-grants.js';
 import * as attachments from './attachments.js';
@@ -591,7 +592,10 @@ export class Stack implements StackClient {
           // function is no more entitled to move a DID binding or repoint
           // an attachment than a request body is. No ifVersion: a batch
           // pass doesn't know each record's version going in.
-          await this.commitMigrationChecked(record, latestId, migrateFn(record.content));
+          const content = applyMigration(record, latestId, migrateFn);
+          await this.commitMigrationChecked(record, latestId, content).catch((err: unknown) => {
+            throw migrationFailed(err, record.id, record.typeId, latestId);
+          });
           migrated++;
         }
 

@@ -56,9 +56,22 @@ export const ARGUMENTS_INVALID = 'Invalid arguments';
 export const SCHEMA_INVALID = 'Schema validation failed';
 
 /**
+ * Name the record a migration failed on, keeping the error's class, code
+ * and payload: a pass, a read, or a write that migrates first never named
+ * the record itself. See docs/spec/data-model.md § Type migrations.
+ */
+export const migrationFailed = (err: unknown, id: string, from: string, to: string): unknown => {
+  if (err instanceof Error) {
+    err.message = `Record "${id}" could not be migrated from ${from} to ${to}: ${err.message}`;
+  }
+  return err;
+};
+
+/**
  * `header` names what was validated — record content, or the arguments a
- * call was given — so a refusal of `editAssociations(id, [])` doesn't read as a
- * content failure. Only the message varies: `code` is the contract.
+ * call was given — so a refusal of `editAssociations(id, [])` doesn't read as
+ * a content failure. It is one line: the wire rebuilds it from the message's
+ * first. Only the message varies: `code` is the contract.
  */
 export class StackValidationError extends StackError {
   static readonly code = 'validation' as const;

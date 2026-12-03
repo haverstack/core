@@ -15,10 +15,11 @@
  * write of its own first. See docs/spec/data-model.md § Type handles.
  */
 
-import { StackBadRequestError, StackMigrationError, StackPermissionError } from './errors.js';
+import { StackBadRequestError, StackMigrationError, migrationFailed } from './errors.js';
 import { baseIdOf, parseTypeId } from './schema.js';
 import { StoredVersionError, WRITE_EXPECTATION } from './stack/write-expectation.js';
 import type { ExpectingClient, WriteExpectation } from './stack/write-expectation.js';
+import { applyMigration } from './stack/migrations.js';
 import type { MigrationRegistry } from './stack/migrations.js';
 import type {
   CreateRecordOptions,
@@ -394,7 +395,7 @@ export const createCollection = <S extends ReadonlyTypeSchema>(
           `Stack.open() carries it to "${handle.id}".`,
       );
     }
-    const content = migrate(record.content);
+    const content = applyMigration(record, handle.id, migrate);
     return { record: { ...record, typeId: handle.id, content } as CollectionRecord<C> };
   };
 
@@ -419,23 +420,13 @@ export const createCollection = <S extends ReadonlyTypeSchema>(
   ): Promise<CollectionRecord<C>> => {
     const migrated = classify(stored);
     if ('misfit' in migrated) throw new MisfitError(migrated.misfit, handle);
-    let committed: StackRecord;
-    try {
-      committed = await client.commitMigration(
-        stored.id,
-        handle.id,
-        migrated.record.content as Record<string, unknown>,
-        {
-          ifVersion: stored.version,
-        },
-      );
-    } catch (err) {
-      if (!(err instanceof StackPermissionError)) throw err;
-      throw new StackPermissionError(
-        `Record "${stored.id}" is stored at ${stored.typeId} and must be migrated to ` +
-          `${handle.id} before this write: ${err.message}`,
-      );
-    }
+    const committed = await client
+      .commitMigration(stored.id, handle.id, migrated.record.content as Record<string, unknown>, {
+        ifVersion: stored.version,
+      })
+      .catch((err: unknown) => {
+        throw migrationFailed(err, stored.id, stored.typeId, handle.id);
+      });
     const written = await writer.patchContent(stored.id, patch, {
       ...opts,
       ifVersion: committed.version,

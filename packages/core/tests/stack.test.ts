@@ -2267,6 +2267,34 @@ describe('migrateAll', () => {
     expect(await buggyStack.getVersions(record.id)).toEqual([]); // no snapshot either
   });
 
+  describe('a migration step that throws names the record, keeping its error', () => {
+    const throwing = migration(NoteV1, NoteV2, ({ fields, derive }) =>
+      fields({
+        title: derive(() => {
+          throw new TypeError('no title');
+        }),
+      }),
+    );
+    const located = (id: string) =>
+      `Record "${id}" could not be migrated from ${NOTE_V1} to ${NOTE_V2}: no title`;
+
+    test('in migrateAll()', async () => {
+      await reopenWith(throwing);
+      const record = await stack.create(NOTE_V1, { text: 'x' });
+      const err = await stack.migrateAll('com.example.test/note').catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(TypeError);
+      expect((err as Error).message).toBe(located(record.id));
+    });
+
+    test("in a presentAt: 'latest' read", async () => {
+      await reopenWith(throwing);
+      const record = await stack.create(NOTE_V1, { text: 'x' });
+      await expect(stack.get(record.id, { presentAt: 'latest' })).rejects.toThrow(
+        located(record.id),
+      );
+    });
+  });
+
   test("an orphan snapshot at a record's current version does not block migrateAll from healing it", async () => {
     const record = await stack.create(NOTE_V1, { text: 'original' }); // v1
     // Simulate a migrateAll() interrupted between its snapshot and its
@@ -2302,7 +2330,11 @@ describe('migrateAll', () => {
     await stack.defineType(EntityV2);
     const card = await stack.create('_entity@1', { did: 'did:key:zAlice', name: 'Alice' });
 
-    await expect(stack.migrateAll('_entity')).rejects.toThrow(StackConflictError);
+    const err = await stack.migrateAll('_entity').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(StackConflictError);
+    expect((err as Error).message).toMatch(
+      `Record "${card.id}" could not be migrated from _entity@1 to _entity@2: `,
+    );
     expect((await adapter.getRecord(card.id))?.content).toEqual({
       did: 'did:key:zAlice',
       name: 'Alice',
