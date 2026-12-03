@@ -43,20 +43,18 @@ describe('a content refusal says content was validated', () => {
     });
   });
 
-  test('patchContent() with a patch the schema refuses', async () => {
-    expect(await refusal(stack.patchContent(recordId, { text: 1 }))).toEqual({
-      header: 'Content validation failed:',
-      paths: ['text'],
-    });
-  });
-});
-
-describe('a migration refusal names the record and both versions', () => {
   test('commitMigration() with content the target refuses', async () => {
     const NOTE_V2 = 'com.example.test/note@2';
     await stack.defineType({ id: NOTE_V2, name: 'Note', schema: { text: { kind: 'number' } } });
     expect(await refusal(stack.commitMigration(recordId, NOTE_V2, { text: 'x' }))).toEqual({
-      header: `Migrated content for record "${recordId}" (${NOTE} → ${NOTE_V2}) failed validation:`,
+      header: 'Content validation failed:',
+      paths: ['text'],
+    });
+  });
+
+  test('patchContent() with a patch the schema refuses', async () => {
+    expect(await refusal(stack.patchContent(recordId, { text: 1 }))).toEqual({
+      header: 'Content validation failed:',
       paths: ['text'],
     });
   });

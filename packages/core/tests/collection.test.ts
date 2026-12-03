@@ -540,8 +540,8 @@ describe.each([
       });
 
     const header =
-      `Migrated content for record "rec000000001" (${BookV1.id} → ${Book.id}) ` +
-      'failed validation:\n  status: ';
+      `Record "rec000000001" could not be migrated from ${BookV1.id} to ${Book.id}: ` +
+      'Content validation failed:\n  status: ';
 
     test('migrateAll() stops there, keeps what it committed, and resumes once it is repaired', async () => {
       // A pass runs newest first: `passed` is migrated before the foreign record stops it.
@@ -944,7 +944,7 @@ describe('a collection under delegation', () => {
 
     await expect(books.patchContent(old.id, { pages: 412 })).rejects.toThrow(StackPermissionError);
     await expect(books.patchContent(old.id, { pages: 412 })).rejects.toThrow(
-      `stored at ${BookV1.id}`,
+      `Record "${old.id}" could not be migrated from ${BookV1.id} to ${Book.id}: `,
     );
     expect(await stack.get(old.id)).toEqual(old);
 

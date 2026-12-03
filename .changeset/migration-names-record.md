@@ -2,4 +2,4 @@
 '@haverstack/core': patch
 ---
 
-A migration write whose content fails validation now names the record and both TypeIds in its message. `migrateAll()`, `commitMigration()` and a collection's migrate-then-patch all go through it, so all three say the same.
+A failed migration names its record. Whatever stops `migrateAll()`, a `presentAt: 'latest'` read, or a collection's read or migrate-then-patch — a migration step that throws, or a check on the write — now carries the record's id and both TypeIds before its message, keeping its class and code.

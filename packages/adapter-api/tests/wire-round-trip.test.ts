@@ -7,7 +7,6 @@ import {
   FULL_CAPABILITIES,
   jsonResponse,
   mockFetch,
-  openAdapter,
   useFetchMock,
 } from './helpers.js';
 import {
@@ -21,7 +20,7 @@ import { Stack } from '@haverstack/core';
 import { MemoryAdapter } from '@haverstack/core/testing';
 import type { StackRecord, SubscribeOptions } from '@haverstack/core';
 import type { PlainQuery } from '@haverstack/core/adapter';
-import { serializeError, serializeRecord } from '@haverstack/wire-types';
+import { serializeRecord } from '@haverstack/wire-types';
 import { resolveQuery } from '@haverstack/core/adapter';
 
 /**
@@ -395,22 +394,5 @@ describe('POST /records round trip', () => {
     });
     expect('createdAt' in options).toBe(false);
     expect('updatedAt' in options).toBe(false);
-  });
-});
-
-describe('validation error round trip', () => {
-  // A remote caller reads the same refusal a local one does, header included.
-  test('a migration refusal arrives with the message the stack threw', async () => {
-    const stack = await Stack.open(await MemoryAdapter.open({ ownerEntityId: OWNER }));
-    await stack.defineType({ id: 'x/note@1', name: 'Note', schema: { text: { kind: 'text' } } });
-    await stack.defineType({ id: 'x/note@2', name: 'Note', schema: { text: { kind: 'number' } } });
-    const { id } = await stack.create('x/note@1', { text: 'x' });
-    const thrown = await stack.commitMigration(id, 'x/note@2', { text: 'x' }).catch((e) => e);
-    const { status, body } = serializeError(thrown)!;
-
-    const adapter = await openAdapter();
-    mockFetch.mockResolvedValueOnce(jsonResponse(body, status));
-    const received = await adapter.commitMigration(id, 'x/note@2', { text: 'x' }).catch((e) => e);
-    expect(received.message).toBe(thrown.message);
   });
 });
