@@ -85,6 +85,22 @@ describe('parseAuthTokenBody', () => {
     );
   });
 
+  // Whether the server takes a chain is the handshake's answer, not the
+  // parser's, as for every endpoint whose availability is the server's.
+  test('reads a delegation chain of base64url envelopes', () => {
+    const delegated = { ...body, delegationChain: ['glhA', 'gl-_'] };
+    expect(parseAuthTokenBody(delegated)).toEqual(delegated);
+    expect(parseAuthTokenBody(body)).not.toHaveProperty('delegationChain');
+  });
+
+  test('a delegationChain must be a non-empty array of base64url strings', () => {
+    for (const delegationChain of [[], 'glhA', ['gl+/'], [1], null]) {
+      expect(pathOf(() => parseAuthTokenBody({ ...body, delegationChain }))).toBe(
+        'delegationChain',
+      );
+    }
+  });
+
   test('each field is required, and must be a string', () => {
     for (const key of ['did', 'nonce', 'signature'] as const) {
       const { [key]: _, ...rest } = body;

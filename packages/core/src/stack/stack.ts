@@ -73,6 +73,9 @@ import type {
   InstallContent,
   RecordId,
   Actor,
+  DelegationVerifier,
+  Session,
+  VerifiedDelegation,
   ActorOptions,
   ChangeActor,
   RecordChange,
@@ -89,6 +92,7 @@ import {
   ElementSetMovedError,
   UseAfterCloseError,
   ScopeUnavailableError,
+  DelegationRefusedError,
   InvalidAdapterError,
   StackConflictError,
   StackMigrationError,
@@ -130,7 +134,8 @@ import {
   validateIdTimestampSkew,
   DEFAULT_ID_TIMESTAMP_SKEW_MS,
 } from './record-id.js';
-import { queryAllPages, lookupEntityByDid } from './reads.js';
+import { queryAllPages, lookupEntityByDid, loadRevokedCids } from './reads.js';
+import { assertDelegationConveys, assertDelegationHolds } from './delegations.js';
 import { contentEqual } from '../record-changes.js';
 import {
   assertAssociationSet,
@@ -264,10 +269,25 @@ export class Stack implements StackClient {
   declare readonly listBlobs?: (query?: BlobsQuery) => Promise<BlobInfo[]>;
   declare readonly head?: () => Promise<string>;
 
+  /**
+   * Validate a delegation chain presented by the key that authenticated as
+   * `principalId`, and, given `subjectId`, for that subject: what a server
+   * runs at `/auth/token` before issuing a delegated token. It holds when
+   * the verifier accepts it, it names its families, and now falls within
+   * its time bounds with no link revoked here; each refusal is
+   * DelegationRefusedError. Present exactly when the stack was opened with
+   * `verifyDelegation`. See docs/spec/access-control.md § Signed delegations.
+   */
+  declare readonly verifyDelegationChain?: (
+    chain: readonly Uint8Array[],
+    expect: { principalId: EntityId; subjectId?: EntityId },
+  ) => Promise<VerifiedDelegation>;
+
   private constructor(
     private readonly adapter: StackAdapter,
     private readonly idTimestampSkewMsValue: number | null,
     private readonly migrations: MigrationRegistry,
+    private readonly delegationVerifier: DelegationVerifier | undefined,
   ) {
     if (adapter.listBlobs) {
       this.listBlobs = async (query) => {
@@ -279,6 +299,13 @@ export class Stack implements StackClient {
       this.head = async () => {
         this.assertOpen();
         return this.adapter.head!();
+      };
+    }
+    if (delegationVerifier) {
+      this.verifyDelegationChain = async (chain, expect) => {
+        const verified = await this.readDelegationChain(chain, expect);
+        assertDelegationHolds(verified, await loadRevokedCids((q) => this.query(q)), Date.now());
+        return verified;
       };
     }
   }
@@ -327,6 +354,7 @@ export class Stack implements StackClient {
       adapter,
       opts.idTimestampSkewMs === undefined ? DEFAULT_ID_TIMESTAMP_SKEW_MS : opts.idTimestampSkewMs,
       new MigrationRegistry(opts.migrations ?? []),
+      opts.verifyDelegation,
     );
     for (const type of systemTypeDefinitions()) await stack.defineType(type);
     if (opts.ownerProfile) {
@@ -381,14 +409,55 @@ export class Stack implements StackClient {
   }
 
   /**
-   * Scope to an Actor — a delegated app acting for its user, or a
-   * TokenSession as StackTokenStore.lookupToken() returns it, which is what
-   * a server should pass at its request boundary.
-   * See docs/spec/access-control.md § Delegation: principal and subject.
+   * Scope to the requester a Session names — see Session for how it
+   * relates to Actor — such as a TokenSession as lookupToken() returns
+   * it, which is what a server should pass at its request boundary. A chain is validated on
+   * every operation of the view, as verifyDelegationChain() does, not here.
+   * See docs/spec/access-control.md § Signed delegations.
    */
-  asActor(actor: Actor): ScopedStack {
-    const { subjectId, principalId = subjectId } = normalizeActor(actor)!;
-    return this.scope(principalId, subjectId);
+  asActor(session: Session): ScopedStack {
+    const { subjectId, principalId = subjectId } = normalizeActor(session)!;
+    const chain = session.delegationChain;
+    return this.scope(
+      principalId,
+      subjectId,
+      chain ? () => this.readDelegationChain(chain, { principalId, subjectId }) : null,
+    );
+  }
+
+  /**
+   * verifyDelegationChain() but for what moves after a chain is read, time
+   * and revocation, which a held authority snapshot checks itself. A
+   * delegated session on a stack with no verifier is refused here, at the
+   * first operation, like any chain that can't be read.
+   */
+  private async readDelegationChain(
+    chain: readonly Uint8Array[],
+    expect: { principalId: EntityId; subjectId?: EntityId },
+  ): Promise<VerifiedDelegation> {
+    this.assertOpen();
+    if (!this.delegationVerifier) {
+      throw new DelegationRefusedError('This stack was opened without `verifyDelegation`.');
+    }
+    let verified: VerifiedDelegation;
+    try {
+      verified = await this.delegationVerifier(chain);
+    } catch (cause) {
+      throw new DelegationRefusedError('The delegation chain does not validate.', { cause });
+    }
+    if (verified.principalId !== expect.principalId) {
+      throw new DelegationRefusedError(
+        'The delegation chain is not to the key that authenticated.',
+      );
+    }
+    if (verified.subjectId === expect.principalId) {
+      throw new DelegationRefusedError('A key needs no delegation to act as itself.');
+    }
+    if (expect.subjectId !== undefined && verified.subjectId !== expect.subjectId) {
+      throw new DelegationRefusedError('The delegation chain is from a different subject.');
+    }
+    assertDelegationConveys(verified);
+    return verified;
   }
 
   /**
@@ -397,7 +466,11 @@ export class Stack implements StackClient {
    * stack is scoped by the session that opened it instead.
    * See docs/spec/access-control.md § Enforcement: Stack.asEntity().
    */
-  private scope(principalId: EntityId | null, subjectId: EntityId | null): ScopedStack {
+  private scope(
+    principalId: EntityId | null,
+    subjectId: EntityId | null,
+    delegation: (() => Promise<VerifiedDelegation>) | null = null,
+  ): ScopedStack {
     this.assertOpen();
     const queryReadable = this.adapter.queryReadable?.bind(this.adapter);
     if (!queryReadable) {
@@ -418,6 +491,7 @@ export class Stack implements StackClient {
       stack: this,
       principalId,
       subjectId,
+      delegation,
       idTimestampSkewMs: this.idTimestampSkewMsValue,
       adapter: this.adapter,
       changes: this.changes,
