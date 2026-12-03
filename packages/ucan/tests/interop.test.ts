@@ -12,7 +12,7 @@ import { Resolver } from 'iso-signatures/verifiers/resolver.js';
 import { verifier as eddsa } from 'iso-signatures/verifiers/eddsa.js';
 import { verifier as ecdsa } from 'iso-signatures/verifiers/ecdsa.js';
 import { base58btc } from 'multiformats/bases/base58';
-import { decodeDelegation, validateChain, authorizes } from '../src/index.js';
+import { decodeDelegation, validateChain } from '../src/index.js';
 import { issue, makeSigner, NOW } from './helpers.js';
 
 const isoSigners = {
@@ -38,7 +38,6 @@ describe('iso-ucan interop', () => {
       expect(d.cid).toBe(iso.cid.toString(base58btc));
       const chain = await validateChain([d]);
       expect(chain.audience).toBe(audience);
-      expect(authorizes(chain, '/haverstack/record/read', { baseId: 'note' })).toBe(true);
     },
   );
 

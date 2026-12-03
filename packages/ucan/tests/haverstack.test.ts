@@ -283,8 +283,8 @@ describe('what a chain allows', () => {
     }
   });
 
-  // One rule for a chain that conveys nothing, however it comes to: no
-  // family named, none named by every link, or no record verb covered.
+  // The verifier reports what such a chain names; the stack refuses it,
+  // reading it by the grant rules, as it refuses any that conveys nothing.
   it('refuses a chain whose families or verbs come to nothing', async () => {
     const root = await issueAny(member, {
       audience: app.did,

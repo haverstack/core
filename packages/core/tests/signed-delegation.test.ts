@@ -143,14 +143,23 @@ describe('Signed delegations — the principal side', () => {
   });
 
   // A delegation's families are read by the same rule a stored grant's are.
-  test('a delegated family naming a version is no family, as in a grant', async () => {
-    await stack.create(COMMENT, { text: 'seen' });
-    const view = stack.asActor({
-      subjectId: OWNER,
-      principalId: APP,
-      delegationChain: chainFor(delegation(OWNER, [['read', COMMENT]])),
-    });
-    expect((await view.query({ filter: { typeId: COMMENT } })).records).toHaveLength(0);
+  // What a chain conveys is read by the grant rules, and a chain that
+  // conveys nothing by them is refused, as such a grant is at the write.
+  test('a chain conveying nothing as a grant would is refused', async () => {
+    const nothing = [
+      delegation(OWNER, [['read', COMMENT]]), // a versioned family names none
+      delegation(OWNER, [['read', '_grant']]), // ungrantable
+      delegation(OWNER, [['update', fam(COMMENT)]]), // write without read
+      delegation(OWNER, []), // no family at all
+    ];
+    for (const verified of nothing) {
+      const chain = chainFor(verified);
+      await expect(stack.verifyDelegationChain!(chain, { principalId: APP })).rejects.toThrow(
+        DelegationRefusedError,
+      );
+      const view = stack.asActor({ subjectId: OWNER, principalId: APP, delegationChain: chain });
+      await expect(view.query({})).rejects.toThrow(DelegationRefusedError);
+    }
   });
 
   test('it never reaches an ungrantable family, even from the owner', async () => {
@@ -176,7 +185,9 @@ describe('Signed delegations — the principal side', () => {
       principalId: APP,
       delegationChain: chainFor(delegation(OWNER, [['update', fam(COMMENT)]])),
     });
-    await expect(updateOnly.patchContent(note.id, { text: 'changed' })).rejects.toThrow();
+    await expect(updateOnly.patchContent(note.id, { text: 'changed' })).rejects.toThrow(
+      DelegationRefusedError,
+    );
     const withRead = stack.asActor({
       subjectId: OWNER,
       principalId: APP,
@@ -302,7 +313,7 @@ describe('Signed delegations — the session carries the chain', () => {
   });
 
   test('verifyDelegationChain() refuses a chain from a subject other than the one expected', async () => {
-    const chain = chainFor(delegation(MEMBER, []));
+    const chain = chainFor(delegation(MEMBER, [['read', fam(NOTE)]]));
     await expect(
       stack.verifyDelegationChain!(chain, { principalId: APP, subjectId: MEMBER }),
     ).resolves.toBeDefined();
@@ -473,17 +484,6 @@ describe('_revocation — the owner refusing a delegation', () => {
     const record = await stack.create(REVOCATION, { cid: LEAF });
     await stack.setUnlisted(record.id, true);
     expect(await refuses(stack, LEAF)).toBe(true);
-  });
-
-  // A cid that names no delegation would refuse nothing, silently.
-  test('its cid must be a delegation CID', async () => {
-    for (const cid of ['zdpu', 'bafyLeaf', 'zdpuNotBase58!', 'zdpu0lIO']) {
-      await expect(stack.create(REVOCATION, { cid })).rejects.toThrow(StackValidationError);
-    }
-    const record = await stack.create(REVOCATION, { cid: LEAF });
-    await expect(stack.patchContent(record.id, { cid: 'nope' })).rejects.toThrow(
-      StackValidationError,
-    );
   });
 
   // Owner-written like a grant, and editable by the owner as a grant is.

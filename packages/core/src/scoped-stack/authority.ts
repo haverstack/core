@@ -13,12 +13,8 @@ import { groupRoleFromAssociations, readCompanions, roleSatisfies } from '../acc
 import { inReach } from '../adapter/reach.js';
 import type { ReachedRecord } from '../adapter/reach.js';
 import { StackError, StackNotFoundError, StackPermissionError } from '../errors.js';
-import {
-  UNGRANTABLE_SYSTEM_TYPES,
-  grantConveys,
-  grantCoversGrantee,
-  grantReach,
-} from '../grants.js';
+import { ACTION_FOR_VERB, familyConveying, grantCoversGrantee } from '../grants.js';
+import { familiesDelegated } from '../stack/delegations.js';
 import { filtersContent, splitQuery } from '../query-validation.js';
 import type { SplitQuery } from '../query-validation.js';
 import { baseIdOf, fileRefFields } from '../schema.js';
@@ -73,32 +69,13 @@ type GrantSide = typeof SUBJECT_SIDE | typeof PRINCIPAL_SIDE;
  * reaching one Record. See docs/spec/access-control.md § Reach.
  */
 const VERBS: Record<RecordVerb, { any: GrantAction; own?: GrantAction; bit?: 'read' | 'write' }> = {
-  create: { any: 'create' },
-  read: { any: 'read-any', own: 'read-own', bit: 'read' },
-  update: { any: 'update-any', own: 'update-own', bit: 'write' },
-  delete: { any: 'delete-any', own: 'delete-own', bit: 'write' },
+  create: { any: ACTION_FOR_VERB.create },
+  read: { any: ACTION_FOR_VERB.read, own: 'read-own', bit: 'read' },
+  update: { any: ACTION_FOR_VERB.update, own: 'update-own', bit: 'write' },
+  delete: { any: ACTION_FOR_VERB.delete, own: 'delete-own', bit: 'write' },
 };
 
 const ANYONE: AuthorityAssociation = { kind: 'anyone', label: 'read' };
-
-/**
- * The family a grant conveys one of `actions` on, or null: how every grant
- * the principal's or subject's side reads is judged, a delegation's
- * included. See docs/spec/access-control.md § What a grant covers.
- */
-function familyConveying(
-  grant: { baseId: unknown; actions: unknown },
-  actions: readonly GrantAction[],
-): BaseId | null {
-  // A stored baseId is judged by grantReach(), which refuses a versioned one.
-  const reach = grantReach(grant);
-  if (!reach) return null;
-  // grantType() refuses to write these, but a grant can reach evaluation
-  // another way — an unscoped write, an import, a delegation naming one —
-  // so refusing at the point of use is what makes the rule hold.
-  if (UNGRANTABLE_SYSTEM_TYPES.has(reach.familyId)) return null;
-  return actions.some((a) => grantConveys(reach.actions, a)) ? reach.familyId : null;
-}
 
 export class ScopeAuthority {
   constructor(
@@ -216,23 +193,13 @@ export class ScopeAuthority {
     return [...families];
   }
 
-  /**
-   * The families the session's delegation lets the principal `verb`. Each
-   * family it names is read as a grant naming the principal, with each verb
-   * as its `-any` action, through the same familyConveying() a stored grant
-   * goes through. See docs/spec/access-control.md § Signed delegations.
-   */
+  /** The families the session's delegation lets the principal `verb` — see familiesDelegated(). */
   private async familiesDelegated(
     verb: RecordVerb,
     snapshot: AuthoritySnapshot,
   ): Promise<BaseId[]> {
     const delegation = await snapshot.delegation();
-    if (!delegation) return [];
-    const actions = delegation.verbs.map((v) => VERBS[v].any);
-    return delegation.families.flatMap((baseId) => {
-      const family = familyConveying({ baseId, actions }, [VERBS[verb].any]);
-      return family === null ? [] : [family];
-    });
+    return delegation ? familiesDelegated(delegation, verb) : [];
   }
 
   /**

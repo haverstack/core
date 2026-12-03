@@ -4,17 +4,15 @@
  * A delegation's `pol` constrains the arguments of whatever it is used to
  * authorize: an array of predicates, all of which must hold, written over
  * jq-like selectors. This module parses a policy, refusing anything outside
- * the grammar, and evaluates a parsed one against an arguments object.
+ * the grammar, so a delegation decodes only when its policy is well-formed.
+ * It doesn't evaluate one: Haverstack reads a policy only as the list of
+ * families it names (see haverstack.ts), so an evaluator would be a second
+ * reading that could disagree with it.
  *
  * Where the UCAN Delegation spec is ambiguous, the reading taken here is
- * pinned by this package's tests:
- *
- * - A quantifier (`all`, `any`) takes one statement, as the spec's schema
- *   and every example give it, not the list its operator table shows.
- * - An empty `or` is true, as the spec states, and so is `any` over an
- *   empty collection, which the spec defines as an `or` of its elements.
- * - `[]` applies the rest of a selector to every element; if any element
- *   fails to resolve, the whole selector does.
+ * pinned by this package's tests: a quantifier (`all`, `any`) takes one
+ * statement, as the spec's schema and every example give it, not the list
+ * its operator table shows.
  */
 
 import { CID } from 'multiformats/cid';
@@ -142,67 +140,6 @@ const parseBracket = (inner: string, source: string): Segment => {
   throw malformed(`Invalid selector: ${JSON.stringify(source)}`);
 };
 
-const isMap = (value: unknown): value is { [key: string]: IpldValue } =>
-  typeof value === 'object' &&
-  value !== null &&
-  !Array.isArray(value) &&
-  !(value instanceof Uint8Array) &&
-  CID.asCID(value) === null;
-
-type Resolved = { ok: true; value: IpldValue } | { ok: false };
-const FAIL: Resolved = { ok: false };
-
-const resolveSegment = (segment: Segment, value: IpldValue): Resolved => {
-  switch (segment.kind) {
-    case 'field':
-      if (!isMap(value)) return FAIL;
-      // A missing key selects null; a selector that goes on past it fails there.
-      return { ok: true, value: Object.hasOwn(value, segment.name) ? value[segment.name]! : null };
-    case 'index': {
-      if (!Array.isArray(value) && !(value instanceof Uint8Array)) return FAIL;
-      const at = segment.index < 0 ? value.length + segment.index : segment.index;
-      if (at < 0 || at >= value.length) return FAIL;
-      return { ok: true, value: value[at]! };
-    }
-    case 'slice': {
-      if (!Array.isArray(value) && !(value instanceof Uint8Array)) return FAIL;
-      return { ok: true, value: value.slice(segment.start, segment.end) };
-    }
-    case 'values':
-      if (Array.isArray(value)) return { ok: true, value };
-      if (isMap(value)) return { ok: true, value: Object.values(value) };
-      return FAIL;
-  }
-};
-
-const resolveFrom = (segments: Segment[], from: number, value: IpldValue): Resolved => {
-  let current = value;
-  for (let i = from; i < segments.length; i++) {
-    const segment = segments[i]!;
-    const step = resolveSegment(segment, current);
-    if (!step.ok) {
-      if (!segment.optional) return FAIL;
-      current = null;
-      continue;
-    }
-    if (segment.kind === 'values') {
-      const results: IpldValue[] = [];
-      for (const element of step.value as IpldValue[]) {
-        const rest = resolveFrom(segments, i + 1, element);
-        if (!rest.ok) return FAIL;
-        results.push(rest.value);
-      }
-      return { ok: true, value: results };
-    }
-    current = step.value;
-  }
-  return { ok: true, value: current };
-};
-
-/** Resolve a selector against a value; `{ ok: false }` when a segment can't be resolved. */
-export const resolveSelector = (selector: Selector, value: IpldValue): Resolved =>
-  resolveFrom(selector.segments, 0, value);
-
 // -------------------------------------------------------
 // Statements
 // -------------------------------------------------------
@@ -266,129 +203,4 @@ const describe = (value: unknown): string => {
   } catch {
     return String(value);
   }
-};
-
-/** Whether `args` satisfies every statement of `policy`. */
-export const evaluatePolicy = (policy: Policy, args: IpldValue): boolean =>
-  policy.every((statement) => evaluate(statement, args));
-
-const evaluate = (statement: Statement, value: IpldValue): boolean => {
-  switch (statement.op) {
-    case '==': {
-      const r = resolveSelector(statement.selector, value);
-      return r.ok && ipldEquals(r.value, statement.value);
-    }
-    case '!=':
-      // Defined as ["not", ["==", ...]], so an unresolvable selector satisfies it.
-      return !evaluate({ ...statement, op: '==' }, value);
-    case '<':
-    case '<=':
-    case '>':
-    case '>=': {
-      const r = resolveSelector(statement.selector, value);
-      if (!r.ok || typeof r.value !== 'number') return false;
-      return compare(statement.op, r.value, statement.value);
-    }
-    case 'like': {
-      const r = resolveSelector(statement.selector, value);
-      return r.ok && typeof r.value === 'string' && globMatch(statement.pattern, r.value);
-    }
-    case 'not':
-      return !evaluate(statement.statement, value);
-    case 'and':
-      return statement.statements.every((s) => evaluate(s, value));
-    case 'or':
-      return (
-        statement.statements.length === 0 || statement.statements.some((s) => evaluate(s, value))
-      );
-    case 'all':
-    case 'any': {
-      const r = resolveSelector(statement.selector, value);
-      if (!r.ok) return false;
-      const elements = Array.isArray(r.value)
-        ? r.value
-        : isMap(r.value)
-          ? Object.values(r.value)
-          : null;
-      if (!elements) return false;
-      if (statement.op === 'all') return elements.every((e) => evaluate(statement.statement, e));
-      return elements.length === 0 || elements.some((e) => evaluate(statement.statement, e));
-    }
-  }
-};
-
-const compare = (op: '<' | '<=' | '>' | '>=', a: number, b: number): boolean => {
-  switch (op) {
-    case '<':
-      return a < b;
-    case '<=':
-      return a <= b;
-    case '>':
-      return a > b;
-    case '>=':
-      return a >= b;
-  }
-};
-
-/** Deep equality over the IPLD data model. */
-export const ipldEquals = (a: IpldValue, b: IpldValue): boolean => {
-  if (a === b) return true;
-  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;
-  const cidA = CID.asCID(a);
-  const cidB = CID.asCID(b);
-  if (cidA || cidB) return cidA !== null && cidB !== null && cidA.equals(cidB);
-  if (a instanceof Uint8Array || b instanceof Uint8Array) {
-    return (
-      a instanceof Uint8Array &&
-      b instanceof Uint8Array &&
-      a.length === b.length &&
-      a.every((x, i) => x === b[i])
-    );
-  }
-  if (Array.isArray(a) || Array.isArray(b)) {
-    return (
-      Array.isArray(a) &&
-      Array.isArray(b) &&
-      a.length === b.length &&
-      a.every((x, i) => ipldEquals(x, b[i]!))
-    );
-  }
-  const mapA = a as { [key: string]: IpldValue };
-  const mapB = b as { [key: string]: IpldValue };
-  const keys = Object.keys(mapA);
-  return (
-    keys.length === Object.keys(mapB).length &&
-    keys.every((k) => Object.hasOwn(mapB, k) && ipldEquals(mapA[k]!, mapB[k]!))
-  );
-};
-
-/**
- * Glob matching with one special character, `*`, matching any run of
- * characters; `\*` is a literal asterisk and every other character,
- * whitespace included, matches only itself.
- */
-export const globMatch = (pattern: string, text: string): boolean => {
-  // Split into literal chunks around unescaped wildcards.
-  const chunks: string[] = [''];
-  for (let i = 0; i < pattern.length; i++) {
-    if (pattern[i] === '\\' && pattern[i + 1] === '*') {
-      chunks[chunks.length - 1] += '*';
-      i++;
-    } else if (pattern[i] === '*') {
-      chunks.push('');
-    } else {
-      chunks[chunks.length - 1] += pattern[i];
-    }
-  }
-  const first = chunks[0]!;
-  const last = chunks[chunks.length - 1]!;
-  if (chunks.length === 1) return text === first;
-  if (!text.startsWith(first)) return false;
-  let pos = first.length;
-  for (const chunk of chunks.slice(1, -1)) {
-    const at = text.indexOf(chunk, pos);
-    if (at === -1) return false;
-    pos = at + chunk.length;
-  }
-  return text.length - pos >= last.length && text.endsWith(last);
 };

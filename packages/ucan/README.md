@@ -37,15 +37,13 @@ The issuer must be a `did:key`. ECDSA signatures are normalized to low-S before 
 ## Validating
 
 ```ts
-import { authorizes, decodeDelegation, validateChain } from '@haverstack/ucan';
+import { decodeDelegation, validateChain } from '@haverstack/ucan';
 
 const chain = await validateChain(await Promise.all(tokens.map(decodeDelegation)));
 chain.subject; // whose authority the chain carries
 chain.audience; // who may act under it
 chain.notBefore; // the latest nbf, or null
 chain.expiresAt; // the earliest exp, or null
-
-authorizes(chain, '/haverstack/record/read', { baseId: 'commons/note' }); // true
 ```
 
 `validateChain()` takes the chain root first and checks what the chain is:
@@ -56,7 +54,7 @@ authorizes(chain, '/haverstack/record/read', { baseId: 'commons/note' }); // tru
 
 Whether it holds at a given moment is the caller's to decide, since the caller owns the clock and the revocations: `validateChain()` reports the chain's bounds and each delegation's CID rather than enforcing either. UCAN recommends 60 seconds of clock skew on each bound.
 
-`authorizes()` then asks whether every link's command proves the one invoked and every link's policy accepts the arguments.
+Policies are parsed, so a delegation decodes only when its policy is well-formed, but never evaluated: Haverstack reads a policy only as the list of families it names, and a second reading could disagree with it.
 
 ## Serving delegated sessions
 
@@ -80,7 +78,7 @@ const scoped = stack.asActor(await tokens.lookupToken(bearer));
 
 Answer `DelegationRefusedError` with `invalid_delegation` at `/auth/token` and with 401 on any other request. Passing the same `resolveKey` to both means a server authenticates as principals exactly the identities it accepts as issuers.
 
-Haverstack's commands mirror its grant actions: `/haverstack/record/create`, `/haverstack/record/read`, `/haverstack/record/update` and `/haverstack/record/delete`, each with `{ baseId }` as the arguments a policy constrains. `/haverstack/record` covers all four and will never cover more, so delegating it can't later grant something new. A chain must name the families it allows, as a grant does: each link's policy is empty or `[['==', '.baseId', family]]`, or an `or` of those, and at least one link names them. `delegationVerifier()` refuses a pattern like `like`, and any chain that conveys nothing: no family in common, or no record verb. The delegation counts on the app's side of the stack's permission check, beside grants naming the app, and never reaches further than the subject's own grants. `delegationVerifier()` reads what a chain is; the stack checks its time bounds and its own revocations, so the verifier keeps no clock and no revocation list. A did:key link's signature is checked once and remembered by CID, up to a bound, so reading a chain on every operation stays cheap.
+Haverstack's commands mirror its grant actions: `/haverstack/record/create`, `/haverstack/record/read`, `/haverstack/record/update` and `/haverstack/record/delete`, each with `{ baseId }` as the arguments a policy constrains. `/haverstack/record` covers all four and will never cover more, so delegating it can't later grant something new. A chain must name the families it allows, as a grant does: each link's policy is empty or `[['==', '.baseId', family]]`, or an `or` of those, and at least one link names them. `delegationVerifier()` refuses a policy it can't read as that list, such as a `like` pattern, and reports the families and verbs a chain names; the stack decides what they convey, by the grant rules. The delegation counts on the app's side of the stack's permission check, beside grants naming the app, and never reaches further than the subject's own grants. `delegationVerifier()` reads what a chain is; the stack checks its time bounds and its own revocations, so the verifier keeps no clock and no revocation list. A did:key link's signature is checked once and remembered by CID, up to a bound, so reading a chain on every operation stays cheap.
 
 The stack's owner revokes a delegation by writing a `_revocation` Record naming one of its CIDs, which `verifyDelegationChain()` reports. See [Access control § Revoking a delegation](../../docs/spec/access-control.md#revoking-a-delegation).
 
@@ -90,8 +88,6 @@ Where the UCAN specs are ambiguous or leave a choice, this package takes the fol
 
 - **Powerline delegations (`sub: null`) are refused.** A stack grants through its own records, so a chain always names its subject.
 - **A quantifier takes one statement**, as the policy schema and every example give it.
-- **An empty `or` is true**, as the spec states, and so is `any` over an empty collection.
-- **`[]` in a selector fails** if any element fails the rest of the path.
 - **Only the 1.0.0 payload tag is accepted**, and a payload carrying any field the spec doesn't define is refused.
 
 ## Interoperability

@@ -135,7 +135,7 @@ import {
   DEFAULT_ID_TIMESTAMP_SKEW_MS,
 } from './record-id.js';
 import { queryAllPages, lookupEntityByDid, loadRevokedCids } from './reads.js';
-import { assertDelegationHolds, validateRevocationCid } from './delegations.js';
+import { assertDelegationConveys, assertDelegationHolds } from './delegations.js';
 import { contentEqual } from '../record-changes.js';
 import {
   assertAssociationSet,
@@ -224,8 +224,8 @@ function throwValidation(
 
 /**
  * Every problem `content` has as a record of `typeId`: its schema, plus the
- * rules the `_grant`, `_install` and `_revocation` families hold their
- * content to on top of one. Owed by every write that sets content, whatever shape it takes.
+ * rules the `_grant` and `_install` families hold their content to on top
+ * of one. Owed by every write that sets content, whatever shape it takes.
  */
 function typedContentErrors(
   typeId: TypeId,
@@ -238,7 +238,6 @@ function typedContentErrors(
     ...validateGrantBaseId(typeId, content),
     ...validateGrantActions(typeId, content),
     ...validateInstall(typeId, content),
-    ...validateRevocationCid(typeId, content),
   ];
 }
 
@@ -457,6 +456,7 @@ export class Stack implements StackClient {
     if (expect.subjectId !== undefined && verified.subjectId !== expect.subjectId) {
       throw new DelegationRefusedError('The delegation chain is from a different subject.');
     }
+    assertDelegationConveys(verified);
     return verified;
   }
 

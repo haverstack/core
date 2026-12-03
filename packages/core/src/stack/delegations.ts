@@ -2,18 +2,16 @@
  * Whether a verified delegation holds now
  * -------------------------------------------------------
  * A verifier answers what a chain is: who signed it, for whom, what it
- * names. Whether it holds on this stack at this moment is core's: its
- * time bounds against one clock, and its links against this stack's
- * revocations. Both the snapshot and Stack.verifyDelegationChain() ask here,
+ * names. What that conveys, and whether it holds on this stack at this
+ * moment, are core's: its families read as grants, its time bounds
+ * against one clock, and its links against this stack's revocations. Both the snapshot and Stack.verifyDelegationChain() ask here,
  * so they never disagree about when a delegation ends.
  * See docs/spec/access-control.md § Signed delegations.
  */
 
 import { DelegationRefusedError } from '../errors.js';
-import { baseIdOf } from '../schema.js';
-import { SYSTEM_TYPES } from '../types/index.js';
-import type { TypeId, VerifiedDelegation } from '../types/index.js';
-import type { ValidationError } from '../validate.js';
+import { ACTION_FOR_VERB, familyConveying } from '../grants.js';
+import type { BaseId, RecordVerb, VerifiedDelegation } from '../types/index.js';
 
 /** Clock drift tolerated on each bound, as UCAN recommends. */
 const CLOCK_SKEW_MS = 60_000;
@@ -35,19 +33,30 @@ export function assertDelegationHolds(
   }
 }
 
-/** A delegation's CID: CIDv1, DAG-CBOR, SHA-256, in base58btc. */
-const DELEGATION_CID = /^zdpu[1-9A-HJ-NP-Za-km-z]+$/;
+const RECORD_VERBS = Object.keys(ACTION_FOR_VERB) as RecordVerb[];
 
 /**
- * A `_revocation`'s `cid` must be a delegation's CID, checked where it is
- * written: one that isn't would refuse nothing, silently. Read as data
- * like a grant's `baseId`. See docs/spec/access-control.md
- * § Revoking a delegation.
+ * The families a delegation lets its principal `verb`: each family it
+ * names read as a grant naming the principal, its verbs as their `-any`
+ * actions, through the same familyConveying() a stored grant goes through.
+ * See docs/spec/access-control.md § Signed delegations.
  */
-export function validateRevocationCid(typeId: TypeId, content: unknown): ValidationError[] {
-  if (baseIdOf(typeId) !== SYSTEM_TYPES.REVOCATION) return [];
-  const cid = (content as { cid?: unknown } | null)?.cid;
-  // A missing or non-string cid is the schema's to refuse.
-  if (typeof cid !== 'string' || DELEGATION_CID.test(cid)) return [];
-  return [{ path: 'cid', message: 'cid must be a delegation CID: base58btc, beginning "zdpu"' }];
+export function familiesDelegated(delegation: VerifiedDelegation, verb: RecordVerb): BaseId[] {
+  const actions = delegation.verbs.map((v) => ACTION_FOR_VERB[v]);
+  return delegation.families.flatMap((baseId) => {
+    const family = familyConveying({ baseId, actions }, [ACTION_FOR_VERB[verb]]);
+    return family === null ? [] : [family];
+  });
+}
+
+/**
+ * Refuse a delegation that conveys nothing by that reading: one a grant of
+ * the same families and verbs would be refused as, at the write.
+ */
+export function assertDelegationConveys(delegation: VerifiedDelegation): void {
+  if (RECORD_VERBS.every((verb) => familiesDelegated(delegation, verb).length === 0)) {
+    throw new DelegationRefusedError(
+      'The delegation chain conveys nothing: no family and verb it names would be granted.',
+    );
+  }
 }

@@ -7,20 +7,16 @@
  * signature and the links between them. Whether it holds at a moment —
  * its time bounds, and whether a link was revoked — is the caller's, who
  * owns the clock and the revocations, so the bounds are reported, not
- * enforced. Whether the chain authorizes a particular command and
- * arguments is asked of a validated chain by authorizes(), since one
- * chain answers many.
+ * enforced.
  *
  * Powerline delegations (`sub: null`) are refused. A stack grants through
  * its own records rather than by receiving delegations, so a chain always
  * names its subject outright.
  */
 
-import { commandCovers } from './command.js';
 import { parseDidKey, stripFragment, type IssuerKey } from './did-key.js';
 import type { Delegation } from './delegation.js';
 import { UcanError } from './errors.js';
-import { evaluatePolicy, type IpldValue } from './policy.js';
 import { verifySignature } from './signature.js';
 
 export type ChainOptions = {
@@ -112,11 +108,3 @@ export const checkChain = async (
     delegations: chain,
   };
 };
-
-/**
- * Whether a validated chain authorizes `cmd` with `args`: every delegation
- * in it must prove the command and accept the arguments, since each link
- * can only narrow what the one before it gave.
- */
-export const authorizes = (chain: ValidChain, cmd: string, args: IpldValue): boolean =>
-  chain.delegations.every((d) => commandCovers(d.cmd, cmd) && evaluatePolicy(d.policy, args));

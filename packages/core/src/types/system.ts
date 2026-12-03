@@ -155,7 +155,7 @@ export type AttachmentContent = {
  * See docs/spec/access-control.md § Revoking a delegation.
  */
 export type RevocationContent = {
-  /** The delegation's CID: CIDv1, DAG-CBOR, SHA-256, base58btc (`zdpu...`). */
+  /** A link's CID, as the stack's verifier reports it in `VerifiedDelegation.cids`. */
   cid: string;
 };
 

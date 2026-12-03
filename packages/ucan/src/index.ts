@@ -21,10 +21,6 @@ export { isValidCommand, commandCovers } from './command.js';
 export {
   parsePolicy,
   parseSelector,
-  resolveSelector,
-  evaluatePolicy,
-  ipldEquals,
-  globMatch,
   type IpldValue,
   type Policy,
   type Selector,
@@ -37,6 +33,6 @@ export {
   type Delegation,
   type DelegationPayload,
 } from './delegation.js';
-export { validateChain, authorizes, type ChainOptions, type ValidChain } from './chain.js';
+export { validateChain, type ChainOptions, type ValidChain } from './chain.js';
 export { issueDelegation, type DelegationOptions, type DelegationSigner } from './issue.js';
 export { RECORD_COMMAND, recordCommand, delegationVerifier } from './haverstack.js';

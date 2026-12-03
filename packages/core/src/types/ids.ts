@@ -69,9 +69,9 @@ export type VerifiedDelegation = {
   /** The chain's earliest expiry, or null if no link expires. */
   expiresAt: Date | null;
   /**
-   * The families the principal may act on for its subject, named as a
-   * grant names one. A verifier refuses a chain conveying nothing: no
-   * family, or no verb.
+   * The families the chain names for the principal to act on, each as a
+   * grant names one. What they convey is core's to read, by the grant
+   * rules; a chain conveying nothing is refused there.
    */
   families: readonly BaseId[];
   /** The verbs allowed on every family named. */
