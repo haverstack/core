@@ -76,8 +76,8 @@ export class StackValidationError extends StackError {
 export class StackMigrationError extends StackError {
   static readonly code = 'migration' as const;
   override readonly code = StackMigrationError.code;
-  constructor(message: string) {
-    super(message);
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = 'StackMigrationError';
   }
 }
@@ -172,36 +172,41 @@ export const newerThanDefined = (
   );
 
 /**
- * What stopped a record's registered migration, located: a copy keeping its
- * class and fields, naming the record and both TypeIds before its message,
- * with the original's trace under the new header and the original as its
- * `cause`. A non-Error has no class to keep, so it becomes an Error. The
- * copy skips the constructor: a message derived from fields is not
- * re-derived, and a class with `#private` fields would not survive it.
+ * What stopped a record's registered migration, located: always a
+ * `StackError` naming the record and both TypeIds before its message, with
+ * the original's trace under its own header and the original as its
+ * `cause`. A `StackError` keeps its class and fields, as a copy, since
+ * callers branch on its code; so every class here must survive a copy that
+ * skips its constructor — no `#private` fields. Anything else, an app's own
+ * error or a non-Error, becomes a `StackMigrationError`.
  * See docs/spec/data-model.md § Type migrations.
  */
-export const locatedError = (thrown: unknown, record: Migrating, toId: TypeId): Error => {
+export const locatedError = (thrown: unknown, record: Migrating, toId: TypeId): StackError => {
   const context = migrationContext(record, toId);
-  if (!(thrown instanceof Error)) {
-    return new Error(`${context}: ${String(thrown)}`, { cause: thrown });
+  if (thrown instanceof StackError) {
+    const message = `${context}: ${thrown.message}`;
+    const own = { writable: true, configurable: true };
+    return Object.create(Object.getPrototypeOf(thrown), {
+      ...Object.getOwnPropertyDescriptors(thrown),
+      message: { ...own, value: message },
+      stack: { ...own, value: locatedStack(thrown, `${thrown.name}: ${message}`) },
+      cause: { ...own, value: thrown },
+    }) as StackError;
   }
-  const message = `${context}: ${thrown.message}`;
-  const own = { writable: true, configurable: true };
-  return Object.create(Object.getPrototypeOf(thrown), {
-    ...Object.getOwnPropertyDescriptors(thrown),
-    message: { ...own, value: message },
-    stack: { ...own, value: locatedStack(thrown, message) },
-    cause: { ...own, value: thrown },
-  }) as Error;
+  const reason = thrown instanceof Error ? thrown.message : String(thrown);
+  const located = new StackMigrationError(`${context}: ${reason}`, { cause: thrown });
+  if (thrown instanceof Error) {
+    located.stack = locatedStack(thrown, `${located.name}: ${located.message}`);
+  }
+  return located;
 };
 
 /**
- * `thrown`'s trace under `message`. V8 heads a stack with its error's
- * name and message, which is replaced; other engines list frames alone,
- * which the header goes above.
+ * `thrown`'s trace under `header`. V8 heads a stack with its error's name
+ * and message, which is replaced; other engines list frames alone, which
+ * the header goes above.
  */
-const locatedStack = (thrown: Error, message: string): string => {
-  const header = `${thrown.name}: ${message}`;
+const locatedStack = (thrown: Error, header: string): string => {
   const stack = thrown.stack ?? '';
   const ownHeader = `${thrown.name}: ${thrown.message}`;
   if (stack.startsWith(ownHeader)) return header + stack.slice(ownHeader.length);
