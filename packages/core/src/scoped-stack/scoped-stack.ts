@@ -32,6 +32,7 @@ import { validatePatchValues } from '../validate.js';
 import { ChangeEmitter, assertSinceUsable } from '../stack/changes.js';
 import { SYSTEM_TYPES } from '../types/index.js';
 import type {
+  VerifiedDelegation,
   ActorOptions,
   AppContent,
   AppId,
@@ -47,6 +48,7 @@ import type {
   FileId,
   QueryResult,
   Reach,
+  RecordVerb,
   RecordChange,
   RecordId,
   RecordVersion,
@@ -108,7 +110,7 @@ import type { AppManifest, InstallRequestResult } from '../install.js';
 import { ScopeAuthority } from './authority.js';
 import { familyPolicy, ownerFieldRefusal } from './family-policy.js';
 import { ScopedSubscription } from './subscription.js';
-import type { AuthoritySnapshot, ReachVerb } from './authority-snapshot.js';
+import type { AuthoritySnapshot } from './authority-snapshot.js';
 import type {
   BackdatableCreateRecordOptions,
   CollectAttachmentGarbageOptions,
@@ -132,6 +134,8 @@ export type ScopedStackInit = {
   stack: Stack;
   principalId: EntityId | null;
   subjectId: EntityId | null;
+  /** Reads the session's delegation chain, or null when it carries none — see Stack.asActor(). */
+  delegation: (() => Promise<VerifiedDelegation>) | null;
   idTimestampSkewMs: number | null;
   /**
    * Bytes-storage primitive for putAttachment(), which composes bytes with
@@ -178,6 +182,7 @@ export class ScopedStack implements StackClient {
       init.stack,
       init.principalId,
       init.subjectId,
+      init.delegation,
       init.queryReadable,
     );
     this.idTimestampSkewMs = init.idTimestampSkewMs;
@@ -188,12 +193,14 @@ export class ScopedStack implements StackClient {
     this.queryReadable = init.queryReadable;
     if (init.stack.listBlobs) {
       this.listBlobs = async (query) => {
+        await this.#begin();
         this.requireOwnerActingAlone('Only the stack owner can list blobs');
         return this.stack.listBlobs!(query);
       };
     }
     if (init.stack.head) {
       this.head = async () => {
+        await this.#begin();
         this.requireOwnerActingAlone("Only the stack owner can read the stack's head");
         return this.stack.head!();
       };
@@ -248,6 +255,19 @@ export class ScopedStack implements StackClient {
     }
   }
 
+  /**
+   * The authority one operation acts with, taken as it begins. A delegated
+   * session's chain is checked here, before any standing is asked, so every
+   * verb refuses one that no longer holds with the same 401. See
+   * docs/spec/access-control.md § Signed delegations.
+   */
+  async #begin(): Promise<AuthoritySnapshot> {
+    this.assertStackOpen();
+    const snapshot = this.#authority.snapshot();
+    await snapshot.delegationHolding();
+    return snapshot;
+  }
+
   /** Refuse anything but a key acting as itself, and name it — see ScopeAuthority.actingAlone. */
   private requireActingAlone(message: string): EntityId {
     if (!this.#authority.actingAlone) throw new StackPermissionError(message);
@@ -289,7 +309,7 @@ export class ScopedStack implements StackClient {
    */
   private async requireVerb(
     id: string,
-    verb: ReachVerb,
+    verb: RecordVerb,
     opts: { fenceGrantRecord: boolean; expect?: ExpectationOptions },
     snapshot: AuthoritySnapshot,
   ): Promise<StackRecord> {
@@ -305,7 +325,7 @@ export class ScopedStack implements StackClient {
   /** requireVerb()'s gate, asked of a record already found in its family. */
   private async gateVerb(
     record: StackRecord,
-    verb: ReachVerb,
+    verb: RecordVerb,
     fenceGrantRecord: boolean,
     snapshot: AuthoritySnapshot,
   ): Promise<void> {
@@ -410,6 +430,7 @@ export class ScopedStack implements StackClient {
     content: T,
     opts: BackdatableCreateRecordOptions = {},
   ): Promise<StackRecord & { content: T }> {
+    const snapshot = await this.#begin();
     const principal = this.#authority.principalId;
     if (!principal) throw new StackPermissionError('Anonymous requesters cannot create records');
     // A grantee is exactly the untrusted actor the `id` skew check below
@@ -425,7 +446,6 @@ export class ScopedStack implements StackClient {
         'createdAt/updatedAt can only be set by the stack owner acting alone; a grantee or delegated create always stamps the current time.',
       );
     }
-    const snapshot = this.#authority.snapshot();
     await this.requireCreateGrant(typeId, snapshot);
     // The exemption is the owner's own, so delegation doesn't carry it: an
     // owner principal acting for someone else would otherwise let that
@@ -490,9 +510,10 @@ export class ScopedStack implements StackClient {
    * See docs/spec/disclosure.md § Which refusal a Record answers with.
    */
   async get(id: RecordId, opts: GetRecordOptions = {}): Promise<StackRecord | null> {
+    const snapshot = await this.#begin();
     const record = await this.stack.get(id, opts);
     if (!record) return null;
-    if (!(await this.#authority.canRead(record, this.#authority.snapshot()))) return null;
+    if (!(await this.#authority.canRead(record, snapshot))) return null;
     return this.present(record);
   }
 
@@ -504,12 +525,14 @@ export class ScopedStack implements StackClient {
    * docs/spec/identity.md § DID bindings.
    */
   async getEntityByDid(did: EntityId): Promise<StackRecord | null> {
+    const snapshot = await this.#begin();
     const card = await lookupEntityByDid(this.stack, did, this.#authority.ownerActingAlone);
     if (!card) return null;
-    if (!(await this.#authority.canRead(card, this.#authority.snapshot()))) return null;
+    if (!(await this.#authority.canRead(card, snapshot))) return null;
     return this.present(card);
   }
 
+  /** getEntityByDid() for the owner, gated by it. */
   async getOwnerEntity(): Promise<StackRecord | null> {
     return this.getEntityByDid(this.stack.ownerEntityId);
   }
@@ -521,12 +544,13 @@ export class ScopedStack implements StackClient {
    * Records alone. See docs/spec/disclosure.md § What a query reveals.
    */
   async query(query: StackQuery = {}): Promise<QueryResult> {
+    const snapshot = await this.#begin();
     const split = splitQuery(query);
     assertQueryCapabilities(split.query, this.stack.capabilities);
     if (query.filter?.includeUnlisted && !this.#authority.ownerActingAlone) {
       throw new StackPermissionError('includeUnlisted is owner-only');
     }
-    const reach = await this.#authority.snapshot().reach('read');
+    const reach = await snapshot.reach('read');
     const page = await this.queryReadable(split, reach);
     // Presented here as well as in get(), or `includeDeleted` would be a
     // strictly better read channel than the fetch-by-ID it is supposed to
@@ -544,12 +568,12 @@ export class ScopedStack implements StackClient {
     patch: Record<string, unknown | null>,
     opts: IfVersionOptions & ExpectationOptions = {},
   ): Promise<StackRecord> {
+    const snapshot = await this.#begin();
     // Every argument check sits ahead of the gate, here and in each write
     // verb below, so a malformed call earns one refusal from every requester.
     assertContentPatch(patch);
     const patchErrors = validatePatchValues(patch);
     if (patchErrors.length > 0) throw new StackValidationError(patchErrors);
-    const snapshot = this.#authority.snapshot();
     const record = await this.requireUpdatable(id, { expect: opts }, snapshot);
 
     // A patch for another version is refused by `Stack`, which owes the
@@ -580,8 +604,8 @@ export class ScopedStack implements StackClient {
     parentId: RecordId | null,
     opts: IfVersionOptions & ExpectationOptions = {},
   ): Promise<StackRecord> {
+    const snapshot = await this.#begin();
     assertParentArgument(parentId);
-    const snapshot = this.#authority.snapshot();
     const record = await this.requireUpdatable(id, { expect: opts }, snapshot);
     if (
       typeof parentId === 'string' &&
@@ -604,8 +628,9 @@ export class ScopedStack implements StackClient {
     unlisted: boolean,
     opts: IfVersionOptions & ExpectationOptions = {},
   ): Promise<StackRecord> {
+    const snapshot = await this.#begin();
     assertUnlistedArgument(unlisted);
-    await this.requireReshareable(id, opts, this.#authority.snapshot());
+    await this.requireReshareable(id, opts, snapshot);
     return this.stack.setUnlisted(id, unlisted, { ...opts, ...this.actor });
   }
 
@@ -619,8 +644,8 @@ export class ScopedStack implements StackClient {
     edits: AssociationEdit[],
     opts: IfVersionOptions & ExpectationOptions = {},
   ): Promise<StackRecord> {
+    const snapshot = await this.#begin();
     assertAssociationEdits(edits, 'editAssociations()', 'data');
-    const snapshot = this.#authority.snapshot();
     return this.stack.editAssociations(id, edits, {
       ...opts,
       ...this.actor,
@@ -634,8 +659,8 @@ export class ScopedStack implements StackClient {
     associations: DataAssociation[],
     opts: IfVersionOptions & ExpectationOptions = {},
   ): Promise<StackRecord> {
+    const snapshot = await this.#begin();
     assertAssociationSet(associations, 'associations');
-    const snapshot = this.#authority.snapshot();
     return this.stack.setAssociations(id, associations, {
       ...opts,
       ...this.actor,
@@ -671,8 +696,8 @@ export class ScopedStack implements StackClient {
     edits: AssociationEdit[],
     opts: IfVersionOptions & ExpectationOptions = {},
   ): Promise<StackRecord> {
+    const snapshot = await this.#begin();
     assertAssociationEdits(edits, 'editAccess()', 'authority');
-    const snapshot = this.#authority.snapshot();
     return this.stack.editAccess(id, edits, {
       ...opts,
       ...this.actor,
@@ -686,8 +711,8 @@ export class ScopedStack implements StackClient {
     permissions: AuthorityAssociation[],
     opts: IfVersionOptions & ExpectationOptions = {},
   ): Promise<StackRecord> {
+    const snapshot = await this.#begin();
     assertAssociationSet(permissions, 'permissions');
-    const snapshot = this.#authority.snapshot();
     return this.stack.setAccess(id, permissions, {
       ...opts,
       ...this.actor,
@@ -815,7 +840,8 @@ export class ScopedStack implements StackClient {
     id: RecordId,
     opts: DeleteRecordOptions & ExpectationOptions = {},
   ): Promise<DeleteResult> {
-    const record = await this.requireDeletable(id, opts, this.#authority.snapshot());
+    const snapshot = await this.#begin();
+    const record = await this.requireDeletable(id, opts, snapshot);
     if (opts.purge && !this.#authority.ownerActingAlone) {
       throw new StackPermissionError('Purge is owner-only');
     }
@@ -844,7 +870,8 @@ export class ScopedStack implements StackClient {
     id: RecordId,
     opts: IfVersionOptions & ExpectationOptions = {},
   ): Promise<StackRecord> {
-    await this.requireDeletable(id, opts, this.#authority.snapshot());
+    const snapshot = await this.#begin();
+    await this.requireDeletable(id, opts, snapshot);
     return this.stack.undelete(id, { ...opts, ...this.actor });
   }
 
@@ -856,7 +883,8 @@ export class ScopedStack implements StackClient {
    * stop. See docs/spec/versioning.md § History access.
    */
   async getVersions(id: RecordId, query: VersionsQuery = {}): Promise<RecordVersion[]> {
-    await this.requireUpdatable(id, { mutating: false }, this.#authority.snapshot());
+    const snapshot = await this.#begin();
+    await this.requireUpdatable(id, { mutating: false }, snapshot);
     return this.stack.getVersions(id, query);
   }
 
@@ -866,7 +894,7 @@ export class ScopedStack implements StackClient {
    * See docs/spec/journal.md § Reading it.
    */
   async getJournal(id: RecordId, query: JournalQuery = {}): Promise<RecordJournalEntry[]> {
-    const snapshot = this.#authority.snapshot();
+    const snapshot = await this.#begin();
     const record = await this.requireUpdatable(id, { mutating: false }, snapshot);
     const entries = await this.stack.getJournal(id, query);
     return (await this.#authority.canReshare(record, snapshot))
@@ -876,7 +904,8 @@ export class ScopedStack implements StackClient {
 
   /** See getVersions() — the same mutate-surface gate. */
   async getVersion(id: RecordId, version: number): Promise<RecordVersion | null> {
-    await this.requireUpdatable(id, { mutating: false }, this.#authority.snapshot());
+    const snapshot = await this.#begin();
+    await this.requireUpdatable(id, { mutating: false }, snapshot);
     return this.stack.getVersion(id, version);
   }
 
@@ -892,7 +921,7 @@ export class ScopedStack implements StackClient {
     version: number,
     opts: IfVersionOptions & ExpectationOptions = {},
   ): Promise<StackRecord> {
-    const snapshot = this.#authority.snapshot();
+    const snapshot = await this.#begin();
     const record = await this.requireUpdatable(id, { expect: opts }, snapshot);
     const target = await this.stack.getVersion(id, version);
     if (target) {
@@ -922,7 +951,7 @@ export class ScopedStack implements StackClient {
     content: Record<string, unknown>,
     opts: IfVersionOptions = {},
   ): Promise<StackRecord> {
-    const snapshot = this.#authority.snapshot();
+    const snapshot = await this.#begin();
     const record = await this.requireUpdatable(id, {}, snapshot);
     await this.requireMigration(record, toTypeId, snapshot);
     this.requireOwnerFields(toTypeId, record.content, content);
@@ -964,6 +993,7 @@ export class ScopedStack implements StackClient {
     data: Uint8Array,
     opts: PutAttachmentOptions,
   ): Promise<StackRecord & { content: AttachmentContent }> {
+    const snapshot = await this.#begin();
     const { appId } = opts;
     // The one ScopedStack path that reaches the adapter without going
     // through Stack first — without this, a closed stack would still write
@@ -973,7 +1003,7 @@ export class ScopedStack implements StackClient {
     if (!principal) {
       throw new StackPermissionError('Anonymous requesters cannot upload attachments');
     }
-    await this.requireCreateGrant(`${SYSTEM_TYPES.ATTACHMENT}@1`, this.#authority.snapshot());
+    await this.requireCreateGrant(`${SYSTEM_TYPES.ATTACHMENT}@1`, snapshot);
     await this.requireAppIdMatchesPrincipal(appId);
     assertAttachmentSize(data.byteLength, this.capabilities.limits.attachmentBytes);
     const fileId = await this.adapter.putBlob(data);
@@ -990,7 +1020,8 @@ export class ScopedStack implements StackClient {
    * predicate as the reference-creation gate (canAccessFile).
    */
   async getAttachment(fileId: FileId): Promise<Uint8Array> {
-    if (!(await this.#authority.canAccessFile(fileId, this.#authority.snapshot()))) {
+    const snapshot = await this.#begin();
+    if (!(await this.#authority.canAccessFile(fileId, snapshot))) {
       throw new StackPermissionError(
         `Cannot read file "${fileId}": it does not exist or you cannot read it`,
       );
@@ -1003,6 +1034,7 @@ export class ScopedStack implements StackClient {
    * Delegates to Stack.deleteAttachment(), which enforces the "not referenced" check.
    */
   async deleteAttachment(fileId: FileId): Promise<void> {
+    await this.#begin();
     this.requireOwnerActingAlone('Only the stack owner can delete attachments');
     return this.stack.deleteAttachment(fileId, this.actor);
   }
@@ -1014,6 +1046,7 @@ export class ScopedStack implements StackClient {
   async collectAttachmentGarbage(
     opts?: CollectAttachmentGarbageOptions,
   ): Promise<CollectAttachmentGarbageResult> {
+    await this.#begin();
     this.requireOwnerActingAlone('Only the stack owner can collect attachment garbage');
     return this.stack.collectAttachmentGarbage({ ...opts, ...this.actor });
   }
@@ -1023,22 +1056,26 @@ export class ScopedStack implements StackClient {
    * stack-wide and no grant names it. Delegates to Stack.defineType().
    */
   async defineType(opts: DefineTypeOptions): Promise<StackType> {
+    await this.#begin();
     this.requireOwnerActingAlone('Only the stack owner can define types');
     return this.stack.defineType(opts);
   }
 
   /** Open to every requester: a client needs a schema to read what it reaches. */
   async getType(id: TypeId): Promise<StackType | null> {
+    await this.#begin();
     return this.stack.getType(id);
   }
 
   /** Open to every requester, as getType() is. */
   async listTypes(): Promise<StackType[]> {
+    await this.#begin();
     return this.stack.listTypes();
   }
 
   /** Open to every requester, as getType() is. */
   async typeIsCompatible(typeId: TypeId, requiredSchema: TypeSchema): Promise<boolean> {
+    await this.#begin();
     return this.stack.typeIsCompatible(typeId, requiredSchema);
   }
 
@@ -1048,6 +1085,7 @@ export class ScopedStack implements StackClient {
    * for the owner. Writes nothing. See docs/spec/wire-format.md § Installs.
    */
   async answerInstall(manifest: AppManifest): Promise<InstallRequestResult> {
+    await this.#begin();
     const did = this.requireActingAlone('An install is requested by the key acting as itself');
     const plan = await this.stack.planInstall(manifest, { did });
     return isPlanEmpty(plan)
@@ -1065,7 +1103,7 @@ export class ScopedStack implements StackClient {
     handler: (change: RecordChange) => void,
     opts: SubscribeOptions = {},
   ): Promise<Unsubscribe> {
-    this.assertStackOpen();
+    const snapshot = await this.#begin();
     // A scoped view exists only over a stack that relays nothing, so
     // `since` never has a cursor to mean anything by.
     assertSinceUsable(opts.since, false);
@@ -1075,7 +1113,7 @@ export class ScopedStack implements StackClient {
     }
     return this.changes.add(
       new ScopedSubscription(
-        this.#authority.snapshot(),
+        snapshot,
         (record, snapshot) => this.#authority.canRead(record, snapshot),
         (record) => this.present(record),
         handler,

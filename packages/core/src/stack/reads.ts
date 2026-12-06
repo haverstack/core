@@ -24,6 +24,7 @@ import type {
   GrantContent,
   GroupRole,
   InstallContent,
+  RevocationContent,
   QueryResult,
   RecordId,
   StackQuery,
@@ -149,6 +150,20 @@ export async function loadInstallRecords(
     filter: { baseId: SYSTEM_TYPES.INSTALL, ...EVERY_RECORD },
   });
   return records as (StackRecord & { content: InstallContent })[];
+}
+
+/**
+ * The CID every live `_revocation` names, read the way loadGrantRecords()
+ * reads grants: unlisted ones count, deleted ones don't.
+ * See docs/spec/access-control.md § Revoking a delegation.
+ */
+export async function loadRevokedCids(
+  run: (query: StackQuery) => Promise<QueryResult>,
+): Promise<ReadonlySet<string>> {
+  const records = await queryAllPages(run, {
+    filter: { typeId: `${SYSTEM_TYPES.REVOCATION}@1`, includeUnlisted: true },
+  });
+  return new Set(records.map((r) => (r.content as RevocationContent).cid));
 }
 
 /**

@@ -4,6 +4,7 @@ import {
   parseProtocolVersion,
   isProtocolCompatible,
   normalizeCapabilities,
+  supportsDelegation,
 } from '../src/index.js';
 import type { DiscoveryCapabilities } from '../src/index.js';
 import { NATIVE_SORT_FIELDS } from '@haverstack/core';
@@ -165,5 +166,16 @@ describe('normalizeCapabilities', () => {
     expect(normalizeCapabilities({ limits: { attachmentBytes: 0 } }).limits.attachmentBytes).toBe(
       0,
     );
+  });
+});
+
+// A delegation is a chain any key-proving method can carry, so whether a
+// server takes one is read from `delegations` alone.
+describe('supportsDelegation', () => {
+  it('asks for the format by its tag, whatever the methods', () => {
+    const auth = { methods: [], delegations: ['ucan/dlg@1.0.0'] } as never;
+    expect(supportsDelegation({ auth }, 'ucan/dlg@1.0.0')).toBe(true);
+    expect(supportsDelegation({ auth }, 'other/dlg@1.0.0')).toBe(false);
+    expect(supportsDelegation({}, 'ucan/dlg@1.0.0')).toBe(false);
   });
 });

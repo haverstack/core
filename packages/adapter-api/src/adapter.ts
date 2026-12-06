@@ -65,6 +65,8 @@ import {
   supportsHead,
   WIRE_ERROR_STATUS,
   supportsDidChallenge,
+  supportsDelegation,
+  DELEGATION_FORMAT_UCAN,
   CHANGE_FRAME_READY,
   CHANGE_FRAME_RECORD,
   CHANGE_FRAME_RESET,
@@ -351,6 +353,16 @@ export class APIAdapter implements StackAdapter {
         throw new APIAdapterAuthUnsupportedError(
           `Server at "${baseUrl}" does not advertise the "did-challenge" auth method; a DID ` +
             'credential has no handshake to perform against it.',
+        );
+      }
+      // The one format this client sends; its envelopes name it in their tag.
+      if (
+        opts.credential.delegationChain &&
+        !supportsDelegation(discovery, DELEGATION_FORMAT_UCAN)
+      ) {
+        throw new APIAdapterAuthUnsupportedError(
+          `Server at "${baseUrl}" does not accept "${DELEGATION_FORMAT_UCAN}" delegations; a ` +
+            'credential carrying one cannot act for its subject there.',
         );
       }
       token = (await performHandshake(baseUrl, opts.credential)).token;

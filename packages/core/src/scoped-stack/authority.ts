@@ -13,12 +13,8 @@ import { groupRoleFromAssociations, readCompanions, roleSatisfies } from '../acc
 import { inReach } from '../adapter/reach.js';
 import type { ReachedRecord } from '../adapter/reach.js';
 import { StackError, StackNotFoundError, StackPermissionError } from '../errors.js';
-import {
-  UNGRANTABLE_SYSTEM_TYPES,
-  grantConveys,
-  grantCoversGrantee,
-  grantReach,
-} from '../grants.js';
+import { ACTION_FOR_VERB, familyConveying, grantCoversGrantee } from '../grants.js';
+import { familiesDelegated } from '../stack/delegations.js';
 import { filtersContent, splitQuery } from '../query-validation.js';
 import type { SplitQuery } from '../query-validation.js';
 import { baseIdOf, fileRefFields } from '../schema.js';
@@ -27,12 +23,12 @@ import { claimedFamilies, familyStanding, INSTALL_APP_LABEL, linkedIds } from '.
 import {
   findFirstMatch,
   loadGrantRecords,
+  loadRevokedCids,
   loadInstallRecords,
   loadRosterRoles,
   queryAllPages,
 } from '../stack/reads.js';
 import { AuthoritySnapshot } from './authority-snapshot.js';
-import type { ReachVerb } from './authority-snapshot.js';
 import { SYSTEM_TYPES } from '../types/index.js';
 import type {
   Actor,
@@ -47,6 +43,8 @@ import type {
   InstallContent,
   QueryResult,
   Reach,
+  RecordVerb,
+  VerifiedDelegation,
   StackRecord,
   TypeId,
 } from '../types/index.js';
@@ -70,11 +68,11 @@ type GrantSide = typeof SUBJECT_SIDE | typeof PRINCIPAL_SIDE;
  * the one reaching the subject's own Records in it, and the permission bit
  * reaching one Record. See docs/spec/access-control.md § Reach.
  */
-const VERBS: Record<ReachVerb, { any: GrantAction; own?: GrantAction; bit?: 'read' | 'write' }> = {
-  create: { any: 'create' },
-  read: { any: 'read-any', own: 'read-own', bit: 'read' },
-  update: { any: 'update-any', own: 'update-own', bit: 'write' },
-  delete: { any: 'delete-any', own: 'delete-own', bit: 'write' },
+const VERBS: Record<RecordVerb, { any: GrantAction; own?: GrantAction; bit?: 'read' | 'write' }> = {
+  create: { any: ACTION_FOR_VERB.create },
+  read: { any: ACTION_FOR_VERB.read, own: 'read-own', bit: 'read' },
+  update: { any: ACTION_FOR_VERB.update, own: 'update-own', bit: 'write' },
+  delete: { any: ACTION_FOR_VERB.delete, own: 'delete-own', bit: 'write' },
 };
 
 const ANYONE: AuthorityAssociation = { kind: 'anyone', label: 'read' };
@@ -86,6 +84,8 @@ export class ScopeAuthority {
     readonly principalId: EntityId | null,
     /** Whom this request acts for and attributes writes to — see ScopedStack.subjectId. */
     readonly subjectId: EntityId | null,
+    /** Reads the session's delegation chain, or null when it carries none. */
+    private readonly delegation: (() => Promise<VerifiedDelegation>) | null,
     /** Stack.query() within a reach — see ScopedStack.query(). */
     private readonly queryReadable: (split: SplitQuery, reach: Reach) => Promise<QueryResult>,
   ) {}
@@ -105,6 +105,8 @@ export class ScopeAuthority {
         subject === null
           ? Promise.resolve(new Map())
           : loadRosterRoles((q) => this.stack.query(q), subject),
+      delegation: () => (this.delegation ? this.delegation() : Promise.resolve(null)),
+      revocations: () => loadRevokedCids((q) => this.stack.query(q)),
       reach: (verb, snapshot) => this.buildReach(verb, snapshot),
     });
   }
@@ -182,22 +184,22 @@ export class ScopeAuthority {
     const families = new Set<BaseId>();
     for (const r of await snapshot.grants()) {
       const c = r.content as GrantContent;
-      // A stored baseId is judged by grantReach(), which refuses a
-      // versioned one.
-      const reach = grantReach(c);
-      if (!reach || families.has(reach.familyId)) continue;
-      // grantType() refuses to write these, but a _grant record is an
-      // ordinary Record: an unscoped Stack, an import, or a server mapping
-      // a request body onto Stack can mint one anyway. Refusing at the
-      // point of use is what makes the rule hold regardless of how the
-      // record got there.
-      if (UNGRANTABLE_SYSTEM_TYPES.has(reach.familyId)) continue;
-      if (!actions.some((a) => grantConveys(reach.actions, a))) continue;
+      const family = familyConveying(c, actions);
+      if (family === null || families.has(family)) continue;
       if (await grantCoversGrantee(c, grantee, { ...side, roles: snapshot.roles })) {
-        families.add(reach.familyId);
+        families.add(family);
       }
     }
     return [...families];
+  }
+
+  /** The families the session's delegation lets the principal `verb` — see familiesDelegated(). */
+  private async familiesDelegated(
+    verb: RecordVerb,
+    snapshot: AuthoritySnapshot,
+  ): Promise<BaseId[]> {
+    const delegation = await snapshot.delegation();
+    return delegation ? familiesDelegated(delegation, verb) : [];
   }
 
   /**
@@ -207,17 +209,22 @@ export class ScopeAuthority {
    * the subject reaches what grants and permissions give it, an owner
    * subject everything. See docs/spec/access-control.md § Reach.
    */
-  private async buildReach(verb: ReachVerb, snapshot: AuthoritySnapshot): Promise<Reach> {
+  private async buildReach(verb: RecordVerb, snapshot: AuthoritySnapshot): Promise<Reach> {
     const { any, own, bit } = VERBS[verb];
     const reach: Reach = this.principalUnbounded
       ? {}
       : {
-          fence: await this.familiesConveying(
-            this.principalId,
-            PRINCIPAL_SIDE,
-            own ? [any, own] : [any],
-            snapshot,
-          ),
+          fence: [
+            ...new Set([
+              ...(await this.familiesConveying(
+                this.principalId,
+                PRINCIPAL_SIDE,
+                own ? [any, own] : [any],
+                snapshot,
+              )),
+              ...(await this.familiesDelegated(verb, snapshot)),
+            ]),
+          ],
         };
     const subject = this.subjectId;
     if (subject === this.stack.ownerEntityId) return reach;
@@ -262,7 +269,11 @@ export class ScopeAuthority {
   }
 
   /** Whether this request may `verb` the Record: its reach, asked of one Record. */
-  async may(verb: ReachVerb, record: ReachedRecord, snapshot: AuthoritySnapshot): Promise<boolean> {
+  async may(
+    verb: RecordVerb,
+    record: ReachedRecord,
+    snapshot: AuthoritySnapshot,
+  ): Promise<boolean> {
     return inReach(record, await snapshot.reach(verb));
   }
 
@@ -271,7 +282,7 @@ export class ScopeAuthority {
    * reaches the Record, for a refusal that says which side lacked the verb.
    */
   async subjectMay(
-    verb: ReachVerb,
+    verb: RecordVerb,
     record: ReachedRecord,
     snapshot: AuthoritySnapshot,
   ): Promise<boolean> {

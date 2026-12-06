@@ -22,6 +22,8 @@ import type {
   GrantGrantee,
   GroupRole,
   RecordId,
+  RecordVerb,
+  BaseId,
   TypeId,
 } from './types/index.js';
 import type { ValidationError } from './validate.js';
@@ -191,14 +193,15 @@ export async function grantCoversGrantee(
  * System type families grantType() refuses to target: a grant on any of them
  * would let the grantee mint their own grants, touch stack config, or
  * register an app card claiming a DID that isn't theirs — the last of which
- * is what verified app attribution rests on — or approve an install, which
- * decides grants and migration authority.
+ * is what verified app attribution rests on — approve an install, which
+ * decides grants and migration authority, or lift a revocation.
  */
 export const UNGRANTABLE_SYSTEM_TYPES: ReadonlySet<string> = new Set([
   SYSTEM_TYPES.GRANT,
   SYSTEM_TYPES.CONFIG,
   SYSTEM_TYPES.APP,
   SYSTEM_TYPES.INSTALL,
+  SYSTEM_TYPES.REVOCATION,
 ]);
 
 /**
@@ -263,4 +266,31 @@ export function validateGrant(
     });
   });
   return errors;
+}
+
+/** The grant action a record verb is on a whole family, as a delegation conveys it. */
+export const ACTION_FOR_VERB: Readonly<Record<RecordVerb, GrantAction>> = {
+  create: 'create',
+  read: 'read-any',
+  update: 'update-any',
+  delete: 'delete-any',
+};
+
+/**
+ * The family a grant conveys one of `actions` on, or null: how every grant
+ * the principal's or subject's side reads is judged, a delegation's
+ * included. See docs/spec/access-control.md § What a grant covers.
+ */
+export function familyConveying(
+  grant: { baseId: unknown; actions: unknown },
+  actions: readonly GrantAction[],
+): BaseId | null {
+  // A stored baseId is judged by grantReach(), which refuses a versioned one.
+  const reach = grantReach(grant);
+  if (!reach) return null;
+  // grantType() refuses to write these, but a grant can reach evaluation
+  // another way — an unscoped write, an import, a delegation naming one —
+  // so refusing at the point of use is what makes the rule hold.
+  if (UNGRANTABLE_SYSTEM_TYPES.has(reach.familyId)) return null;
+  return actions.some((a) => grantConveys(reach.actions, a)) ? reach.familyId : null;
 }
