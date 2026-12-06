@@ -53,19 +53,3 @@ describe('a located StackError is a faithful copy of every class in the taxonomy
     expect(String(located)).toBe(`${thrown.name}: ${located.message}`);
   });
 });
-
-describe('locating is idempotent per migration', () => {
-  test('an error located for the same migration passes through', () => {
-    const once = locatedError(new TypeError('no title'), RECORD, TO);
-    expect(locatedError(once, RECORD, TO)).toBe(once);
-  });
-
-  test('an error located for another migration is located again', () => {
-    const once = locatedError(new TypeError('no title'), RECORD, TO);
-    const other = { id: 'rec000000002', typeId: RECORD.typeId };
-    expect(locatedError(once, other, TO).message).toBe(
-      `Record "rec000000002" could not be migrated from "${RECORD.typeId}" to "${TO}": ` +
-        once.message,
-    );
-  });
-});

@@ -43,13 +43,8 @@ export type StackErrorCode =
 /**
  * Root of the taxonomy: `instanceof StackError` is the one question a
  * server's error middleware asks, and each subclass's `code` makes
- * serialization a lookup. Every code has a WIRE_ERROR_STATUS entry.
- * Subclasses add no hierarchy — StackVersionConflictError is a sibling of
- * StackConflictError. See docs/spec/wire-format.md § Error responses.
- *
- * A failed migration names its record on a copy of the error that stopped
- * it, made without the constructor (see locatedError()), so a subclass
- * keeps its state in plain fields: no `#private` fields.
+ * serialization a lookup. Subclasses add no hierarchy, and keep their state
+ * in plain fields. See docs/spec/wire-format.md § The taxonomy root.
  */
 export abstract class StackError extends Error {
   abstract readonly code: StackErrorCode;
@@ -131,46 +126,38 @@ const migrationContext = (record: Migrating, toId: TypeId): string =>
   `Record "${record.id}" could not be migrated from "${record.typeId}" to "${toId}"`;
 
 /**
- * The phrasing of a record no registered migration carries to `toId`. A
- * phrase, not an error: the site that refuses adds what it alone knows.
- * See docs/spec/data-model.md § Type migrations.
+ * The phrasing of a record no registered migration carries to `toId`: a
+ * refusal before anything runs, not a located failure. A phrase, so the
+ * site that refuses adds what it alone knows.
  */
 export const unbridged = (record: Migrating, toId: TypeId): string =>
-  `${migrationContext(record, toId)}: no migration passed to Stack.open() carries it`;
+  `Record "${record.id}" is stored at "${record.typeId}", and no migration passed to ` +
+  `Stack.open() carries it to "${toId}"`;
 
 /** The phrasing of a record stored past the version a reader works at. */
 export const newerThan = (record: Migrating, thanId: TypeId): string =>
   `Record "${record.id}" is stored at "${record.typeId}", newer than "${thanId}"`;
 
-/** Each located error, by the record and migration it names. */
-const locations = new WeakMap<StackError, string>();
-
 /**
- * What stopped a record's registered migration, located: a copy of a
- * `StackError`, keeping its class and fields since callers branch on its
- * code, or of a `StackMigrationError` stating anything else thrown. The
- * copy names the record and both TypeIds before its message and carries
- * what was thrown as its `cause`. An error already located for the same
- * migration passes through. See docs/spec/data-model.md § Type migrations.
+ * What stopped a record's registered migration, located once, where it
+ * runs: a copy of a `StackError` keeping its class and fields, or of a
+ * `StackMigrationError` stating anything else, naming the record and both
+ * TypeIds and carrying what was thrown as its `cause`.
  */
 export const locatedError = (thrown: unknown, record: Migrating, toId: TypeId): StackError => {
-  const context = migrationContext(record, toId);
-  if (thrown instanceof StackError && locations.get(thrown) === context) return thrown;
   const base =
     thrown instanceof StackError
       ? thrown
       : new StackMigrationError(thrown instanceof Error ? thrown.message : String(thrown));
-  const message = `${context}: ${base.message}`;
+  const message = `${migrationContext(record, toId)}: ${base.message}`;
   const trace = thrown instanceof Error ? thrown : base;
   const own = { writable: true, configurable: true };
-  const located = Object.create(Object.getPrototypeOf(base), {
+  return Object.create(Object.getPrototypeOf(base), {
     ...Object.getOwnPropertyDescriptors(base),
     message: { ...own, value: message },
     stack: { ...own, value: locatedStack(trace, `${base.name}: ${message}`) },
     cause: { ...own, value: thrown },
   }) as StackError;
-  locations.set(located, context);
-  return located;
 };
 
 /**

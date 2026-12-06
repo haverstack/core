@@ -2025,8 +2025,8 @@ describe("presentAt: 'latest' (explicit in-memory migration)", () => {
     await stack.defineType(NoteV3);
     const record = await stack.create(NOTE_V1, { text: 'x' });
     const refusal =
-      `Record "${record.id}" could not be migrated from "${NOTE_V1}" to "${NOTE_V3}": ` +
-      'no migration passed to Stack.open() carries it.';
+      `Record "${record.id}" is stored at "${NOTE_V1}", and no migration passed to ` +
+      `Stack.open() carries it to "${NOTE_V3}".`;
 
     const hint = ' Omit presentAt: "latest" to read the record as stored.';
 
