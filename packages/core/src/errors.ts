@@ -140,23 +140,31 @@ export const newerThan = (record: Migrating, thanId: TypeId): string =>
 
 /**
  * What stopped a record's registered migration, located once, where it
- * runs: a copy of a `StackError` keeping its class and fields, or of a
- * `StackMigrationError` stating anything else, naming the record and both
- * TypeIds and carrying what was thrown as its `cause`.
+ * runs: a `StackError` keeps its class, anything else is stated as a
+ * `StackMigrationError`, and either is restated naming the record and both
+ * TypeIds. See docs/spec/data-model.md § Type migrations.
  */
 export const locatedError = (thrown: unknown, record: Migrating, toId: TypeId): StackError => {
   const base =
     thrown instanceof StackError
       ? thrown
       : new StackMigrationError(thrown instanceof Error ? thrown.message : String(thrown));
-  const message = `${migrationContext(record, toId)}: ${base.message}`;
-  const trace = thrown instanceof Error ? thrown : base;
+  return restated(base, `${migrationContext(record, toId)}: ${base.message}`, thrown);
+};
+
+/**
+ * A copy of `err` saying `message`, with its class and fields, `cause` as
+ * its cause, and the trace of `cause` (or else `err`) under its own header.
+ * See docs/spec/wire-format.md § The taxonomy root.
+ */
+export const restated = (err: StackError, message: string, cause: unknown): StackError => {
+  const trace = cause instanceof Error ? cause : err;
   const own = { writable: true, configurable: true };
-  return Object.create(Object.getPrototypeOf(base), {
-    ...Object.getOwnPropertyDescriptors(base),
+  return Object.create(Object.getPrototypeOf(err), {
+    ...Object.getOwnPropertyDescriptors(err),
     message: { ...own, value: message },
-    stack: { ...own, value: locatedStack(trace, `${base.name}: ${message}`) },
-    cause: { ...own, value: thrown },
+    stack: { ...own, value: locatedStack(trace, `${err.name}: ${message}`) },
+    cause: { ...own, value: cause },
   }) as StackError;
 };
 

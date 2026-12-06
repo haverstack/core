@@ -93,7 +93,8 @@ describe.each([
     stack = await Stack.open(adapter, { migrations: [bookV1ToV2] });
     await stack.defineType(BookV1);
     await stack.defineType(Book);
-    await stack.defineType(BookV3);
+    // A newer app shares the stack: @3 is its type, not this one's.
+    await (await Stack.open(adapter)).defineType(BookV3);
     await stack.defineType(Shelf);
     books = view(stack).collection(Book);
   });

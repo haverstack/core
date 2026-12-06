@@ -100,6 +100,7 @@ import {
   ARGUMENTS_INVALID,
   SCHEMA_INVALID,
   softDeletedRefusal,
+  unbridged,
 } from '../errors.js';
 import {
   assertQueryCapabilities,
@@ -560,23 +561,36 @@ export class Stack implements StackClient {
     let migrated = 0;
     let skipped = 0;
 
+    const top = this.migrations.top(baseId);
+    const target = this.migrations.target(baseId);
+    if (!top || !target) return { migrated, skipped };
+    const sweep = { includeDeleted: true, includeUnlisted: !listedOnly };
+    // What the caller can reach: a record it cannot see is not its to refuse on.
+    const reach = { includeDeleted: !listedOnly, includeUnlisted: !listedOnly };
+
     for (const typeId of familyTypeIds) {
-      const latestId = this.migrations.latest(typeId);
-      if (typeId === latestId) continue;
+      // A record past the family's top is past the pass too: nothing runs backwards.
+      if (typeId === target || parseTypeId(typeId)!.version > parseTypeId(top)!.version) continue;
 
-      const migrateFn = this.migrations.path(typeId, latestId);
-      if (!migrateFn) continue;
+      const migrateFn = this.migrations.path(typeId, target);
+      if (!migrateFn) {
+        const [stranded] = (
+          await this.adapter.queryRecords(resolveQuery({ filter: { typeId, ...reach }, limit: 1 }))
+        ).records;
+        if (stranded) throw new StackMigrationError(`${unbridged(stranded, target)}.`);
+        continue;
+      }
 
-      const latestType = await this.getTypeCached(latestId);
+      const latestType = await this.getTypeCached(target);
       if (!latestType) {
-        throw new StackMigrationError(`migrateAll: target type "${latestId}" is not defined.`);
+        throw new StackMigrationError(`migrateAll: target type "${target}" is not defined.`);
       }
 
       let cursor: string | undefined;
       do {
         const result: QueryResult = await this.adapter.queryRecords(
           resolveQuery({
-            filter: { typeId, includeDeleted: true, includeUnlisted: !listedOnly },
+            filter: { typeId, ...sweep },
             limit: MIGRATE_ALL_BATCH,
             cursor,
           }),
@@ -591,8 +605,8 @@ export class Stack implements StackClient {
           // function is no more entitled to move a DID binding or repoint
           // an attachment than a request body is. No ifVersion: a batch
           // pass doesn't know each record's version going in.
-          await locateMigrationAsync(record, latestId, () =>
-            this.commitMigrationChecked(record, latestId, migrateFn(record.content)),
+          await locateMigrationAsync(record, target, () =>
+            this.commitMigrationChecked(record, target, migrateFn(record.content)),
           );
           migrated++;
         }

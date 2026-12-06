@@ -2070,7 +2070,7 @@ describe("presentAt: 'latest' (explicit in-memory migration)", () => {
     );
     await expect(stackB.get(record.id, { presentAt: 'latest' })).rejects.toThrow(
       `Record "${record.id}" is stored at "${NOTE_V2}", newer than "${NOTE_V1}", the latest this app ` +
-        'instance defines: update the app, or pass it the missing migrations. ' +
+        'instance knows: update the app, or pass it the missing migrations. ' +
         'Omit presentAt: "latest" to read the record as stored.',
     );
     // Reading it as stored (the default) still works fine even for the stale app.
@@ -2386,6 +2386,67 @@ describe('migrateAll', () => {
         true,
       );
       expect(err.stack?.split(kept)).toHaveLength(2);
+    });
+  });
+
+  describe('one target per family, the end of the chain from its top', () => {
+    const NoteV3 = typeHandle({
+      id: NOTE_V3,
+      name: 'Note',
+      schema: NoteV2.schema,
+      migratesFrom: NoteV2,
+    });
+    const NOTE_V4 = 'com.example.test/note@4';
+    const NoteV4 = typeHandle({
+      id: NOTE_V4,
+      name: 'Note',
+      schema: NoteV3.schema,
+      migratesFrom: NoteV3,
+    });
+    const v2ToV3 = migration(NoteV2, NoteV3, ({ fields }) => fields({}));
+    const v3ToV4 = migration(NoteV3, NoteV4, ({ fields }) => fields({}));
+    const stranded = (id: string, to: string) =>
+      `Record "${id}" is stored at "${NOTE_V1}", and no migration passed to Stack.open() ` +
+      `carries it to "${to}".`;
+
+    test('migrateAll() refuses a record no migration carries to the target', async () => {
+      await reopenWith(v2ToV3);
+      await stack.defineType(NoteV3);
+      const record = await stack.create(NOTE_V1, { text: 'x' });
+      await expect(stack.migrateAll('com.example.test/note')).rejects.toThrow(
+        stranded(record.id, NOTE_V3),
+      );
+      expect((await adapter.getRecord(record.id))?.typeId).toBe(NOTE_V1);
+    });
+
+    test('a version holding no records does not stop the pass', async () => {
+      await reopenWith(v2ToV3);
+      await stack.defineType(NoteV3);
+      const record = await stack.create(NOTE_V2, { text: 'x', title: 't' });
+      expect(await stack.migrateAll('com.example.test/note')).toEqual({ migrated: 1, skipped: 0 });
+      expect((await adapter.getRecord(record.id))?.typeId).toBe(NOTE_V3);
+    });
+
+    test('disjoint chains have one target, which a read and the pass both refuse to fall short of', async () => {
+      await reopenWith(noteV1ToV2, v3ToV4);
+      await stack.defineType(NoteV3);
+      await stack.defineType(NoteV4);
+      const record = await stack.create(NOTE_V1, { text: 'x' });
+      await expect(stack.get(record.id, { presentAt: 'latest' })).rejects.toThrow(
+        stranded(record.id, NOTE_V4),
+      );
+      await expect(stack.migrateAll('com.example.test/note')).rejects.toThrow(
+        stranded(record.id, NOTE_V4),
+      );
+    });
+
+    test("a record past the family's top is left alone by the pass", async () => {
+      await (await Stack.open(adapter)).defineType(NoteV3);
+      const newer = await stack.create(NOTE_V3, { text: 'x', title: 't' });
+      const older = await stack.create(NOTE_V1, { text: 'y' });
+      expect(await stack.migrateAll('com.example.test/note')).toEqual({ migrated: 1, skipped: 0 });
+      expect((await adapter.getRecord(older.id))?.typeId).toBe(NOTE_V2);
+      expect((await adapter.getRecord(newer.id))?.typeId).toBe(NOTE_V3);
     });
   });
 
