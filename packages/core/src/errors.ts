@@ -127,32 +127,58 @@ const migrationContext = (record: Migrating, toId: TypeId): string =>
   `Record "${record.id}" could not be migrated from "${record.typeId}" to "${toId}"`;
 
 /**
- * The refusal for a record no registered migration carries to `toId`: one
- * message, wherever it is asked. See docs/spec/data-model.md § Type migrations.
+ * The one phrasing of a record stored past the version a reader works at,
+ * for every refusal and misfit that says so.
  */
-export const unbridgedMigration = (record: Migrating, toId: TypeId): StackMigrationError =>
+export const newerThan = (record: Migrating, thanId: TypeId): string =>
+  `Record "${record.id}" is stored at "${record.typeId}", newer than "${thanId}"`;
+
+const withHint = (message: string, hint?: string): string =>
+  hint ? `${message} ${hint}` : message;
+
+/**
+ * The refusal for a record no registered migration carries to `toId`: one
+ * message, wherever it is asked, with the asking site's `hint` after it.
+ * See docs/spec/data-model.md § Type migrations.
+ */
+export const unbridgedMigration = (
+  record: Migrating,
+  toId: TypeId,
+  hint?: string,
+): StackMigrationError =>
   new StackMigrationError(
-    `${migrationContext(record, toId)}: no migration passed to Stack.open() carries it.`,
+    withHint(
+      `${migrationContext(record, toId)}: no migration passed to Stack.open() carries it.`,
+      hint,
+    ),
   );
 
 /**
- * The refusal for a record stored at a version newer than `latestId`, the
- * latest this app instance defines: not a migration, since nothing runs
- * backwards. See docs/spec/data-model.md § Type migrations.
+ * The refusal for a record stored past `latestId`, the latest this app
+ * instance defines: not a migration, since nothing runs backwards.
+ * See docs/spec/data-model.md § Type migrations.
  */
-export const newerThanDefined = (record: Migrating, latestId: TypeId): StackMigrationError =>
+export const newerThanDefined = (
+  record: Migrating,
+  latestId: TypeId,
+  hint?: string,
+): StackMigrationError =>
   new StackMigrationError(
-    `Record "${record.id}" is at "${record.typeId}", newer than "${latestId}", the latest ` +
-      'this app instance defines: update the app, or pass it the missing migrations.',
+    withHint(
+      `${newerThan(record, latestId)}, the latest this app instance defines: update the app, ` +
+        'or pass it the missing migrations.',
+      hint,
+    ),
   );
 
 /**
  * What stopped a record's registered migration, located: a copy keeping its
  * class and fields, naming the record and both TypeIds before its message,
- * with the original's trace under the new message and the original as its
+ * with the original's trace under the new header and the original as its
  * `cause`. A non-Error has no class to keep, so it becomes an Error. The
- * copy skips the constructor, so a message a class derives from its fields
- * is not re-derived. See docs/spec/data-model.md § Type migrations.
+ * copy skips the constructor: a message derived from fields is not
+ * re-derived, and a class with `#private` fields would not survive it.
+ * See docs/spec/data-model.md § Type migrations.
  */
 export const locatedError = (thrown: unknown, record: Migrating, toId: TypeId): Error => {
   const context = migrationContext(record, toId);
@@ -160,14 +186,26 @@ export const locatedError = (thrown: unknown, record: Migrating, toId: TypeId): 
     return new Error(`${context}: ${String(thrown)}`, { cause: thrown });
   }
   const message = `${context}: ${thrown.message}`;
-  const frames = thrown.stack?.match(/\n\s+at [\s\S]*$/)?.[0] ?? '';
   const own = { writable: true, configurable: true };
   return Object.create(Object.getPrototypeOf(thrown), {
     ...Object.getOwnPropertyDescriptors(thrown),
     message: { ...own, value: message },
-    stack: { ...own, value: `${thrown.name}: ${message}${frames}` },
+    stack: { ...own, value: locatedStack(thrown, message) },
     cause: { ...own, value: thrown },
   }) as Error;
+};
+
+/**
+ * `thrown`'s trace under `message`. V8 heads a stack with its error's
+ * name and message, which is replaced; other engines list frames alone,
+ * which the header goes above.
+ */
+const locatedStack = (thrown: Error, message: string): string => {
+  const header = `${thrown.name}: ${message}`;
+  const stack = thrown.stack ?? '';
+  const ownHeader = `${thrown.name}: ${thrown.message}`;
+  if (stack.startsWith(ownHeader)) return header + stack.slice(ownHeader.length);
+  return stack ? `${header}\n${stack}` : header;
 };
 
 /**

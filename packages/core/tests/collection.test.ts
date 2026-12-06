@@ -204,6 +204,9 @@ describe.each([
     expect(err).toBeInstanceOf(MisfitError);
     expect((err as MisfitError).reason).toBe('newer-version');
     expect((err as MisfitError).record).toEqual(newer);
+    expect((err as Error).message).toBe(
+      `Record "${newer.id}" is stored at "${BookV3.id}", newer than "${Book.id}".`,
+    );
   });
 
   test('get() returns an enum value the handle does not list', async () => {

@@ -2069,7 +2069,7 @@ describe("presentAt: 'latest' (explicit in-memory migration)", () => {
       StackMigrationError,
     );
     await expect(stackB.get(record.id, { presentAt: 'latest' })).rejects.toThrow(
-      `Record "${record.id}" is at "${NOTE_V2}", newer than "${NOTE_V1}", the latest this app ` +
+      `Record "${record.id}" is stored at "${NOTE_V2}", newer than "${NOTE_V1}", the latest this app ` +
         'instance defines: update the app, or pass it the missing migrations. ' +
         'Omit presentAt: "latest" to read the record as stored.',
     );
@@ -2340,6 +2340,28 @@ describe('migrateAll', () => {
         .catch((e: unknown) => e)) as Error;
       expect(err.stack?.startsWith(`TypeError: ${located(record.id)}\n`)).toBe(true);
       expect(err.stack).toContain('missingTitle');
+    });
+
+    test.each([
+      [
+        'a stack of frames alone',
+        () => Object.assign(new TypeError('no title'), { stack: 'derive@x.js:1:1' }),
+        'derive@x.js:1:1',
+      ],
+      [
+        'a message with a line of its own reading like a frame',
+        () => new TypeError('no title\n    at the end'),
+        'at the end\n',
+      ],
+    ])('a located error keeps the whole trace of %s', async (_name, thrown, kept) => {
+      await reopenWith(throwing(thrown));
+      const record = await stack.create(NOTE_V1, { text: 'x' });
+      const err = (await stack
+        .migrateAll('com.example.test/note')
+        .catch((e: unknown) => e)) as Error;
+      const message = (err.cause as Error).message;
+      expect(err.stack?.startsWith(`TypeError: ${located(record.id, message)}\n`)).toBe(true);
+      expect(err.stack?.split(kept)).toHaveLength(2);
     });
 
     test('a frozen error is located without being written to', async () => {

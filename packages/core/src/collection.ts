@@ -15,7 +15,12 @@
  * write of its own first. See docs/spec/data-model.md § Type handles.
  */
 
-import { StackBadRequestError, StackMigrationError, unbridgedMigration } from './errors.js';
+import {
+  StackBadRequestError,
+  StackMigrationError,
+  newerThan,
+  unbridgedMigration,
+} from './errors.js';
 import { baseIdOf, parseTypeId } from './schema.js';
 import { StoredVersionError, WRITE_EXPECTATION } from './stack/write-expectation.js';
 import type { ExpectingClient, WriteExpectation } from './stack/write-expectation.js';
@@ -273,10 +278,7 @@ export class MisfitError extends Error {
   readonly record: StackRecord;
 
   constructor(misfit: Misfit, handle: TypeHandle, written = false) {
-    super(
-      `Record "${misfit.id}" is stored at ${misfit.record.typeId}, newer than ${handle.id}` +
-        (written ? '; the write landed.' : '.'),
-    );
+    super(newerThan(misfit.record, handle.id) + (written ? '; the write landed.' : '.'));
     this.name = 'MisfitError';
     this.reason = misfit.reason;
     this.record = misfit.record;

@@ -178,12 +178,10 @@ export class MigrationRegistry {
     const knownMax = parsed ? this.maxDefinedVersion.get(parsed.baseId) : undefined;
     if (parsed && knownMax !== undefined && parsed.version !== knownMax) {
       const latestId = `${parsed.baseId}@${knownMax}`;
-      const refusal =
-        parsed.version < knownMax
-          ? unbridgedMigration(record, latestId)
-          : newerThanDefined(record, latestId);
-      refusal.message += ' Omit presentAt: "latest" to read the record as stored.';
-      throw refusal;
+      const hint = 'Omit presentAt: "latest" to read the record as stored.';
+      throw parsed.version < knownMax
+        ? unbridgedMigration(record, latestId, hint)
+        : newerThanDefined(record, latestId, hint);
     }
 
     return record;
