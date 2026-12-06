@@ -10,12 +10,7 @@
  */
 
 import { parseTypeId } from '../schema.js';
-import {
-  StackMigrationError,
-  locatedError,
-  newerThanDefined,
-  unbridgedMigration,
-} from '../errors.js';
+import { StackMigrationError, locatedError, newerThan, unbridged } from '../errors.js';
 import type { Migrating } from '../errors.js';
 import type { StackRecord, TypeId } from '../types/index.js';
 import type { Migration } from '../type-handle.js';
@@ -178,10 +173,15 @@ export class MigrationRegistry {
     const knownMax = parsed ? this.maxDefinedVersion.get(parsed.baseId) : undefined;
     if (parsed && knownMax !== undefined && parsed.version !== knownMax) {
       const latestId = `${parsed.baseId}@${knownMax}`;
-      const hint = 'Omit presentAt: "latest" to read the record as stored.';
-      throw parsed.version < knownMax
-        ? unbridgedMigration(record, latestId, hint)
-        : newerThanDefined(record, latestId, hint);
+      // Nothing runs backwards, so a newer record is not a migration that failed.
+      const fact =
+        parsed.version < knownMax
+          ? unbridged(record, latestId)
+          : `${newerThan(record, latestId)}, the latest this app instance defines: update ` +
+            'the app, or pass it the missing migrations';
+      throw new StackMigrationError(
+        `${fact}. Omit presentAt: "latest" to read the record as stored.`,
+      );
     }
 
     return record;

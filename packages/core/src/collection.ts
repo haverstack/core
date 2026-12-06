@@ -15,12 +15,7 @@
  * write of its own first. See docs/spec/data-model.md § Type handles.
  */
 
-import {
-  StackBadRequestError,
-  StackMigrationError,
-  newerThan,
-  unbridgedMigration,
-} from './errors.js';
+import { StackBadRequestError, StackMigrationError, newerThan, unbridged } from './errors.js';
 import { baseIdOf, parseTypeId } from './schema.js';
 import { StoredVersionError, WRITE_EXPECTATION } from './stack/write-expectation.js';
 import type { ExpectingClient, WriteExpectation } from './stack/write-expectation.js';
@@ -391,7 +386,7 @@ export const createCollection = <S extends ReadonlyTypeSchema>(
       return { misfit: { id: record.id, reason: 'newer-version', record } };
     }
     const migrate = registry.path(record.typeId, handle.id);
-    if (!migrate) throw unbridgedMigration(record, handle.id);
+    if (!migrate) throw new StackMigrationError(`${unbridged(record, handle.id)}.`);
     const content = locateMigration(record, handle.id, () => migrate(record.content));
     return { record: { ...record, typeId: handle.id, content } as CollectionRecord<C> };
   };
