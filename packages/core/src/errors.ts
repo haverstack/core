@@ -56,15 +56,42 @@ export const ARGUMENTS_INVALID = 'Invalid arguments';
 export const SCHEMA_INVALID = 'Schema validation failed';
 
 /**
- * Name the record a migration failed on, keeping the error's class, code
- * and payload: a pass, a read, or a write that migrates first never named
- * the record itself. See docs/spec/data-model.md § Type migrations.
+ * Run one registered migration of one record — its step, its commit, or
+ * both — so that whatever stops it names the record and both TypeIds.
+ * Content no registered migration produced is not located.
+ * See docs/spec/data-model.md § Type migrations.
  */
-export const migrationFailed = (err: unknown, id: string, from: string, to: string): unknown => {
-  if (err instanceof Error) {
-    err.message = `Record "${id}" could not be migrated from ${from} to ${to}: ${err.message}`;
+export function locateMigration<T>(
+  record: { id: string; typeId: string },
+  toId: string,
+  run: () => T,
+): T {
+  const locate = (err: unknown): Error =>
+    located(
+      err,
+      `Record "${record.id}" could not be migrated from "${record.typeId}" to "${toId}"`,
+    );
+  try {
+    const result = run();
+    return (
+      result instanceof Promise ? result.catch((err) => Promise.reject(locate(err))) : result
+    ) as T;
+  } catch (err) {
+    throw locate(err);
   }
-  return err;
+}
+
+/**
+ * A copy of `err` with `context` before its message, keeping its class and
+ * every field; the thrown error itself may be frozen or shared. A thrown
+ * non-Error becomes an Error carrying it as its `cause`.
+ */
+const located = (err: unknown, context: string): Error => {
+  if (!(err instanceof Error)) return new Error(`${context}: ${String(err)}`, { cause: err });
+  return Object.create(Object.getPrototypeOf(err), {
+    ...Object.getOwnPropertyDescriptors(err),
+    message: { value: `${context}: ${err.message}`, writable: true, configurable: true },
+  }) as Error;
 };
 
 /**

@@ -540,7 +540,7 @@ describe.each([
       });
 
     const header =
-      `Record "rec000000001" could not be migrated from ${BookV1.id} to ${Book.id}: ` +
+      `Record "rec000000001" could not be migrated from "${BookV1.id}" to "${Book.id}": ` +
       'Content validation failed:\n  status: ';
 
     test('migrateAll() stops there, keeps what it committed, and resumes once it is repaired', async () => {
@@ -944,7 +944,7 @@ describe('a collection under delegation', () => {
 
     await expect(books.patchContent(old.id, { pages: 412 })).rejects.toThrow(StackPermissionError);
     await expect(books.patchContent(old.id, { pages: 412 })).rejects.toThrow(
-      `Record "${old.id}" could not be migrated from ${BookV1.id} to ${Book.id}: `,
+      `Record "${old.id}" could not be migrated from "${BookV1.id}" to "${Book.id}": `,
     );
     expect(await stack.get(old.id)).toEqual(old);
 

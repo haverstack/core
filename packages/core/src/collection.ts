@@ -15,11 +15,10 @@
  * write of its own first. See docs/spec/data-model.md § Type handles.
  */
 
-import { StackBadRequestError, StackMigrationError, migrationFailed } from './errors.js';
+import { StackBadRequestError, StackMigrationError, locateMigration } from './errors.js';
 import { baseIdOf, parseTypeId } from './schema.js';
 import { StoredVersionError, WRITE_EXPECTATION } from './stack/write-expectation.js';
 import type { ExpectingClient, WriteExpectation } from './stack/write-expectation.js';
-import { applyMigration } from './stack/migrations.js';
 import type { MigrationRegistry } from './stack/migrations.js';
 import type {
   CreateRecordOptions,
@@ -388,14 +387,11 @@ export const createCollection = <S extends ReadonlyTypeSchema>(
     if (versionOf(record.typeId) > handleVersion) {
       return { misfit: { id: record.id, reason: 'newer-version', record } };
     }
-    const migrate = registry.path(record.typeId, handle.id);
-    if (!migrate) {
-      throw new StackMigrationError(
-        `Record "${record.id}" is at "${record.typeId}", and no migration passed to ` +
-          `Stack.open() carries it to "${handle.id}".`,
-      );
-    }
-    const content = applyMigration(record, handle.id, migrate);
+    const content = locateMigration(record, handle.id, () => {
+      const migrate = registry.path(record.typeId, handle.id);
+      if (!migrate) throw new StackMigrationError('no migration passed to Stack.open() carries it');
+      return migrate(record.content);
+    });
     return { record: { ...record, typeId: handle.id, content } as CollectionRecord<C> };
   };
 
@@ -420,13 +416,14 @@ export const createCollection = <S extends ReadonlyTypeSchema>(
   ): Promise<CollectionRecord<C>> => {
     const migrated = classify(stored);
     if ('misfit' in migrated) throw new MisfitError(migrated.misfit, handle);
-    const committed = await client
-      .commitMigration(stored.id, handle.id, migrated.record.content as Record<string, unknown>, {
-        ifVersion: stored.version,
-      })
-      .catch((err: unknown) => {
-        throw migrationFailed(err, stored.id, stored.typeId, handle.id);
-      });
+    const committed = await locateMigration(stored, handle.id, () =>
+      client.commitMigration(
+        stored.id,
+        handle.id,
+        migrated.record.content as Record<string, unknown>,
+        { ifVersion: stored.version },
+      ),
+    );
     const written = await writer.patchContent(stored.id, patch, {
       ...opts,
       ifVersion: committed.version,

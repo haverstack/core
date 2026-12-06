@@ -10,24 +10,11 @@
  */
 
 import { parseTypeId } from '../schema.js';
-import { StackMigrationError, migrationFailed } from '../errors.js';
+import { StackMigrationError, locateMigration } from '../errors.js';
 import type { StackRecord, TypeId } from '../types/index.js';
 import type { Migration } from '../type-handle.js';
 import { composeOrigins, originsOf } from '../migration-fields.js';
 import type { FieldOrigins } from '../migration-fields.js';
-
-/** `record`'s content carried to `toId` by `migrate`, naming the record if a step throws. */
-export const applyMigration = (
-  record: StackRecord,
-  toId: TypeId,
-  migrate: Migration['migrate'],
-): Record<string, unknown> => {
-  try {
-    return migrate(record.content);
-  } catch (err) {
-    throw migrationFailed(err, record.id, record.typeId, toId);
-  }
-};
 
 export class MigrationRegistry {
   private readonly steps = new Map<TypeId, Migration>();
@@ -150,7 +137,8 @@ export class MigrationRegistry {
       // walks, from the same starting point, so a path is always
       // resolvable here.
       const migrateFn = this.path(record.typeId, latestId)!;
-      return { ...record, typeId: latestId, content: applyMigration(record, latestId, migrateFn) };
+      const content = locateMigration(record, latestId, () => migrateFn(record.content));
+      return { ...record, typeId: latestId, content };
     }
 
     const parsed = parseTypeId(record.typeId);

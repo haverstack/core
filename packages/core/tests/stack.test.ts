@@ -2268,30 +2268,48 @@ describe('migrateAll', () => {
   });
 
   describe('a migration step that throws names the record, keeping its error', () => {
-    const throwing = migration(NoteV1, NoteV2, ({ fields, derive }) =>
-      fields({
-        title: derive(() => {
-          throw new TypeError('no title');
+    const throwing = (thrown: () => unknown) =>
+      migration(NoteV1, NoteV2, ({ fields, derive }) =>
+        fields({
+          title: derive(() => {
+            throw thrown();
+          }),
         }),
-      }),
-    );
-    const located = (id: string) =>
-      `Record "${id}" could not be migrated from ${NOTE_V1} to ${NOTE_V2}: no title`;
+      );
+    const located = (id: string, reason = 'no title') =>
+      `Record "${id}" could not be migrated from "${NOTE_V1}" to "${NOTE_V2}": ${reason}`;
 
-    test('in migrateAll()', async () => {
-      await reopenWith(throwing);
+    const reads: [string, (id: string) => Promise<unknown>][] = [
+      ['migrateAll()', () => stack.migrateAll('com.example.test/note')],
+      ["a presentAt: 'latest' get()", (id) => stack.get(id, { presentAt: 'latest' })],
+      ["a presentAt: 'latest' query()", () => stack.query({ presentAt: 'latest' })],
+      ['a collection read', (id) => stack.collection(NoteV2).get(id)],
+    ];
+
+    test.each(reads)('in %s', async (_name, run) => {
+      await reopenWith(throwing(() => new TypeError('no title')));
       const record = await stack.create(NOTE_V1, { text: 'x' });
-      const err = await stack.migrateAll('com.example.test/note').catch((e: unknown) => e);
+      const err = await run(record.id).catch((e: unknown) => e);
       expect(err).toBeInstanceOf(TypeError);
       expect((err as Error).message).toBe(located(record.id));
     });
 
-    test("in a presentAt: 'latest' read", async () => {
-      await reopenWith(throwing);
+    test('a frozen error is located without being written to', async () => {
+      const frozen = Object.freeze(new TypeError('no title'));
+      await reopenWith(throwing(() => frozen));
       const record = await stack.create(NOTE_V1, { text: 'x' });
-      await expect(stack.get(record.id, { presentAt: 'latest' })).rejects.toThrow(
-        located(record.id),
-      );
+      const err = await stack.migrateAll('com.example.test/note').catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(TypeError);
+      expect((err as Error).message).toBe(located(record.id));
+      expect(frozen.message).toBe('no title');
+    });
+
+    test('a thrown non-Error is located as the cause of an Error', async () => {
+      await reopenWith(throwing(() => 'no title'));
+      const record = await stack.create(NOTE_V1, { text: 'x' });
+      const err = await stack.migrateAll('com.example.test/note').catch((e: unknown) => e);
+      expect((err as Error).message).toBe(located(record.id));
+      expect((err as Error).cause).toBe('no title');
     });
   });
 
@@ -2333,7 +2351,7 @@ describe('migrateAll', () => {
     const err = await stack.migrateAll('_entity').catch((e: unknown) => e);
     expect(err).toBeInstanceOf(StackConflictError);
     expect((err as Error).message).toMatch(
-      `Record "${card.id}" could not be migrated from _entity@1 to _entity@2: `,
+      `Record "${card.id}" could not be migrated from "_entity@1" to "_entity@2": `,
     );
     expect((await adapter.getRecord(card.id))?.content).toEqual({
       did: 'did:key:zAlice',
