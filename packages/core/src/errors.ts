@@ -157,7 +157,7 @@ export const locatedError = (thrown: unknown, record: Migrating, toId: TypeId): 
  * its cause, and the trace of `cause` (or else `err`) under its own header.
  * See docs/spec/wire-format.md § The taxonomy root.
  */
-export const restated = (err: StackError, message: string, cause: unknown): StackError => {
+const restated = (err: StackError, message: string, cause: unknown): StackError => {
   const trace = cause instanceof Error ? cause : err;
   const own = { writable: true, configurable: true };
   return Object.create(Object.getPrototypeOf(err), {

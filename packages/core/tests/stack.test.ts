@@ -2440,6 +2440,30 @@ describe('migrateAll', () => {
       );
     });
 
+    test("under sweep: 'listed', a stranded deleted record is passed over and counted", async () => {
+      await reopenWith(v2ToV3);
+      await stack.defineType(NoteV3);
+      const record = await stack.create(NOTE_V1, { text: 'x' });
+      await stack.delete(record.id);
+      expect(await stack.migrateAll('com.example.test/note', { sweep: 'listed' })).toEqual({
+        migrated: 0,
+        skipped: 1,
+      });
+      await expect(stack.migrateAll('com.example.test/note')).rejects.toThrow(
+        stranded(record.id, NOTE_V3),
+      );
+    });
+
+    test("a collection aims at its handle, presentAt at the family's target", async () => {
+      await reopenWith(noteV1ToV2);
+      await stack.defineType(NoteV3);
+      const record = await stack.create(NOTE_V1, { text: 'x' });
+      expect((await stack.collection(NoteV2).get(record.id))?.typeId).toBe(NOTE_V2);
+      await expect(stack.get(record.id, { presentAt: 'latest' })).rejects.toThrow(
+        stranded(record.id, NOTE_V3),
+      );
+    });
+
     test("a record past the family's top is left alone by the pass", async () => {
       await (await Stack.open(adapter)).defineType(NoteV3);
       const newer = await stack.create(NOTE_V3, { text: 'x', title: 't' });

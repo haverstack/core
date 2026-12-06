@@ -19,7 +19,7 @@ import { StackBadRequestError, StackMigrationError, newerThan, unbridged } from 
 import { baseIdOf, parseTypeId } from './schema.js';
 import { StoredVersionError, WRITE_EXPECTATION } from './stack/write-expectation.js';
 import type { ExpectingClient, WriteExpectation } from './stack/write-expectation.js';
-import { locateMigration, locateMigrationAsync } from './stack/migrations.js';
+import { locateMigrationAsync } from './stack/migrations.js';
 import type { MigrationRegistry } from './stack/migrations.js';
 import type {
   CreateRecordOptions,
@@ -374,6 +374,7 @@ export const createCollection = <S extends ReadonlyTypeSchema>(
     [WRITE_EXPECTATION]: expectation,
   });
   const handleVersion = versionOf(handle.id);
+  const aim = { ceiling: handle.id, target: handle.id };
 
   /**
    * One record of the family, migrated to the handle's version, or the
@@ -381,14 +382,12 @@ export const createCollection = <S extends ReadonlyTypeSchema>(
    * the app's setup, not the record's, and throws.
    */
   const classify = (record: StackRecord): { record: CollectionRecord<C> } | { misfit: Misfit } => {
-    if (record.typeId === handle.id) return { record: record as CollectionRecord<C> };
-    if (versionOf(record.typeId) > handleVersion) {
-      return { misfit: { id: record.id, reason: 'newer-version', record } };
+    const carried = registry.carry(record, aim);
+    if (carried === 'newer') return { misfit: { id: record.id, reason: 'newer-version', record } };
+    if (carried === 'unbridged') {
+      throw new StackMigrationError(`${unbridged(record, handle.id)}.`);
     }
-    const migrate = registry.path(record.typeId, handle.id);
-    if (!migrate) throw new StackMigrationError(`${unbridged(record, handle.id)}.`);
-    const content = locateMigration(record, handle.id, () => migrate(record.content));
-    return { record: { ...record, typeId: handle.id, content } as CollectionRecord<C> };
+    return { record: carried as CollectionRecord<C> };
   };
 
   /** A record a write returned, narrowed as `get()` narrows it. */
