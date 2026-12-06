@@ -5,7 +5,7 @@ allowBuilds:
   workerd: true
 overrides:
   # Security overrides for vulnerable transitive dependencies whose direct
-  # parents pin them below the patched version. Both parents are already at
+  # parents pin them below the patched version. The parents are already at
   # their latest release, so there is nothing to upgrade to upstream yet.
   # Drop each entry once the parent ships a release that resolves the fix
   # on its own.
@@ -17,6 +17,6 @@ overrides:
   # GHSA-wq5f-xc86-pv6w are fixed in 0.35.5. Test-time only, via
   # @cloudflare/vitest-pool-workers.
   sharp: 0.35.5
-  # miniflare pins undici to exactly 7.29.0; fixed in 7.29.1. Test-time only,
-  # via @cloudflare/vitest-pool-workers.
-  undici: 7.29.1
+  # @cloudflare/vitest-pool-workers 0.23.0 pins a miniflare that pins undici
+  # to exactly 7.28.0; nine advisories are fixed in 7.30.1. Test-time only.
+  undici: 7.30.2
