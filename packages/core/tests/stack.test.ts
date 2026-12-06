@@ -2012,7 +2012,7 @@ describe("presentAt: 'latest' (explicit in-memory migration)", () => {
     expect(fetched?.typeId).toBe(unmigratableType);
   });
 
-  test('an older record no migration bridges is refused alike by every read that migrates', async () => {
+  test('an older record no migration bridges gets one refusal, which presentAt adds its hint to', async () => {
     const NoteV3 = typeHandle({
       id: NOTE_V3,
       name: 'Note',
@@ -2028,13 +2028,15 @@ describe("presentAt: 'latest' (explicit in-memory migration)", () => {
       `Record "${record.id}" could not be migrated from "${NOTE_V1}" to "${NOTE_V3}": ` +
       'no migration passed to Stack.open() carries it.';
 
-    for (const read of [
-      stack.get(record.id, { presentAt: 'latest' }),
-      stack.collection(NoteV3).get(record.id),
-    ]) {
+    const hint = ' Omit presentAt: "latest" to read the record as stored.';
+
+    for (const [read, message] of [
+      [stack.get(record.id, { presentAt: 'latest' }), refusal + hint],
+      [stack.collection(NoteV3).get(record.id), refusal],
+    ] as const) {
       const err = await read.catch((e: unknown) => e);
       expect(err).toBeInstanceOf(StackMigrationError);
-      expect((err as Error).message).toBe(refusal);
+      expect((err as Error).message).toBe(message);
     }
   });
 
@@ -2065,6 +2067,11 @@ describe("presentAt: 'latest' (explicit in-memory migration)", () => {
 
     await expect(stackB.get(record.id, { presentAt: 'latest' })).rejects.toThrow(
       StackMigrationError,
+    );
+    await expect(stackB.get(record.id, { presentAt: 'latest' })).rejects.toThrow(
+      `Record "${record.id}" is at "${NOTE_V2}", newer than "${NOTE_V1}", the latest this app ` +
+        'instance defines: update the app, or pass it the missing migrations. ' +
+        'Omit presentAt: "latest" to read the record as stored.',
     );
     // Reading it as stored (the default) still works fine even for the stale app.
     const fetched = await stackB.get(record.id);
@@ -2320,6 +2327,19 @@ describe('migrateAll', () => {
       expect((err as Error).message).toBe(located(record.id));
       expect((err as Error).cause).toBeInstanceOf(TypeError);
       expect(((err as Error).cause as Error).message).toBe('no title');
+    });
+
+    test('a located error keeps the trace into the step that threw, under its own message', async () => {
+      function missingTitle(): never {
+        throw new TypeError('no title');
+      }
+      await reopenWith(throwing(() => missingTitle()));
+      const record = await stack.create(NOTE_V1, { text: 'x' });
+      const err = (await stack
+        .migrateAll('com.example.test/note')
+        .catch((e: unknown) => e)) as Error;
+      expect(err.stack?.startsWith(`TypeError: ${located(record.id)}\n`)).toBe(true);
+      expect(err.stack).toContain('missingTitle');
     });
 
     test('a frozen error is located without being written to', async () => {

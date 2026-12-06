@@ -20,7 +20,7 @@
 import { baseIdOf, parseTypeId } from './schema.js';
 import type { SchemaDriftViolation } from './schema.js';
 import type { ValidationError } from './validate.js';
-import type { EntityId, MissingCapability, TypeId } from './types/index.js';
+import type { EntityId, MissingCapability, StackRecord, TypeId } from './types/index.js';
 
 /**
  * The wire-protocol discriminator vocabulary, one code per Stack-domain
@@ -120,35 +120,52 @@ export class StackConflictError extends StackError {
 export const softDeletedRefusal = (id: string): StackConflictError =>
   new StackConflictError(`Record "${id}" is soft-deleted; undelete it before mutating it.`);
 
-/** A record a registered migration is carrying from its stored TypeId to `toId`. */
-type Migrating = { id: string; typeId: string };
+/** The part of a record a migration's errors name: which one, and where it is stored. */
+export type Migrating = Pick<StackRecord, 'id' | 'typeId'>;
 
-const migrationContext = (record: Migrating, toId: string): string =>
+const migrationContext = (record: Migrating, toId: TypeId): string =>
   `Record "${record.id}" could not be migrated from "${record.typeId}" to "${toId}"`;
 
 /**
  * The refusal for a record no registered migration carries to `toId`: one
  * message, wherever it is asked. See docs/spec/data-model.md § Type migrations.
  */
-export const unbridgedMigration = (record: Migrating, toId: string): StackMigrationError =>
+export const unbridgedMigration = (record: Migrating, toId: TypeId): StackMigrationError =>
   new StackMigrationError(
     `${migrationContext(record, toId)}: no migration passed to Stack.open() carries it.`,
   );
 
 /**
+ * The refusal for a record stored at a version newer than `latestId`, the
+ * latest this app instance defines: not a migration, since nothing runs
+ * backwards. See docs/spec/data-model.md § Type migrations.
+ */
+export const newerThanDefined = (record: Migrating, latestId: TypeId): StackMigrationError =>
+  new StackMigrationError(
+    `Record "${record.id}" is at "${record.typeId}", newer than "${latestId}", the latest ` +
+      'this app instance defines: update the app, or pass it the missing migrations.',
+  );
+
+/**
  * What stopped a record's registered migration, located: a copy keeping its
  * class and fields, naming the record and both TypeIds before its message,
- * with what was thrown — trace intact — as its `cause`. A non-Error has no
- * class to keep, so it becomes an Error. See docs/spec/data-model.md § Type migrations.
+ * with the original's trace under the new message and the original as its
+ * `cause`. A non-Error has no class to keep, so it becomes an Error. The
+ * copy skips the constructor, so a message a class derives from its fields
+ * is not re-derived. See docs/spec/data-model.md § Type migrations.
  */
-export const locatedError = (thrown: unknown, record: Migrating, toId: string): Error => {
+export const locatedError = (thrown: unknown, record: Migrating, toId: TypeId): Error => {
   const context = migrationContext(record, toId);
-  if (!(thrown instanceof Error))
+  if (!(thrown instanceof Error)) {
     return new Error(`${context}: ${String(thrown)}`, { cause: thrown });
+  }
+  const message = `${context}: ${thrown.message}`;
+  const frames = thrown.stack?.match(/\n\s+at [\s\S]*$/)?.[0] ?? '';
   const own = { writable: true, configurable: true };
   return Object.create(Object.getPrototypeOf(thrown), {
     ...Object.getOwnPropertyDescriptors(thrown),
-    message: { ...own, value: `${context}: ${thrown.message}` },
+    message: { ...own, value: message },
+    stack: { ...own, value: `${thrown.name}: ${message}${frames}` },
     cause: { ...own, value: thrown },
   }) as Error;
 };
