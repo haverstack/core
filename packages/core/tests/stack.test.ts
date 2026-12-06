@@ -2012,6 +2012,32 @@ describe("presentAt: 'latest' (explicit in-memory migration)", () => {
     expect(fetched?.typeId).toBe(unmigratableType);
   });
 
+  test('an older record no migration bridges is refused alike by every read that migrates', async () => {
+    const NoteV3 = typeHandle({
+      id: NOTE_V3,
+      name: 'Note',
+      schema: NoteV2.schema,
+      migratesFrom: NoteV2,
+    });
+    await reopenWith(migration(NoteV2, NoteV3, ({ fields }) => fields({})));
+    await stack.defineType(NoteV1);
+    await stack.defineType(NoteV2);
+    await stack.defineType(NoteV3);
+    const record = await stack.create(NOTE_V1, { text: 'x' });
+    const refusal =
+      `Record "${record.id}" could not be migrated from "${NOTE_V1}" to "${NOTE_V3}": ` +
+      'no migration passed to Stack.open() carries it.';
+
+    for (const read of [
+      stack.get(record.id, { presentAt: 'latest' }),
+      stack.collection(NoteV3).get(record.id),
+    ]) {
+      const err = await read.catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(StackMigrationError);
+      expect((err as Error).message).toBe(refusal);
+    }
+  });
+
   test('stale-writer signal: a record newer than what this app instance has defined throws', async () => {
     // stackA is fully up to date: knows v1 and v2, and writes a v2 record.
     const stackA = await Stack.open(adapter);
@@ -2292,6 +2318,8 @@ describe('migrateAll', () => {
       const err = await run(record.id).catch((e: unknown) => e);
       expect(err).toBeInstanceOf(TypeError);
       expect((err as Error).message).toBe(located(record.id));
+      expect((err as Error).cause).toBeInstanceOf(TypeError);
+      expect(((err as Error).cause as Error).message).toBe('no title');
     });
 
     test('a frozen error is located without being written to', async () => {
@@ -2302,6 +2330,7 @@ describe('migrateAll', () => {
       expect(err).toBeInstanceOf(TypeError);
       expect((err as Error).message).toBe(located(record.id));
       expect(frozen.message).toBe('no title');
+      expect((err as Error).cause).toBe(frozen);
     });
 
     test('a thrown non-Error is located as the cause of an Error', async () => {

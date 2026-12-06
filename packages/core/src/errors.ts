@@ -56,45 +56,6 @@ export const ARGUMENTS_INVALID = 'Invalid arguments';
 export const SCHEMA_INVALID = 'Schema validation failed';
 
 /**
- * Run one registered migration of one record — its step, its commit, or
- * both — so that whatever stops it names the record and both TypeIds.
- * Content no registered migration produced is not located.
- * See docs/spec/data-model.md § Type migrations.
- */
-export function locateMigration<T>(
-  record: { id: string; typeId: string },
-  toId: string,
-  run: () => T,
-): T {
-  const locate = (err: unknown): Error =>
-    located(
-      err,
-      `Record "${record.id}" could not be migrated from "${record.typeId}" to "${toId}"`,
-    );
-  try {
-    const result = run();
-    return (
-      result instanceof Promise ? result.catch((err) => Promise.reject(locate(err))) : result
-    ) as T;
-  } catch (err) {
-    throw locate(err);
-  }
-}
-
-/**
- * A copy of `err` with `context` before its message, keeping its class and
- * every field; the thrown error itself may be frozen or shared. A thrown
- * non-Error becomes an Error carrying it as its `cause`.
- */
-const located = (err: unknown, context: string): Error => {
-  if (!(err instanceof Error)) return new Error(`${context}: ${String(err)}`, { cause: err });
-  return Object.create(Object.getPrototypeOf(err), {
-    ...Object.getOwnPropertyDescriptors(err),
-    message: { value: `${context}: ${err.message}`, writable: true, configurable: true },
-  }) as Error;
-};
-
-/**
  * `header` names what was validated — record content, or the arguments a
  * call was given — so a refusal of `editAssociations(id, [])` doesn't read as
  * a content failure. It is one line: the wire rebuilds it from the message's
@@ -158,6 +119,39 @@ export class StackConflictError extends StackError {
  */
 export const softDeletedRefusal = (id: string): StackConflictError =>
   new StackConflictError(`Record "${id}" is soft-deleted; undelete it before mutating it.`);
+
+/** A record a registered migration is carrying from its stored TypeId to `toId`. */
+type Migrating = { id: string; typeId: string };
+
+const migrationContext = (record: Migrating, toId: string): string =>
+  `Record "${record.id}" could not be migrated from "${record.typeId}" to "${toId}"`;
+
+/**
+ * The refusal for a record no registered migration carries to `toId`: one
+ * message, wherever it is asked. See docs/spec/data-model.md § Type migrations.
+ */
+export const unbridgedMigration = (record: Migrating, toId: string): StackMigrationError =>
+  new StackMigrationError(
+    `${migrationContext(record, toId)}: no migration passed to Stack.open() carries it.`,
+  );
+
+/**
+ * What stopped a record's registered migration, located: a copy keeping its
+ * class and fields, naming the record and both TypeIds before its message,
+ * with what was thrown — trace intact — as its `cause`. A non-Error has no
+ * class to keep, so it becomes an Error. See docs/spec/data-model.md § Type migrations.
+ */
+export const locatedError = (thrown: unknown, record: Migrating, toId: string): Error => {
+  const context = migrationContext(record, toId);
+  if (!(thrown instanceof Error))
+    return new Error(`${context}: ${String(thrown)}`, { cause: thrown });
+  const own = { writable: true, configurable: true };
+  return Object.create(Object.getPrototypeOf(thrown), {
+    ...Object.getOwnPropertyDescriptors(thrown),
+    message: { ...own, value: `${context}: ${thrown.message}` },
+    cause: { ...own, value: thrown },
+  }) as Error;
+};
 
 /**
  * Thrown when an `ifVersion` precondition doesn't match a record's current

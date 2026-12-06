@@ -10,11 +10,38 @@
  */
 
 import { parseTypeId } from '../schema.js';
-import { StackMigrationError, locateMigration } from '../errors.js';
+import { StackMigrationError, locatedError, unbridgedMigration } from '../errors.js';
 import type { StackRecord, TypeId } from '../types/index.js';
 import type { Migration } from '../type-handle.js';
 import { composeOrigins, originsOf } from '../migration-fields.js';
 import type { FieldOrigins } from '../migration-fields.js';
+
+/**
+ * Run one registered migration of one record — its step, its commit, or
+ * both — so that whatever stops it reaches the caller located. Content no
+ * registered migration produced is not run through here.
+ * See docs/spec/data-model.md § Type migrations.
+ */
+export const locateMigration = <T>(record: StackRecord, toId: TypeId, run: () => T): T => {
+  try {
+    return run();
+  } catch (err) {
+    throw locatedError(err, record, toId);
+  }
+};
+
+/** locateMigration() for a migration that commits. */
+export const locateMigrationAsync = async <T>(
+  record: StackRecord,
+  toId: TypeId,
+  run: () => Promise<T>,
+): Promise<T> => {
+  try {
+    return await run();
+  } catch (err) {
+    throw locatedError(err, record, toId);
+  }
+};
 
 export class MigrationRegistry {
   private readonly steps = new Map<TypeId, Migration>();
@@ -143,14 +170,14 @@ export class MigrationRegistry {
 
     const parsed = parseTypeId(record.typeId);
     const knownMax = parsed ? this.maxDefinedVersion.get(parsed.baseId) : undefined;
-    if (parsed && knownMax !== undefined && parsed.version !== knownMax) {
-      const direction =
-        parsed.version > knownMax
-          ? `the record is newer than this app instance understands — update the app, or pass it the missing migrations`
-          : `no migration passed to Stack.open() bridges the gap`;
+    if (parsed && knownMax !== undefined && parsed.version < knownMax) {
+      throw unbridgedMigration(record, `${parsed.baseId}@${knownMax}`);
+    }
+    if (parsed && knownMax !== undefined && parsed.version > knownMax) {
       throw new StackMigrationError(
         `Record "${record.id}" is at "${record.typeId}", but this app instance has defined ` +
-          `up to "${parsed.baseId}@${knownMax}": ${direction}. Omit presentAt: "latest" to ` +
+          `up to "${parsed.baseId}@${knownMax}": the record is newer than it understands — ` +
+          `update the app, or pass it the missing migrations. Omit presentAt: "latest" to ` +
           `read the record as stored.`,
       );
     }
