@@ -22,6 +22,7 @@ export {
   parsePolicy,
   parseSelector,
   type IpldValue,
+  type ReadonlyIpldValue,
   type Policy,
   type Selector,
   type Statement,

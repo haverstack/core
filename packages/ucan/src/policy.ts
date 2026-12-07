@@ -29,6 +29,20 @@ export type IpldValue =
   | IpldValue[]
   | { [key: string]: IpldValue };
 
+/**
+ * `IpldValue` as an input takes it: lists and maps readonly at every depth,
+ * so an `as const` literal is accepted. Every `IpldValue` is one.
+ */
+export type ReadonlyIpldValue =
+  | null
+  | boolean
+  | number
+  | string
+  | Uint8Array
+  | CID
+  | readonly ReadonlyIpldValue[]
+  | { readonly [key: string]: ReadonlyIpldValue };
+
 type Segment =
   | { kind: 'field'; name: string; optional: boolean }
   | { kind: 'index'; index: number; optional: boolean }
