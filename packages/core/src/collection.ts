@@ -15,10 +15,16 @@
  * write of its own first. See docs/spec/data-model.md § Type handles.
  */
 
-import { StackBadRequestError, StackMigrationError, StackPermissionError } from './errors.js';
+import {
+  StackBadRequestError,
+  StackMigrationError,
+  newerThan,
+  unbridgedRefusal,
+} from './errors.js';
 import { baseIdOf, parseTypeId } from './schema.js';
 import { StoredVersionError, WRITE_EXPECTATION } from './stack/write-expectation.js';
 import type { ExpectingClient, WriteExpectation } from './stack/write-expectation.js';
+import { locateMigration } from './stack/migrations.js';
 import type { MigrationRegistry } from './stack/migrations.js';
 import type {
   CreateRecordOptions,
@@ -272,10 +278,7 @@ export class MisfitError extends Error {
   readonly record: StackRecord;
 
   constructor(misfit: Misfit, handle: TypeHandle, written = false) {
-    super(
-      `Record "${misfit.id}" is stored at ${misfit.record.typeId}, newer than ${handle.id}` +
-        (written ? '; the write landed.' : '.'),
-    );
+    super(newerThan(misfit.record, handle.id) + (written ? '; the write landed.' : '.'));
     this.name = 'MisfitError';
     this.reason = misfit.reason;
     this.record = misfit.record;
@@ -376,6 +379,7 @@ export const createCollection = <S extends ReadonlyTypeSchema>(
     [WRITE_EXPECTATION]: expectation,
   });
   const handleVersion = versionOf(handle.id);
+  const aim = { ceiling: handle.id, target: handle.id };
 
   /**
    * One record of the family, migrated to the handle's version, or the
@@ -383,19 +387,10 @@ export const createCollection = <S extends ReadonlyTypeSchema>(
    * the app's setup, not the record's, and throws.
    */
   const classify = (record: StackRecord): { record: CollectionRecord<C> } | { misfit: Misfit } => {
-    if (record.typeId === handle.id) return { record: record as CollectionRecord<C> };
-    if (versionOf(record.typeId) > handleVersion) {
-      return { misfit: { id: record.id, reason: 'newer-version', record } };
-    }
-    const migrate = registry.path(record.typeId, handle.id);
-    if (!migrate) {
-      throw new StackMigrationError(
-        `Record "${record.id}" is at "${record.typeId}", and no migration passed to ` +
-          `Stack.open() carries it to "${handle.id}".`,
-      );
-    }
-    const content = migrate(record.content);
-    return { record: { ...record, typeId: handle.id, content } as CollectionRecord<C> };
+    const carried = registry.carry(record, aim);
+    if (carried === 'newer') return { misfit: { id: record.id, reason: 'newer-version', record } };
+    if (carried === 'unbridged') throw unbridgedRefusal(record, handle.id);
+    return { record: carried as CollectionRecord<C> };
   };
 
   /** A record a write returned, narrowed as `get()` narrows it. */
@@ -419,23 +414,14 @@ export const createCollection = <S extends ReadonlyTypeSchema>(
   ): Promise<CollectionRecord<C>> => {
     const migrated = classify(stored);
     if ('misfit' in migrated) throw new MisfitError(migrated.misfit, handle);
-    let committed: StackRecord;
-    try {
-      committed = await client.commitMigration(
+    const committed = await locateMigration(stored, handle.id, () =>
+      client.commitMigration(
         stored.id,
         handle.id,
         migrated.record.content as Record<string, unknown>,
-        {
-          ifVersion: stored.version,
-        },
-      );
-    } catch (err) {
-      if (!(err instanceof StackPermissionError)) throw err;
-      throw new StackPermissionError(
-        `Record "${stored.id}" is stored at ${stored.typeId} and must be migrated to ` +
-          `${handle.id} before this write: ${err.message}`,
-      );
-    }
+        { ifVersion: stored.version },
+      ),
+    );
     const written = await writer.patchContent(stored.id, patch, {
       ...opts,
       ifVersion: committed.version,

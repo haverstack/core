@@ -10,20 +10,48 @@
  */
 
 import { parseTypeId } from '../schema.js';
-import { StackMigrationError } from '../errors.js';
-import type { StackRecord, TypeId } from '../types/index.js';
+import { StackMigrationError, locatedError, newerThan, unbridgedRefusal } from '../errors.js';
+import type { Migrating } from '../errors.js';
+import type { BaseId, StackRecord, TypeId } from '../types/index.js';
 import type { Migration } from '../type-handle.js';
 import { composeOrigins, originsOf } from '../migration-fields.js';
 import type { FieldOrigins } from '../migration-fields.js';
+
+/**
+ * Commit one registered migration of one record so that whatever stops it
+ * reaches the caller located; carry() locates the step. Content no
+ * registered migration produced is not run through here.
+ * See docs/spec/data-model.md § Type migrations.
+ */
+export const locateMigration = async <T>(
+  record: Migrating,
+  toId: TypeId,
+  run: () => Promise<T>,
+): Promise<T> => {
+  try {
+    return await run();
+  } catch (err) {
+    throw locatedError(err, record, toId);
+  }
+};
+
+/**
+ * Where an entry point migrates a family: `target`, and `ceiling`, the
+ * newest version of the family it reads. A collection aims at its handle;
+ * every other entry point at MigrationRegistry.aim().
+ */
+export type Aim = { ceiling: TypeId; target: TypeId };
 
 export class MigrationRegistry {
   private readonly steps = new Map<TypeId, Migration>();
   /**
    * Highest version this instance has defineType()'d, per baseId — what
    * this app process understands, as distinct from what exists in shared
-   * storage. Used to detect the stale-writer case in presentAtLatest().
+   * storage. One of the two inputs to aim().
    */
   private readonly maxDefinedVersion = new Map<string, number>();
+  /** Highest version a migration passed to this instance names, per baseId. */
+  private readonly stepTop = new Map<string, number>();
 
   /**
    * Refuses anything the walkers below could not follow. Each TypeId has at
@@ -48,6 +76,9 @@ export class MigrationRegistry {
         throw new StackMigrationError(`More than one migration from "${m.from}" was passed.`);
       }
       this.steps.set(m.from, m);
+      for (const { baseId, version } of [from, to]) {
+        if (version > (this.stepTop.get(baseId) ?? 0)) this.stepTop.set(baseId, version);
+      }
     }
     const acyclic = new Set<TypeId>();
     for (const start of this.steps.keys()) {
@@ -65,8 +96,7 @@ export class MigrationRegistry {
 
   /**
    * Record that this instance has defined `version` of `baseId` — on the
-   * idempotent-no-op path too, since presentAtLatest()'s stale-writer
-   * detection depends on it.
+   * idempotent-no-op path too, since aim() depends on it.
    */
   noteDefined(baseId: string, version: number): void {
     const priorMax = this.maxDefinedVersion.get(baseId) ?? 0;
@@ -112,48 +142,62 @@ export class MigrationRegistry {
   }
 
   /**
-   * Find the latest registered version of a type family.
-   * Follows the migration chain from the given typeId to the end.
+   * Where `presentAt: 'latest'` and `migrateAll()` take `baseId`: the
+   * family's top, the highest version this instance defines or a migration
+   * names, and the end of the chain from it, which may leave the family.
+   * See docs/spec/data-model.md § Type migrations.
    */
-  latest(fromId: TypeId): TypeId {
-    let current = fromId;
-    for (let step = this.steps.get(current); step; step = this.steps.get(current)) {
-      current = step.to;
+  aim(baseId: BaseId): Aim | undefined {
+    const defined = this.maxDefinedVersion.get(baseId) ?? 0;
+    const top = Math.max(defined, this.stepTop.get(baseId) ?? 0);
+    if (top === 0) return undefined;
+    let target = `${baseId}@${top}`;
+    for (let step = this.steps.get(target); step; step = this.steps.get(target)) target = step.to;
+    return { ceiling: `${baseId}@${top}`, target };
+  }
+
+  /**
+   * Where a record at `typeId` stands against `aim`: at its target, past its
+   * ceiling, or short of it with the path that carries it, or none.
+   */
+  standing(typeId: TypeId, aim: Aim): 'at-target' | 'newer' | 'unbridged' | Migration['migrate'] {
+    if (typeId === aim.target) return 'at-target';
+    if (parseTypeId(typeId)!.version > parseTypeId(aim.ceiling)!.version) return 'newer';
+    return this.path(typeId, aim.target) ?? 'unbridged';
+  }
+
+  /**
+   * `record` carried to `aim.target` in memory, locating a step that throws,
+   * or where it stands instead. Each entry point refuses `'newer'` and
+   * `'unbridged'` in its own words.
+   */
+  carry(record: StackRecord, aim: Aim): StackRecord | 'newer' | 'unbridged' {
+    const standing = this.standing(record.typeId, aim);
+    if (standing === 'at-target') return record;
+    if (typeof standing === 'string') return standing;
+    try {
+      return { ...record, typeId: aim.target, content: standing(record.content) };
+    } catch (err) {
+      throw locatedError(err, record, aim.target);
     }
-    return current;
   }
 
   /**
    * Apply the registered migration chain in memory, for presentAt:
-   * 'latest'. Never writes back. Throws StackMigrationError when the
-   * record's version can't be reconciled with what this instance has
-   * registered — the stale-writer case.
+   * 'latest'. Never writes back. A record past the family's top, or one no
+   * migration carries to its target, is the stale-writer case and refused.
    */
   presentAtLatest(record: StackRecord): StackRecord {
-    const latestId = this.latest(record.typeId);
-
-    if (latestId !== record.typeId) {
-      // latest() found this by walking the same migration graph path()
-      // walks, from the same starting point, so a path is always
-      // resolvable here.
-      const migrateFn = this.path(record.typeId, latestId)!;
-      return { ...record, typeId: latestId, content: migrateFn(record.content) };
-    }
-
-    const parsed = parseTypeId(record.typeId);
-    const knownMax = parsed ? this.maxDefinedVersion.get(parsed.baseId) : undefined;
-    if (parsed && knownMax !== undefined && parsed.version !== knownMax) {
-      const direction =
-        parsed.version > knownMax
-          ? `the record is newer than this app instance understands — update the app, or pass it the missing migrations`
-          : `no migration passed to Stack.open() bridges the gap`;
-      throw new StackMigrationError(
-        `Record "${record.id}" is at "${record.typeId}", but this app instance has defined ` +
-          `up to "${parsed.baseId}@${knownMax}": ${direction}. Omit presentAt: "latest" to ` +
-          `read the record as stored.`,
-      );
-    }
-
-    return record;
+    const aim = this.aim(parseTypeId(record.typeId)!.baseId);
+    if (!aim) return record;
+    const carried = this.carry(record, aim);
+    const hint = 'Omit presentAt: "latest" to read the record as stored.';
+    if (carried === 'unbridged') throw unbridgedRefusal(record, aim.target, hint);
+    if (carried !== 'newer') return carried;
+    // Nothing runs backwards, so a newer record is not a migration that failed.
+    throw new StackMigrationError(
+      `${newerThan(record, aim.ceiling)}, the latest this app instance knows: update the app, ` +
+        `or pass it the missing migrations. ${hint}`,
+    );
   }
 }

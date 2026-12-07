@@ -20,6 +20,7 @@ import {
   StackMigrationError,
   StackNotFoundError,
   StackPermissionError,
+  StackValidationError,
   StackVersionConflictError,
 } from '../src/errors.js';
 import type { StackClient } from '../src/stack/client.js';
@@ -92,7 +93,8 @@ describe.each([
     stack = await Stack.open(adapter, { migrations: [bookV1ToV2] });
     await stack.defineType(BookV1);
     await stack.defineType(Book);
-    await stack.defineType(BookV3);
+    // A newer app shares the stack: @3 is its type, not this one's.
+    await (await Stack.open(adapter)).defineType(BookV3);
     await stack.defineType(Shelf);
     books = view(stack).collection(Book);
   });
@@ -203,6 +205,9 @@ describe.each([
     expect(err).toBeInstanceOf(MisfitError);
     expect((err as MisfitError).reason).toBe('newer-version');
     expect((err as MisfitError).record).toEqual(newer);
+    expect((err as Error).message).toBe(
+      `Record "${newer.id}" is stored at "${BookV3.id}", newer than "${Book.id}".`,
+    );
   });
 
   test('get() returns an enum value the handle does not list', async () => {
@@ -524,6 +529,47 @@ describe.each([
       'migrate',
       'patch',
     ]);
+  });
+
+  describe('a migration that writes invalid content names the record', () => {
+    /** A record stored at `@1` with a status `@1` doesn't list, as a foreign writer leaves it. */
+    const createForeignV1 = () =>
+      adapter.createRecord({
+        id: 'rec000000001',
+        typeId: BookV1.id,
+        createdAt: new Date(0),
+        updatedAt: new Date(0),
+        content: { title: 'Dune', status: 'lost' },
+        version: 1,
+      });
+
+    const header =
+      `Record "rec000000001" could not be migrated from "${BookV1.id}" to "${Book.id}": ` +
+      'Content validation failed:\n  status: ';
+
+    test('migrateAll() stops there, keeps what it committed, and resumes once it is repaired', async () => {
+      // A pass runs newest first: `passed` is migrated before the foreign record stops it.
+      const foreign = await createForeignV1();
+      const passed = await createV1();
+
+      const err = await stack.migrateAll(Book.baseId).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(StackValidationError);
+      expect((err as Error).message.startsWith(header)).toBe(true);
+      expect((await adapter.getRecord(passed.id))?.typeId).toBe(Book.id);
+      expect((await adapter.getRecord(foreign.id))?.typeId).toBe(BookV1.id);
+
+      await stack.patchContent(foreign.id, { status: 'want' });
+      expect(await stack.migrateAll(Book.baseId)).toEqual({ migrated: 1, skipped: 0 });
+      expect((await adapter.getRecord(foreign.id))?.typeId).toBe(Book.id);
+    });
+
+    test('a collection patch fails with the same message, though the patch is valid', async () => {
+      const foreign = await createForeignV1();
+      const err = await books.patchContent(foreign.id, { pages: 412 }).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(StackValidationError);
+      expect((err as Error).message.startsWith(header)).toBe(true);
+      expect(await adapter.getRecord(foreign.id)).toEqual(foreign);
+    });
   });
 
   test('a content write to a newer record throws MisfitError before writing', async () => {
@@ -902,7 +948,7 @@ describe('a collection under delegation', () => {
 
     await expect(books.patchContent(old.id, { pages: 412 })).rejects.toThrow(StackPermissionError);
     await expect(books.patchContent(old.id, { pages: 412 })).rejects.toThrow(
-      `stored at ${BookV1.id}`,
+      `Record "${old.id}" could not be migrated from "${BookV1.id}" to "${Book.id}": `,
     );
     expect(await stack.get(old.id)).toEqual(old);
 

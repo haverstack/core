@@ -256,6 +256,8 @@ Every class in the table above extends the abstract `StackError`, so `err instan
 
 The root adds no other structure. `StackVersionConflictError` remains a sibling of `StackConflictError` rather than a subtype (see the 409/412 rows above), and no other pair is related either, so catching a leaf class never catches a different failure by accident.
 
+**A member keeps its state in plain fields, never `#private` ones.** A failed migration names its Record on a copy of the error that stopped it, keeping its class so a caller still branches on its `code` (see [Type migrations](./data-model.md#type-migrations)). The copy is made without the constructor, since constructors differ, so whatever a member carries has to survive being copied field by field.
+
 ### Wire error body
 
 Every non-2xx response whose failure maps to the core error taxonomy carries a JSON body of the shape:

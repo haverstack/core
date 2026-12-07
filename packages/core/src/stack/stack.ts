@@ -104,6 +104,7 @@ import {
   ARGUMENTS_INVALID,
   SCHEMA_INVALID,
   softDeletedRefusal,
+  unbridgedRefusal,
 } from '../errors.js';
 import {
   assertQueryCapabilities,
@@ -144,7 +145,7 @@ import {
   assertUnlistedArgument,
 } from './arguments.js';
 import { ScopedStack, scopeToken } from '../scoped-stack/scoped-stack.js';
-import { MigrationRegistry } from './migrations.js';
+import { MigrationRegistry, locateMigration } from './migrations.js';
 import * as apps from './install-app.js';
 import * as typeGrants from './type-grants.js';
 import * as attachments from './attachments.js';
@@ -634,17 +635,17 @@ export class Stack implements StackClient {
     let migrated = 0;
     let skipped = 0;
 
+    const aim = this.migrations.aim(baseId);
+    if (!aim) return { migrated, skipped };
+    const { target } = aim;
+    if (!(await this.getTypeCached(target))) {
+      throw new StackMigrationError(`migrateAll: target type "${target}" is not defined.`);
+    }
+
     for (const typeId of familyTypeIds) {
-      const latestId = this.migrations.latest(typeId);
-      if (typeId === latestId) continue;
-
-      const migrateFn = this.migrations.path(typeId, latestId);
-      if (!migrateFn) continue;
-
-      const latestType = await this.getTypeCached(latestId);
-      if (!latestType) {
-        throw new StackMigrationError(`migrateAll: target type "${latestId}" is not defined.`);
-      }
+      // Nothing to sweep at the target, nor past the ceiling: nothing runs backwards.
+      const standing = this.migrations.standing(typeId, aim);
+      if (standing === 'at-target' || standing === 'newer') continue;
 
       let cursor: string | undefined;
       do {
@@ -661,11 +662,15 @@ export class Stack implements StackClient {
             skipped++;
             continue;
           }
+          const carried = this.migrations.carry(record, aim);
+          if (typeof carried === 'string') throw unbridgedRefusal(record, target);
           // Same checked path commitMigration() takes — a migration
           // function is no more entitled to move a DID binding or repoint
           // an attachment than a request body is. No ifVersion: a batch
           // pass doesn't know each record's version going in.
-          await this.commitMigrationChecked(record, latestId, migrateFn(record.content));
+          await locateMigration(record, target, () =>
+            this.commitMigrationChecked(record, target, carried.content),
+          );
           migrated++;
         }
 

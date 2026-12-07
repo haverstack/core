@@ -2012,6 +2012,34 @@ describe("presentAt: 'latest' (explicit in-memory migration)", () => {
     expect(fetched?.typeId).toBe(unmigratableType);
   });
 
+  test('an older record no migration bridges gets one refusal, which presentAt adds its hint to', async () => {
+    const NoteV3 = typeHandle({
+      id: NOTE_V3,
+      name: 'Note',
+      schema: NoteV2.schema,
+      migratesFrom: NoteV2,
+    });
+    await reopenWith(migration(NoteV2, NoteV3, ({ fields }) => fields({})));
+    await stack.defineType(NoteV1);
+    await stack.defineType(NoteV2);
+    await stack.defineType(NoteV3);
+    const record = await stack.create(NOTE_V1, { text: 'x' });
+    const refusal =
+      `Record "${record.id}" is stored at "${NOTE_V1}", and no migration passed to ` +
+      `Stack.open() carries it to "${NOTE_V3}".`;
+
+    const hint = ' Omit presentAt: "latest" to read the record as stored.';
+
+    for (const [read, message] of [
+      [stack.get(record.id, { presentAt: 'latest' }), refusal + hint],
+      [stack.collection(NoteV3).get(record.id), refusal],
+    ] as const) {
+      const err = await read.catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(StackMigrationError);
+      expect((err as Error).message).toBe(message);
+    }
+  });
+
   test('stale-writer signal: a record newer than what this app instance has defined throws', async () => {
     // stackA is fully up to date: knows v1 and v2, and writes a v2 record.
     const stackA = await Stack.open(adapter);
@@ -2039,6 +2067,11 @@ describe("presentAt: 'latest' (explicit in-memory migration)", () => {
 
     await expect(stackB.get(record.id, { presentAt: 'latest' })).rejects.toThrow(
       StackMigrationError,
+    );
+    await expect(stackB.get(record.id, { presentAt: 'latest' })).rejects.toThrow(
+      `Record "${record.id}" is stored at "${NOTE_V2}", newer than "${NOTE_V1}", the latest this app ` +
+        'instance knows: update the app, or pass it the missing migrations. ' +
+        'Omit presentAt: "latest" to read the record as stored.',
     );
     // Reading it as stored (the default) still works fine even for the stale app.
     const fetched = await stackB.get(record.id);
@@ -2267,6 +2300,180 @@ describe('migrateAll', () => {
     expect(await buggyStack.getVersions(record.id)).toEqual([]); // no snapshot either
   });
 
+  describe('a migration step that throws names the record, as a StackError', () => {
+    const throwing = (thrown: () => unknown) =>
+      migration(NoteV1, NoteV2, ({ fields, derive }) =>
+        fields({
+          title: derive(() => {
+            throw thrown();
+          }),
+        }),
+      );
+    const located = (id: string, reason = 'no title') =>
+      `Record "${id}" could not be migrated from "${NOTE_V1}" to "${NOTE_V2}": ${reason}`;
+    const migrateAll = async () =>
+      (await stack.migrateAll('com.example.test/note').catch((e: unknown) => e)) as Error;
+
+    const reads: [string, (id: string) => Promise<unknown>][] = [
+      ['migrateAll()', () => stack.migrateAll('com.example.test/note')],
+      ["a presentAt: 'latest' get()", (id) => stack.get(id, { presentAt: 'latest' })],
+      ["a presentAt: 'latest' query()", () => stack.query({ presentAt: 'latest' })],
+      ['a collection read', (id) => stack.collection(NoteV2).get(id)],
+    ];
+
+    test.each(reads)(
+      'an app error in %s arrives as a StackMigrationError carrying it',
+      async (_name, run) => {
+        const thrown = new TypeError('no title');
+        await reopenWith(throwing(() => thrown));
+        const record = await stack.create(NOTE_V1, { text: 'x' });
+        const err = await run(record.id).catch((e: unknown) => e);
+        expect(err).toBeInstanceOf(StackMigrationError);
+        expect((err as Error).message).toBe(located(record.id));
+        expect((err as Error).cause).toBe(thrown);
+      },
+    );
+
+    test('a thrown non-Error arrives the same way', async () => {
+      await reopenWith(throwing(() => 'no title'));
+      const record = await stack.create(NOTE_V1, { text: 'x' });
+      const err = await migrateAll();
+      expect(err).toBeInstanceOf(StackMigrationError);
+      expect(err.message).toBe(located(record.id));
+      expect(err.cause).toBe('no title');
+    });
+
+    test('a StackError keeps its class and fields, and a frozen one is not written to', async () => {
+      const thrown = Object.freeze(new StackVersionConflictError('no title', 'rec', 1, 2));
+      await reopenWith(throwing(() => thrown));
+      const record = await stack.create(NOTE_V1, { text: 'x' });
+      const err = await migrateAll();
+      expect(err).toBeInstanceOf(StackVersionConflictError);
+      expect(err).toMatchObject({ recordId: 'rec', expectedVersion: 1, actualVersion: 2 });
+      expect(err.message).toBe(located(record.id));
+      expect(err.cause).toBe(thrown);
+      expect(thrown.message).toBe('no title');
+    });
+
+    test('a located error keeps the trace into the step that threw, under its own header', async () => {
+      function missingTitle(): never {
+        throw new TypeError('no title');
+      }
+      await reopenWith(throwing(() => missingTitle()));
+      const record = await stack.create(NOTE_V1, { text: 'x' });
+      const err = await migrateAll();
+      expect(err.stack?.startsWith(`StackMigrationError: ${located(record.id)}\n`)).toBe(true);
+      expect(err.stack).toContain('missingTitle');
+    });
+
+    test.each([
+      [
+        'a stack of frames alone',
+        () => Object.assign(new TypeError('no title'), { stack: 'derive@x.js:1:1' }),
+        'derive@x.js:1:1',
+      ],
+      [
+        'a message with a line of its own reading like a frame',
+        () => new TypeError('no title\n    at the end'),
+        'at the end\n',
+      ],
+    ])('a located error keeps the whole trace of %s', async (_name, thrown, kept) => {
+      await reopenWith(throwing(thrown));
+      const record = await stack.create(NOTE_V1, { text: 'x' });
+      const err = await migrateAll();
+      const message = (err.cause as Error).message;
+      expect(err.stack?.startsWith(`StackMigrationError: ${located(record.id, message)}\n`)).toBe(
+        true,
+      );
+      expect(err.stack?.split(kept)).toHaveLength(2);
+    });
+  });
+
+  describe('one target per family, the end of the chain from its top', () => {
+    const NoteV3 = typeHandle({
+      id: NOTE_V3,
+      name: 'Note',
+      schema: NoteV2.schema,
+      migratesFrom: NoteV2,
+    });
+    const NOTE_V4 = 'com.example.test/note@4';
+    const NoteV4 = typeHandle({
+      id: NOTE_V4,
+      name: 'Note',
+      schema: NoteV3.schema,
+      migratesFrom: NoteV3,
+    });
+    const v2ToV3 = migration(NoteV2, NoteV3, ({ fields }) => fields({}));
+    const v3ToV4 = migration(NoteV3, NoteV4, ({ fields }) => fields({}));
+    const stranded = (id: string, to: string) =>
+      `Record "${id}" is stored at "${NOTE_V1}", and no migration passed to Stack.open() ` +
+      `carries it to "${to}".`;
+
+    test('migrateAll() refuses a record no migration carries to the target', async () => {
+      await reopenWith(v2ToV3);
+      await stack.defineType(NoteV3);
+      const record = await stack.create(NOTE_V1, { text: 'x' });
+      await expect(stack.migrateAll('com.example.test/note')).rejects.toThrow(
+        stranded(record.id, NOTE_V3),
+      );
+      expect((await adapter.getRecord(record.id))?.typeId).toBe(NOTE_V1);
+    });
+
+    test('a version holding no records does not stop the pass', async () => {
+      await reopenWith(v2ToV3);
+      await stack.defineType(NoteV3);
+      const record = await stack.create(NOTE_V2, { text: 'x', title: 't' });
+      expect(await stack.migrateAll('com.example.test/note')).toEqual({ migrated: 1, skipped: 0 });
+      expect((await adapter.getRecord(record.id))?.typeId).toBe(NOTE_V3);
+    });
+
+    test('disjoint chains have one target, which a read and the pass both refuse to fall short of', async () => {
+      await reopenWith(noteV1ToV2, v3ToV4);
+      await stack.defineType(NoteV3);
+      await stack.defineType(NoteV4);
+      const record = await stack.create(NOTE_V1, { text: 'x' });
+      await expect(stack.get(record.id, { presentAt: 'latest' })).rejects.toThrow(
+        stranded(record.id, NOTE_V4),
+      );
+      await expect(stack.migrateAll('com.example.test/note')).rejects.toThrow(
+        stranded(record.id, NOTE_V4),
+      );
+    });
+
+    test("under sweep: 'listed', a stranded deleted record is passed over and counted", async () => {
+      await reopenWith(v2ToV3);
+      await stack.defineType(NoteV3);
+      const record = await stack.create(NOTE_V1, { text: 'x' });
+      await stack.delete(record.id);
+      expect(await stack.migrateAll('com.example.test/note', { sweep: 'listed' })).toEqual({
+        migrated: 0,
+        skipped: 1,
+      });
+      await expect(stack.migrateAll('com.example.test/note')).rejects.toThrow(
+        stranded(record.id, NOTE_V3),
+      );
+    });
+
+    test("a collection aims at its handle, presentAt at the family's target", async () => {
+      await reopenWith(noteV1ToV2);
+      await stack.defineType(NoteV3);
+      const record = await stack.create(NOTE_V1, { text: 'x' });
+      expect((await stack.collection(NoteV2).get(record.id))?.typeId).toBe(NOTE_V2);
+      await expect(stack.get(record.id, { presentAt: 'latest' })).rejects.toThrow(
+        stranded(record.id, NOTE_V3),
+      );
+    });
+
+    test("a record past the family's top is left alone by the pass", async () => {
+      await (await Stack.open(adapter)).defineType(NoteV3);
+      const newer = await stack.create(NOTE_V3, { text: 'x', title: 't' });
+      const older = await stack.create(NOTE_V1, { text: 'y' });
+      expect(await stack.migrateAll('com.example.test/note')).toEqual({ migrated: 1, skipped: 0 });
+      expect((await adapter.getRecord(older.id))?.typeId).toBe(NOTE_V2);
+      expect((await adapter.getRecord(newer.id))?.typeId).toBe(NOTE_V3);
+    });
+  });
+
   test("an orphan snapshot at a record's current version does not block migrateAll from healing it", async () => {
     const record = await stack.create(NOTE_V1, { text: 'original' }); // v1
     // Simulate a migrateAll() interrupted between its snapshot and its
@@ -2302,7 +2509,11 @@ describe('migrateAll', () => {
     await stack.defineType(EntityV2);
     const card = await stack.create('_entity@1', { did: 'did:key:zAlice', name: 'Alice' });
 
-    await expect(stack.migrateAll('_entity')).rejects.toThrow(StackConflictError);
+    const err = await stack.migrateAll('_entity').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(StackConflictError);
+    expect((err as Error).message).toMatch(
+      `Record "${card.id}" could not be migrated from "_entity@1" to "_entity@2": `,
+    );
     expect((await adapter.getRecord(card.id))?.content).toEqual({
       did: 'did:key:zAlice',
       name: 'Alice',
