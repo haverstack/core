@@ -45,8 +45,8 @@ export type AppManifest = {
   appId: AppId;
   name: string;
   version?: string;
-  types: DefineTypeOptions[];
-  requests: InstallRequest[];
+  types: readonly DefineTypeOptions[];
+  requests: readonly InstallRequest[];
 };
 
 /** A request on a family this install does not define, and who owns that family. */

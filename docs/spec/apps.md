@@ -9,11 +9,11 @@ type AppManifest = {
   appId: AppId; // reverse-DNS, as on an _app card
   name: string;
   version?: string;
-  types: DefineTypeOptions[]; // the types the app defines; a type handle is one
-  requests: InstallRequest[]; // the grants its keys hold
+  types: readonly DefineTypeOptions[]; // the types the app defines; a type handle is one
+  requests: readonly InstallRequest[]; // the grants its keys hold
 };
 
-type InstallRequest = { baseId: BaseId; actions: GrantAction[] };
+type InstallRequest = { baseId: BaseId; actions: readonly GrantAction[] };
 
 const plan = await stack.planInstall(manifest, { did: appDid });
 // …show the plan to the owner…
@@ -32,7 +32,7 @@ type InstallContent = {
   name: string;
   version?: string;
   defines: TypeId[]; // every version the owner has approved
-  requests: InstallRequest[]; // the grants each of the app's keys holds
+  requests: { baseId: BaseId; actions: GrantAction[] }[]; // the grants each of the app's keys holds
 };
 ```
 

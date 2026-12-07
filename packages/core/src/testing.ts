@@ -250,7 +250,7 @@ export class MemoryAdapter implements StackAdapter {
 
   async editAssociations(
     id: string,
-    edits: AssociationEdit[],
+    edits: readonly AssociationEdit[],
     opts: ElementWriteOptions<DataAssociation> = {},
   ) {
     const existing = this.requireSetForWrite(id, 'associations', opts);
@@ -260,7 +260,7 @@ export class MemoryAdapter implements StackAdapter {
 
   async setAssociations(
     id: string,
-    associations: DataAssociation[],
+    associations: readonly DataAssociation[],
     opts: ElementWriteOptions<DataAssociation> = {},
   ) {
     const existing = this.requireSetForWrite(id, 'associations', opts);
@@ -269,7 +269,7 @@ export class MemoryAdapter implements StackAdapter {
 
   async editAccess(
     id: string,
-    edits: AssociationEdit[],
+    edits: readonly AssociationEdit[],
     opts: ElementWriteOptions<AuthorityAssociation> = {},
   ) {
     const existing = this.requireSetForWrite(id, 'permissions', opts);
@@ -279,7 +279,7 @@ export class MemoryAdapter implements StackAdapter {
 
   async setAccess(
     id: string,
-    permissions: AuthorityAssociation[],
+    permissions: readonly AuthorityAssociation[],
     opts: ElementWriteOptions<AuthorityAssociation> = {},
   ) {
     const existing = this.requireSetForWrite(id, 'permissions', opts);
@@ -772,10 +772,10 @@ function isOrderKey(k: unknown, native: boolean): k is OrderKey {
 function withHalf(
   record: StackRecord,
   half: 'associations' | 'permissions',
-  elements: Association[],
+  elements: readonly Association[],
 ): StackRecord {
   const { [half]: _dropped, ...rest } = record;
-  return { ...(rest as StackRecord), ...(elements.length && { [half]: elements }) };
+  return { ...(rest as StackRecord), ...(elements.length && { [half]: [...elements] }) };
 }
 
 /**

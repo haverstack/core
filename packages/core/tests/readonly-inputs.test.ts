@@ -1,0 +1,149 @@
+import { describe, test, expect, expectTypeOf, beforeEach } from 'vitest';
+import { Stack } from '../src/stack/stack.js';
+import { MemoryAdapter } from '../src/testing.js';
+import { typeHandle } from '../src/type-handle.js';
+import type { AppManifest } from '../src/install.js';
+import type {
+  GrantAction,
+  GrantContent,
+  InstallContent,
+  StackRecord,
+  TypeGrant,
+} from '../src/types/index.js';
+
+// Every array a public input type holds is readonly, so a literal written
+// `as const` is accepted wherever a list is taken. Content a Record stores
+// stays mutable: an input type shared with it is split off, not widened.
+// Each case compiles under `pnpm run typecheck`, and runs.
+
+const OWNER = 'did:key:owner';
+const APP_DID = 'did:key:app';
+const FRIEND = 'did:key:friend';
+
+const Book = typeHandle({
+  id: 'com.example.reading/book@1',
+  name: 'Book',
+  schema: { title: { kind: 'string', required: true } },
+});
+
+let stack: Stack;
+let book: StackRecord;
+
+beforeEach(async () => {
+  stack = await Stack.open(await MemoryAdapter.open({ ownerEntityId: OWNER }));
+  await stack.defineType(Book);
+  book = await stack.create(Book.id, { title: 'Dune' });
+});
+
+const tags = [
+  { kind: 'tag', label: 'scifi' },
+  { kind: 'tag', label: 'classic' },
+] as const;
+const readers = [
+  { kind: 'permission', label: 'read', grantee: { kind: 'entity', entityId: FRIEND } },
+] as const;
+const actions = ['create', 'read-own'] as const;
+
+describe('a readonly literal is accepted', () => {
+  test("by create()'s associations and permissions", async () => {
+    const record = await stack.create(
+      Book.id,
+      { title: 'Hyperion' },
+      { associations: tags, permissions: readers },
+    );
+    expect(record.associations).toEqual(tags);
+    expect(record.permissions).toEqual(readers);
+  });
+
+  test('by a collection create', async () => {
+    const record = await stack
+      .collection(Book)
+      .create({ title: 'Hyperion' }, { associations: tags, permissions: readers });
+    expect(record.associations).toEqual(tags);
+  });
+
+  test('by editAssociations() and setAssociations()', async () => {
+    const edits = [{ op: 'add', association: tags[0] }] as const;
+    expect((await stack.editAssociations(book.id, edits)).associations).toEqual([tags[0]]);
+    expect((await stack.setAssociations(book.id, tags)).associations).toEqual(tags);
+    const books = stack.collection(Book);
+    expect((await books.editAssociations(book.id, edits)).associations).toEqual(tags);
+    expect((await books.setAssociations(book.id, [tags[1]] as const)).associations).toEqual([
+      tags[1],
+    ]);
+  });
+
+  test('by editAccess() and setAccess()', async () => {
+    const edits = [{ op: 'add', association: readers[0] }] as const;
+    expect((await stack.editAccess(book.id, edits)).permissions).toEqual(readers);
+    expect((await stack.setAccess(book.id, [] as const)).permissions).toBeUndefined();
+    const books = stack.collection(Book);
+    expect((await books.editAccess(book.id, edits)).permissions).toEqual(readers);
+    expect((await books.setAccess(book.id, readers)).permissions).toEqual(readers);
+  });
+
+  test('by grantType() and revokeType()', async () => {
+    const grantee = { kind: 'entity', entityId: FRIEND } as const;
+    const grant = await stack.grantType('com.example.reading/book', { actions, grantee });
+    expect(grant.content.actions).toEqual(actions);
+    expect(await stack.revokeType('com.example.reading/book', { actions, grantee })).toHaveLength(
+      1,
+    );
+  });
+
+  test("by a manifest's types and requests", async () => {
+    const manifest = {
+      appId: 'com.example.reading',
+      name: 'Reading',
+      types: [Book] as const,
+      requests: [{ baseId: 'com.example.reading/book', actions }] as const,
+    } satisfies AppManifest;
+    const plan = await stack.planInstall(manifest, { did: APP_DID });
+    const install = await stack.installApp(manifest, {
+      did: APP_DID,
+      fingerprint: plan.fingerprint,
+    });
+    expect(install.content.requests).toEqual([{ baseId: 'com.example.reading/book', actions }]);
+  });
+
+  test("by a query's filter", async () => {
+    await stack.setAssociations(book.id, tags);
+    const page = await stack.query({
+      filter: {
+        typeId: [Book.id] as const,
+        baseId: ['com.example.reading/book'] as const,
+        tags: ['scifi', 'classic'] as const,
+      },
+    });
+    expect(page.records.map((r) => r.id)).toEqual([book.id]);
+    const books = await stack.collection(Book).query({
+      filter: { contentPresent: ['title'] as const, tags: ['scifi'] as const },
+    });
+    expect(books.records.map((r) => r.id)).toEqual([book.id]);
+  });
+
+  test("by a subscription's kinds", async () => {
+    const seen: string[] = [];
+    const unsubscribe = await stack.subscribe((c) => seen.push(c.kind), {
+      filter: { kinds: ['removed'] as const, typeId: [Book.id] as const },
+    });
+    await stack.patchContent(book.id, { title: 'Dune Messiah' });
+    await stack.delete(book.id);
+    unsubscribe();
+    expect(seen).toEqual(['removed']);
+  });
+});
+
+describe('stored content stays mutable', () => {
+  test('a grant input is readonly, the _grant content it writes is not', () => {
+    expectTypeOf<TypeGrant['actions']>().toEqualTypeOf<readonly GrantAction[]>();
+    expectTypeOf<GrantContent['actions']>().toEqualTypeOf<GrantAction[]>();
+  });
+
+  test('a manifest request is readonly, the _install content it writes is not', () => {
+    expectTypeOf<AppManifest['requests'][number]['actions']>().toEqualTypeOf<
+      readonly GrantAction[]
+    >();
+    expectTypeOf<InstallContent['requests'][number]['actions']>().toEqualTypeOf<GrantAction[]>();
+  });
+});

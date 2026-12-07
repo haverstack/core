@@ -182,7 +182,7 @@ export type CollectionQuery<C> = Omit<StackQuery, 'filter' | 'presentAt' | 'sort
     'typeId' | 'baseId' | 'includeDeleted' | 'content' | 'contentPresent' | 'contentByType'
   > & {
     content?: { [E in FieldEntry<C, '', 5> as E[0]]?: E[1] | null };
-    contentPresent?: ContentPathOf<C>[];
+    contentPresent?: readonly ContentPathOf<C>[];
   };
   sort?:
     | { field: NativeSortField; contentField?: never; direction?: 'asc' | 'desc' }
@@ -240,22 +240,22 @@ export interface Collection<C> {
   ): Promise<CollectionRecord<C>>;
   editAssociations(
     id: RecordId,
-    edits: AssociationEdit[],
+    edits: readonly AssociationEdit[],
     opts?: IfVersionOptions,
   ): Promise<CollectionRecord<C>>;
   setAssociations(
     id: RecordId,
-    associations: DataAssociation[],
+    associations: readonly DataAssociation[],
     opts?: IfVersionOptions,
   ): Promise<CollectionRecord<C>>;
   editAccess(
     id: RecordId,
-    edits: AssociationEdit[],
+    edits: readonly AssociationEdit[],
     opts?: IfVersionOptions,
   ): Promise<CollectionRecord<C>>;
   setAccess(
     id: RecordId,
-    permissions: AuthorityAssociation[],
+    permissions: readonly AuthorityAssociation[],
     opts?: IfVersionOptions,
   ): Promise<CollectionRecord<C>>;
   delete(id: RecordId, opts?: DeleteRecordOptions): Promise<DeleteResult>;

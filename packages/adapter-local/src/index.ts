@@ -199,7 +199,7 @@ export class LocalAdapter implements StackAdapter {
 
   async editAssociations(
     id: RecordId,
-    edits: AssociationEdit[],
+    edits: readonly AssociationEdit[],
     opts?: ElementWriteOptions<DataAssociation>,
   ): Promise<StackRecord> {
     return this.record.editAssociations(id, edits, opts);
@@ -207,7 +207,7 @@ export class LocalAdapter implements StackAdapter {
 
   async setAssociations(
     id: RecordId,
-    associations: DataAssociation[],
+    associations: readonly DataAssociation[],
     opts?: ElementWriteOptions<DataAssociation>,
   ): Promise<StackRecord> {
     return this.record.setAssociations(id, associations, opts);
@@ -215,7 +215,7 @@ export class LocalAdapter implements StackAdapter {
 
   async editAccess(
     id: RecordId,
-    edits: AssociationEdit[],
+    edits: readonly AssociationEdit[],
     opts?: ElementWriteOptions<AuthorityAssociation>,
   ): Promise<StackRecord> {
     return this.record.editAccess(id, edits, opts);
@@ -223,7 +223,7 @@ export class LocalAdapter implements StackAdapter {
 
   async setAccess(
     id: RecordId,
-    permissions: AuthorityAssociation[],
+    permissions: readonly AuthorityAssociation[],
     opts?: ElementWriteOptions<AuthorityAssociation>,
   ): Promise<StackRecord> {
     return this.record.setAccess(id, permissions, opts);

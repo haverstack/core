@@ -98,7 +98,7 @@ export type GrantGrantee = Grantee | { kind: 'authenticated' };
  * `editAccess()` takes beside a record id.
  */
 export type TypeGrant = {
-  actions: GrantAction[];
+  actions: readonly GrantAction[];
   grantee: GrantGrantee;
 };
 
@@ -106,15 +106,20 @@ export type TypeGrant = {
  * Content for _grant records: a TypeGrant pinned to the type family it
  * applies to — a bare baseId, never a versioned TypeId.
  */
-export type GrantContent = TypeGrant & {
+export type GrantContent = {
   baseId: BaseId;
+  actions: GrantAction[];
+  grantee: GrantGrantee;
 };
 
 /**
  * One type-level grant an app's manifest asks for. No grantee: the app's
  * own keys are who it reaches. See docs/spec/apps.md.
  */
-export type InstallRequest = Omit<GrantContent, 'grantee'>;
+export type InstallRequest = {
+  baseId: BaseId;
+  actions: readonly GrantAction[];
+};
 
 /**
  * Content for _install records: what the owner approved of an app's
@@ -133,8 +138,8 @@ export type InstallContent = {
    * they name are claimed by this install and by no other.
    */
   defines: TypeId[];
-  /** The grants each of the app's keys holds. */
-  requests: InstallRequest[];
+  /** The grants each of the app's keys holds: the approved `InstallRequest`s, as stored. */
+  requests: Omit<GrantContent, 'grantee'>[];
 };
 
 /** Content for _attachment records — one per upload, tracks file metadata. */

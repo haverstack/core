@@ -33,7 +33,7 @@ export async function grantType(
   if (errors.length > 0) throw new StackValidationError(errors, ARGUMENTS_INVALID);
   return stack.create<GrantContent>(`${SYSTEM_TYPES.GRANT}@1`, {
     baseId,
-    actions: grant.actions,
+    actions: [...grant.actions],
     grantee: grant.grantee,
   });
 }

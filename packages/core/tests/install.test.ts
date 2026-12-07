@@ -41,9 +41,9 @@ const NOTE_2_TYPE = typeHandle({
   migratesFrom: NOTE_1_TYPE,
 });
 
-const MIGRATING = [
+const MIGRATING: AppManifest['requests'] = [
   { baseId: 'com.example.notes/note', actions: ['read-any', 'update-any'] },
-] as AppManifest['requests'];
+];
 
 let stack: Stack;
 
@@ -524,9 +524,9 @@ describe('what an installed app sees', () => {
   });
 
   test('a plan applies the manifest as planned, whatever happens to the caller’s object', async () => {
-    const m = manifest();
-    const plan = await stack.planInstall(m, { did: APP_DID });
-    m.requests.push({ baseId: 'com.example.notes/note', actions: ['delete-any'] });
+    const requests = [...manifest().requests];
+    const plan = await stack.planInstall({ ...manifest(), requests }, { did: APP_DID });
+    requests.push({ baseId: 'com.example.notes/note', actions: ['delete-any'] });
     expect(() => {
       (plan.manifest.requests as unknown[]).push({ baseId: '_entity', actions: ['read-any'] });
     }).toThrow(TypeError);

@@ -90,7 +90,7 @@ export async function granteeReaches(
  * See docs/spec/access-control.md § Write implies read.
  */
 export function validatePermissions(
-  permissions: AuthorityAssociation[] | undefined,
+  permissions: readonly AuthorityAssociation[] | undefined,
   path = 'permissions',
 ): ValidationError[] {
   const list = permissions ?? [];
@@ -127,7 +127,7 @@ export function isGroupRecord(record: StackRecord): boolean {
  * callers ask it of a live `_group` only — see loadRosterRoles().
  */
 export function groupRoleFromAssociations(
-  associations: DataAssociation[] | undefined,
+  associations: readonly DataAssociation[] | undefined,
   entityId: EntityId,
 ): GroupRole | null {
   let role: GroupRole | null = null;
@@ -146,7 +146,7 @@ export function groupRoleFromAssociations(
  * *produce*, which lets an admin leave while another remains and refuses
  * the last. Reads associations alone, like groupRoleFromAssociations().
  */
-export function hasGroupAdmin(associations: DataAssociation[] | undefined): boolean {
+export function hasGroupAdmin(associations: readonly DataAssociation[] | undefined): boolean {
   return (associations ?? []).some(isGroupAdminAssociation);
 }
 
@@ -173,23 +173,23 @@ function isGroupAdminAssociation(
  */
 export function createAssociations(
   typeId: TypeId,
-  associations: DataAssociation[] | undefined,
+  associations: readonly DataAssociation[] | undefined,
   createdBy: Actor | undefined,
   ownerEntityId: EntityId,
 ): DataAssociation[] | undefined {
-  if (baseIdOf(typeId) !== SYSTEM_TYPES.GROUP) return associations;
+  if (baseIdOf(typeId) !== SYSTEM_TYPES.GROUP) return associations && [...associations];
   return stampGroupAdmin(associations, createdBy?.subjectId ?? ownerEntityId);
 }
 
 function stampGroupAdmin(
-  associations: DataAssociation[] | undefined,
+  associations: readonly DataAssociation[] | undefined,
   creator: EntityId,
 ): DataAssociation[] {
   const list = associations ?? [];
   const alreadyAdmin = list.some(
     (a) => isGroupAdminAssociation(a) && a.target.entityId === creator,
   );
-  if (alreadyAdmin) return list;
+  if (alreadyAdmin) return [...list];
   return [
     ...list,
     { kind: 'relationship', label: 'admin', target: { kind: 'entity', entityId: creator } },

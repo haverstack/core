@@ -32,7 +32,6 @@ import type {
   StackType,
   SubscribeOptions,
   TypeId,
-  TypeSchema,
   Unsubscribe,
   VersionsQuery,
 } from '../types/index.js';
@@ -56,8 +55,8 @@ export type CreateRecordOptions = {
   createdBy?: Actor;
   /** Reverse-DNS identifier of the writing software — see AppId. */
   appId?: AppId;
-  permissions?: AuthorityAssociation[];
-  associations?: DataAssociation[];
+  permissions?: readonly AuthorityAssociation[];
+  associations?: readonly DataAssociation[];
   /**
    * Create the record already unlisted, so the create event itself is
    * withheld from the feed — there is no window where the record exists
@@ -259,13 +258,13 @@ export interface StackClient {
    */
   editAssociations(
     id: RecordId,
-    edits: AssociationEdit[],
+    edits: readonly AssociationEdit[],
     opts?: IfVersionOptions,
   ): Promise<StackRecord>;
   /** Make a record's data associations exactly `associations`. */
   setAssociations(
     id: RecordId,
-    associations: DataAssociation[],
+    associations: readonly DataAssociation[],
     opts?: IfVersionOptions,
   ): Promise<StackRecord>;
   /**
@@ -273,11 +272,15 @@ export interface StackClient {
    * `write`, keep `read`) is one change. `write` never implies `read`:
    * grant both. See docs/spec/access-control.md § Record-level permissions.
    */
-  editAccess(id: RecordId, edits: AssociationEdit[], opts?: IfVersionOptions): Promise<StackRecord>;
+  editAccess(
+    id: RecordId,
+    edits: readonly AssociationEdit[],
+    opts?: IfVersionOptions,
+  ): Promise<StackRecord>;
   /** Make who reaches a record exactly `permissions`; `[]` is private. */
   setAccess(
     id: RecordId,
-    permissions: AuthorityAssociation[],
+    permissions: readonly AuthorityAssociation[],
     opts?: IfVersionOptions,
   ): Promise<StackRecord>;
   /**
@@ -324,7 +327,7 @@ export interface StackClient {
   getType(id: TypeId): Promise<StackType | null>;
   listTypes(): Promise<StackType[]>;
   /** Whether `typeId`'s schema satisfies `requiredSchema`, for duck-typed reads across types. */
-  typeIsCompatible(typeId: TypeId, requiredSchema: TypeSchema): Promise<boolean>;
+  typeIsCompatible(typeId: TypeId, requiredSchema: ReadonlyTypeSchema): Promise<boolean>;
   /**
    * Every blob the store holds, `fileId` ascending — present when it can
    * be answered. Under `ScopedStack`, the owner acting alone only.

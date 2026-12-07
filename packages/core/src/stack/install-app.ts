@@ -56,7 +56,6 @@ import type {
   EntityId,
   GrantContent,
   InstallContent,
-  InstallRequest,
   StackRecord,
   TypeSchema,
 } from '../types/index.js';
@@ -157,7 +156,7 @@ export async function installApp(
   const card = await ensureAppCard(stack, manifest, did);
 
   const defines = [...new Set([...(existing?.content.defines ?? []), ...ownTypeIds(manifest)])];
-  const requests: InstallRequest[] = manifest.requests.map((r) => ({
+  const requests: InstallContent['requests'] = manifest.requests.map((r) => ({
     baseId: r.baseId,
     actions: [...r.actions],
   }));

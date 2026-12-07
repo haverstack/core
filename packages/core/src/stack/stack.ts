@@ -606,7 +606,7 @@ export class Stack implements StackClient {
    * Check whether a record's type is compatible with a required schema.
    * Useful for duck-typed consumption across types.
    */
-  async typeIsCompatible(typeId: TypeId, requiredSchema: TypeSchema): Promise<boolean> {
+  async typeIsCompatible(typeId: TypeId, requiredSchema: ReadonlyTypeSchema): Promise<boolean> {
     this.assertOpen();
     const type = await this.getTypeCached(typeId);
     if (!type) return false;
@@ -811,7 +811,7 @@ export class Stack implements StackClient {
       // than taken: stamping it here keeps "absent means an unscoped write"
       // true of version 1 as it is of every later version.
       ...(createdBy && { createdBy, updatedBy: createdBy }),
-      ...(opts.permissions?.length && { permissions: opts.permissions }),
+      ...(opts.permissions?.length && { permissions: [...opts.permissions] }),
       ...(associations?.length && { associations }),
       ...(opts.unlisted && { unlistedAt: createdAt }),
     };
@@ -952,7 +952,7 @@ export class Stack implements StackClient {
    */
   async editAssociations(
     id: RecordId,
-    edits: AssociationEdit[],
+    edits: readonly AssociationEdit[],
     opts: IfVersionOptions & ActorOptions & ExpectationOptions & GateOptions = {},
   ): Promise<StackRecord> {
     this.assertOpen();
@@ -972,7 +972,7 @@ export class Stack implements StackClient {
    */
   async setAssociations(
     id: RecordId,
-    associations: DataAssociation[],
+    associations: readonly DataAssociation[],
     opts: IfVersionOptions & ActorOptions & ExpectationOptions & GateOptions = {},
   ): Promise<StackRecord> {
     this.assertOpen();
@@ -992,7 +992,7 @@ export class Stack implements StackClient {
    */
   private async writeAssociations(
     existing: StackRecord,
-    next: DataAssociation[],
+    next: readonly DataAssociation[],
     opts: IfVersionOptions & ActorOptions,
     write: (o: ElementWriteOptions<DataAssociation>) => Promise<StackRecord>,
   ): Promise<StackRecord> {
@@ -1019,7 +1019,7 @@ export class Stack implements StackClient {
    */
   async editAccess(
     id: RecordId,
-    edits: AssociationEdit[],
+    edits: readonly AssociationEdit[],
     opts: IfVersionOptions & ActorOptions & ExpectationOptions & GateOptions = {},
   ): Promise<StackRecord> {
     this.assertOpen();
@@ -1037,7 +1037,7 @@ export class Stack implements StackClient {
   /** Make who reaches a record exactly `permissions`; `[]` is private. */
   async setAccess(
     id: RecordId,
-    permissions: AuthorityAssociation[],
+    permissions: readonly AuthorityAssociation[],
     opts: IfVersionOptions & ActorOptions & ExpectationOptions & GateOptions = {},
   ): Promise<StackRecord> {
     this.assertOpen();
@@ -1052,7 +1052,7 @@ export class Stack implements StackClient {
 
   private async writeAccess(
     existing: StackRecord,
-    next: AuthorityAssociation[],
+    next: readonly AuthorityAssociation[],
     opts: IfVersionOptions & ActorOptions,
     write: (o: ElementWriteOptions<AuthorityAssociation>) => Promise<StackRecord>,
   ): Promise<StackRecord> {
@@ -1104,7 +1104,7 @@ export class Stack implements StackClient {
    * Hold a permission set to the cross-element invariant — see
    * validatePermissions() in access.ts for why it reads the post-state.
    */
-  private assertPermissionSet(next: AuthorityAssociation[]): void {
+  private assertPermissionSet(next: readonly AuthorityAssociation[]): void {
     const errors = validatePermissions(next);
     if (errors.length > 0) throw new StackValidationError(errors, ARGUMENTS_INVALID);
   }

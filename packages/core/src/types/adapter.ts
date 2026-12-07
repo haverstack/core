@@ -107,15 +107,15 @@ export type AdapterQuery = Omit<PlainQuery, 'sort' | 'limit'> & {
  */
 export type Reach = {
   /** Only Records in these families are in reach. */
-  fence?: BaseId[];
+  fence?: readonly BaseId[];
   /** Records meeting one of these are in reach. */
   within?: {
     /** Every Record in these families. */
-    baseIds: BaseId[];
+    baseIds: readonly BaseId[];
     /** Records this subject authored in these families. */
-    authored?: { subjectId: EntityId; baseIds: BaseId[] };
+    authored?: { subjectId: EntityId; baseIds: readonly BaseId[] };
     /** Records carrying every element of one of these sets, by association identity. */
-    permissions: AuthorityAssociation[][];
+    permissions: readonly (readonly AuthorityAssociation[])[];
   };
 };
 
@@ -236,25 +236,25 @@ export interface StackRecordAdapter {
    */
   editAssociations(
     id: RecordId,
-    edits: AssociationEdit[],
+    edits: readonly AssociationEdit[],
     opts?: ElementWriteOptions<DataAssociation>,
   ): Promise<StackRecord>;
   /** Replace the record's data associations with exactly `associations`. */
   setAssociations(
     id: RecordId,
-    associations: DataAssociation[],
+    associations: readonly DataAssociation[],
     opts?: ElementWriteOptions<DataAssociation>,
   ): Promise<StackRecord>;
   /** editAssociations() over the record's permissions. */
   editAccess(
     id: RecordId,
-    edits: AssociationEdit[],
+    edits: readonly AssociationEdit[],
     opts?: ElementWriteOptions<AuthorityAssociation>,
   ): Promise<StackRecord>;
   /** Replace the record's permissions with exactly `permissions`; `[]` is private. */
   setAccess(
     id: RecordId,
-    permissions: AuthorityAssociation[],
+    permissions: readonly AuthorityAssociation[],
     opts?: ElementWriteOptions<AuthorityAssociation>,
   ): Promise<StackRecord>;
 

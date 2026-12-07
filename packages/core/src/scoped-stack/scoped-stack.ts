@@ -63,7 +63,6 @@ import type {
   StackType,
   SubscribeOptions,
   TypeId,
-  TypeSchema,
   Unsubscribe,
 } from '../types/index.js';
 import {
@@ -641,7 +640,7 @@ export class ScopedStack implements StackClient {
    */
   async editAssociations(
     id: RecordId,
-    edits: AssociationEdit[],
+    edits: readonly AssociationEdit[],
     opts: IfVersionOptions & ExpectationOptions = {},
   ): Promise<StackRecord> {
     const snapshot = await this.#begin();
@@ -656,7 +655,7 @@ export class ScopedStack implements StackClient {
   /** editAssociations()'s gates, with every element new to the set an add. */
   async setAssociations(
     id: RecordId,
-    associations: DataAssociation[],
+    associations: readonly DataAssociation[],
     opts: IfVersionOptions & ExpectationOptions = {},
   ): Promise<StackRecord> {
     const snapshot = await this.#begin();
@@ -676,7 +675,7 @@ export class ScopedStack implements StackClient {
    */
   private async gateAssociationWrite(
     record: StackRecord,
-    added: Association[],
+    added: readonly Association[],
     snapshot: AuthoritySnapshot,
   ): Promise<void> {
     await this.gateVerb(record, 'update', true, snapshot);
@@ -693,7 +692,7 @@ export class ScopedStack implements StackClient {
    */
   async editAccess(
     id: RecordId,
-    edits: AssociationEdit[],
+    edits: readonly AssociationEdit[],
     opts: IfVersionOptions & ExpectationOptions = {},
   ): Promise<StackRecord> {
     const snapshot = await this.#begin();
@@ -708,7 +707,7 @@ export class ScopedStack implements StackClient {
   /** See editAccess() — the same gate. */
   async setAccess(
     id: RecordId,
-    permissions: AuthorityAssociation[],
+    permissions: readonly AuthorityAssociation[],
     opts: IfVersionOptions & ExpectationOptions = {},
   ): Promise<StackRecord> {
     const snapshot = await this.#begin();
@@ -1074,7 +1073,7 @@ export class ScopedStack implements StackClient {
   }
 
   /** Open to every requester, as getType() is. */
-  async typeIsCompatible(typeId: TypeId, requiredSchema: TypeSchema): Promise<boolean> {
+  async typeIsCompatible(typeId: TypeId, requiredSchema: ReadonlyTypeSchema): Promise<boolean> {
     await this.#begin();
     return this.stack.typeIsCompatible(typeId, requiredSchema);
   }

@@ -46,7 +46,7 @@ export function assertUnlistedArgument(unlisted: unknown): asserts unlisted is b
 export function assertAssociationSet(
   list: unknown,
   param: 'associations' | 'permissions',
-): asserts list is Association[] {
+): asserts list is readonly Association[] {
   if (!Array.isArray(list)) argumentError(param, `${param} must be an array.`);
   if (param === 'associations') assertDataAssociations(list, param);
   else assertAuthorityAssociations(list, param);

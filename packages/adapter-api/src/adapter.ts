@@ -672,7 +672,7 @@ export class APIAdapter implements StackAdapter {
 
   async editAssociations(
     id: RecordId,
-    edits: AssociationEdit[],
+    edits: readonly AssociationEdit[],
     opts: IfVersionOptions = {},
   ): Promise<StackRecord> {
     return this.writeAspect('POST', id, 'associations', { changes: edits }, opts);
@@ -680,7 +680,7 @@ export class APIAdapter implements StackAdapter {
 
   async setAssociations(
     id: RecordId,
-    associations: DataAssociation[],
+    associations: readonly DataAssociation[],
     opts: IfVersionOptions = {},
   ): Promise<StackRecord> {
     return this.writeAspect('PUT', id, 'associations', { associations }, opts);
@@ -688,7 +688,7 @@ export class APIAdapter implements StackAdapter {
 
   async editAccess(
     id: RecordId,
-    edits: AssociationEdit[],
+    edits: readonly AssociationEdit[],
     opts: IfVersionOptions = {},
   ): Promise<StackRecord> {
     return this.writeAspect('POST', id, 'permissions', { changes: edits }, opts);
@@ -696,7 +696,7 @@ export class APIAdapter implements StackAdapter {
 
   async setAccess(
     id: RecordId,
-    permissions: AuthorityAssociation[],
+    permissions: readonly AuthorityAssociation[],
     opts: IfVersionOptions = {},
   ): Promise<StackRecord> {
     return this.writeAspect('PUT', id, 'permissions', { permissions }, opts);

@@ -110,7 +110,8 @@ export function matchesFilter(emitted: EmittedChange, filter?: ChangeFilter): bo
   return true;
 }
 
-const asArray = <T>(value: T | T[]): T[] => (Array.isArray(value) ? value : [value]);
+const asArray = (value: string | readonly string[]): readonly string[] =>
+  typeof value === 'string' ? [value] : value;
 
 /**
  * Whether an emission passes the unlisted-enumeration boundary for one

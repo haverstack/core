@@ -887,7 +887,7 @@ export class SharedSqlRecordLogic {
 
   async editAssociations(
     id: string,
-    edits: AssociationEdit[],
+    edits: readonly AssociationEdit[],
     opts: ElementWriteOptions<DataAssociation> = {},
   ): Promise<StackRecord> {
     return this.elementWrite(
@@ -914,7 +914,7 @@ export class SharedSqlRecordLogic {
 
   async setAssociations(
     id: string,
-    associations: DataAssociation[],
+    associations: readonly DataAssociation[],
     opts: ElementWriteOptions<DataAssociation> = {},
   ): Promise<StackRecord> {
     return this.elementWrite(
@@ -932,7 +932,7 @@ export class SharedSqlRecordLogic {
   /** editAssociations() over the permissions table. */
   async editAccess(
     id: string,
-    edits: AssociationEdit[],
+    edits: readonly AssociationEdit[],
     opts: ElementWriteOptions<AuthorityAssociation> = {},
   ): Promise<StackRecord> {
     return this.elementWrite(
@@ -958,7 +958,7 @@ export class SharedSqlRecordLogic {
 
   async setAccess(
     id: string,
-    permissions: AuthorityAssociation[],
+    permissions: readonly AuthorityAssociation[],
     opts: ElementWriteOptions<AuthorityAssociation> = {},
   ): Promise<StackRecord> {
     return this.elementWrite(
@@ -978,7 +978,7 @@ export class SharedSqlRecordLogic {
    * (outside the key) costs no second row. A missing record trips the
    * foreign key, reported as StackNotFoundError rather than an orphan row.
    */
-  private insertAssociations(recordId: string, associations: DataAssociation[]): void {
+  private insertAssociations(recordId: string, associations: readonly DataAssociation[]): void {
     for (const assoc of associations) {
       this.insertRow(recordId, () =>
         this.exec.run(
@@ -1000,7 +1000,7 @@ export class SharedSqlRecordLogic {
   }
 
   /** Every column is in the key, so a repeated element is the same row. */
-  private insertPermissions(recordId: string, permissions: AuthorityAssociation[]): void {
+  private insertPermissions(recordId: string, permissions: readonly AuthorityAssociation[]): void {
     for (const p of permissions) {
       this.insertRow(recordId, () =>
         this.exec.run(
