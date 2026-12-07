@@ -10,7 +10,7 @@
  */
 
 import { parseTypeId } from '../schema.js';
-import { StackMigrationError, locatedError, newerThan, unbridged } from '../errors.js';
+import { StackMigrationError, locatedError, newerThan, unbridgedRefusal } from '../errors.js';
 import type { Migrating } from '../errors.js';
 import type { BaseId, StackRecord, TypeId } from '../types/index.js';
 import type { Migration } from '../type-handle.js';
@@ -18,21 +18,12 @@ import { composeOrigins, originsOf } from '../migration-fields.js';
 import type { FieldOrigins } from '../migration-fields.js';
 
 /**
- * Run one registered migration of one record — its step, its commit, or
- * both — so that whatever stops it reaches the caller located. Content no
+ * Commit one registered migration of one record so that whatever stops it
+ * reaches the caller located; carry() locates the step. Content no
  * registered migration produced is not run through here.
  * See docs/spec/data-model.md § Type migrations.
  */
-export const locateMigration = <T>(record: Migrating, toId: TypeId, run: () => T): T => {
-  try {
-    return run();
-  } catch (err) {
-    throw locatedError(err, record, toId);
-  }
-};
-
-/** locateMigration() for a migration that commits. */
-export const locateMigrationAsync = async <T>(
+export const locateMigration = async <T>(
   record: Migrating,
   toId: TypeId,
   run: () => Promise<T>,
@@ -166,17 +157,29 @@ export class MigrationRegistry {
   }
 
   /**
-   * `record` carried to `aim.target`: as it is when already there, `'newer'`
-   * past the ceiling, `'unbridged'` with no path. A step that throws is
-   * located. Each entry point refuses the last two in its own words.
+   * Where a record at `typeId` stands against `aim`: at its target, past its
+   * ceiling, or short of it with the path that carries it, or none.
+   */
+  standing(typeId: TypeId, aim: Aim): 'at-target' | 'newer' | 'unbridged' | Migration['migrate'] {
+    if (typeId === aim.target) return 'at-target';
+    if (parseTypeId(typeId)!.version > parseTypeId(aim.ceiling)!.version) return 'newer';
+    return this.path(typeId, aim.target) ?? 'unbridged';
+  }
+
+  /**
+   * `record` carried to `aim.target` in memory, locating a step that throws,
+   * or where it stands instead. Each entry point refuses `'newer'` and
+   * `'unbridged'` in its own words.
    */
   carry(record: StackRecord, aim: Aim): StackRecord | 'newer' | 'unbridged' {
-    if (record.typeId === aim.target) return record;
-    if (parseTypeId(record.typeId)!.version > parseTypeId(aim.ceiling)!.version) return 'newer';
-    const migrate = this.path(record.typeId, aim.target);
-    if (!migrate) return 'unbridged';
-    const content = locateMigration(record, aim.target, () => migrate(record.content));
-    return { ...record, typeId: aim.target, content };
+    const standing = this.standing(record.typeId, aim);
+    if (standing === 'at-target') return record;
+    if (typeof standing === 'string') return standing;
+    try {
+      return { ...record, typeId: aim.target, content: standing(record.content) };
+    } catch (err) {
+      throw locatedError(err, record, aim.target);
+    }
   }
 
   /**
@@ -186,15 +189,15 @@ export class MigrationRegistry {
    */
   presentAtLatest(record: StackRecord): StackRecord {
     const aim = this.aim(parseTypeId(record.typeId)!.baseId);
-    const carried = aim ? this.carry(record, aim) : record;
-    if (typeof carried !== 'string') return carried;
+    if (!aim) return record;
+    const carried = this.carry(record, aim);
     const hint = 'Omit presentAt: "latest" to read the record as stored.';
+    if (carried === 'unbridged') throw unbridgedRefusal(record, aim.target, hint);
+    if (carried !== 'newer') return carried;
     // Nothing runs backwards, so a newer record is not a migration that failed.
     throw new StackMigrationError(
-      carried === 'newer'
-        ? `${newerThan(record, aim!.ceiling)}, the latest this app instance knows: update the ` +
-            `app, or pass it the missing migrations. ${hint}`
-        : `${unbridged(record, aim!.target)}. ${hint}`,
+      `${newerThan(record, aim.ceiling)}, the latest this app instance knows: update the app, ` +
+        `or pass it the missing migrations. ${hint}`,
     );
   }
 }

@@ -126,15 +126,25 @@ const migrationContext = (record: Migrating, toId: TypeId): string =>
   `Record "${record.id}" could not be migrated from "${record.typeId}" to "${toId}"`;
 
 /**
- * The phrasing of a record no registered migration carries to `toId`: a
- * refusal before anything runs, not a located failure. A phrase, so the
- * site that refuses adds what it alone knows.
+ * The refusal for a record no registered migration carries to `toId`, made
+ * before anything runs: one message wherever it is asked, with the asking
+ * site's `hint` after it. See docs/spec/data-model.md § Type migrations.
  */
-export const unbridged = (record: Migrating, toId: TypeId): string =>
-  `Record "${record.id}" is stored at "${record.typeId}", and no migration passed to ` +
-  `Stack.open() carries it to "${toId}"`;
+export const unbridgedRefusal = (
+  record: Migrating,
+  toId: TypeId,
+  hint?: string,
+): StackMigrationError =>
+  new StackMigrationError(
+    `Record "${record.id}" is stored at "${record.typeId}", and no migration passed to ` +
+      `Stack.open() carries it to "${toId}".` +
+      (hint ? ` ${hint}` : ''),
+  );
 
-/** The phrasing of a record stored past the version a reader works at. */
+/**
+ * The phrasing of a record stored past the version a reader works at: a
+ * phrase, since `MisfitError`, outside the taxonomy, states it too.
+ */
 export const newerThan = (record: Migrating, thanId: TypeId): string =>
   `Record "${record.id}" is stored at "${record.typeId}", newer than "${thanId}"`;
 

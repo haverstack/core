@@ -15,11 +15,16 @@
  * write of its own first. See docs/spec/data-model.md § Type handles.
  */
 
-import { StackBadRequestError, StackMigrationError, newerThan, unbridged } from './errors.js';
+import {
+  StackBadRequestError,
+  StackMigrationError,
+  newerThan,
+  unbridgedRefusal,
+} from './errors.js';
 import { baseIdOf, parseTypeId } from './schema.js';
 import { StoredVersionError, WRITE_EXPECTATION } from './stack/write-expectation.js';
 import type { ExpectingClient, WriteExpectation } from './stack/write-expectation.js';
-import { locateMigrationAsync } from './stack/migrations.js';
+import { locateMigration } from './stack/migrations.js';
 import type { MigrationRegistry } from './stack/migrations.js';
 import type {
   CreateRecordOptions,
@@ -384,9 +389,7 @@ export const createCollection = <S extends ReadonlyTypeSchema>(
   const classify = (record: StackRecord): { record: CollectionRecord<C> } | { misfit: Misfit } => {
     const carried = registry.carry(record, aim);
     if (carried === 'newer') return { misfit: { id: record.id, reason: 'newer-version', record } };
-    if (carried === 'unbridged') {
-      throw new StackMigrationError(`${unbridged(record, handle.id)}.`);
-    }
+    if (carried === 'unbridged') throw unbridgedRefusal(record, handle.id);
     return { record: carried as CollectionRecord<C> };
   };
 
@@ -411,7 +414,7 @@ export const createCollection = <S extends ReadonlyTypeSchema>(
   ): Promise<CollectionRecord<C>> => {
     const migrated = classify(stored);
     if ('misfit' in migrated) throw new MisfitError(migrated.misfit, handle);
-    const committed = await locateMigrationAsync(stored, handle.id, () =>
+    const committed = await locateMigration(stored, handle.id, () =>
       client.commitMigration(
         stored.id,
         handle.id,
