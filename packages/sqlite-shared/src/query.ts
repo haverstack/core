@@ -20,7 +20,12 @@ import {
   type ContentSortKey,
   type NativeSortField,
 } from '@haverstack/core';
-import { constantSortEntry, contentSortKey, parseContentFilterKey } from '@haverstack/core/adapter';
+import {
+  constantSortEntry,
+  contentSortKey,
+  filterValues,
+  parseContentFilterKey,
+} from '@haverstack/core/adapter';
 import type { AdapterQuery, Reach, SortEntry } from '@haverstack/core/adapter';
 import { byTypeDescriptor, decodeCursor, getSortColumn, type DecodedCursor } from './cursor.js';
 import { sanitizeFts5Query } from './fts5.js';
@@ -306,7 +311,7 @@ const recordConditions = (query: AdapterQuery, reach: Reach | undefined): Statem
    */
   const inFilter = (column: string, value: string | readonly string[] | undefined): void => {
     if (value === undefined) return;
-    conditions.push(inList(s, `r.${column}`, Array.isArray(value) ? value : [value as string]));
+    conditions.push(inList(s, `r.${column}`, filterValues(value)));
   };
 
   /** One side of a date range, as the open-ended comparison it is. */
@@ -336,7 +341,7 @@ const recordConditions = (query: AdapterQuery, reach: Reach | undefined): Statem
 
   inFilter('type_id', f.typeId);
   if (f.baseId !== undefined) {
-    conditions.push(inFamilies(s, 'r', Array.isArray(f.baseId) ? f.baseId : [f.baseId]));
+    conditions.push(inFamilies(s, 'r', filterValues(f.baseId)));
   }
 
   // Not an inFilter: parentId takes an explicit null for "at the root",

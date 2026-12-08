@@ -32,7 +32,7 @@ import type {
   DeleteResult,
   StackClient,
 } from './stack/client.js';
-import type { ContentOf, ReadonlyTypeSchema, TypeHandle, UnlistedValue } from './type-handle.js';
+import type { ContentOf, StoredContent, TypeHandle } from './type-handle.js';
 import {
   translateArm,
   translateSortKey,
@@ -57,26 +57,13 @@ import type {
   StackRecord,
   SubscribeOptions,
   Unsubscribe,
+  TypeSchema,
+  Written,
 } from './types/index.js';
 
 // -------------------------------------------------------
 // Types
 // -------------------------------------------------------
-
-/**
- * Content `C` as a read returns it: an enum may hold a value the handle
- * does not list, since an enum can widen in place. Never flattens `C`, so
- * an app that names its content with an `interface` keeps that name.
- */
-export type StoredContent<C> = C extends string
-  ? string extends C
-    ? C
-    : C | UnlistedValue
-  : C extends readonly (infer I)[]
-    ? StoredContent<I>[]
-    : C extends object
-      ? { [K in keyof C]: StoredContent<C[K]> }
-      : C;
 
 /**
  * The `contentPatch` content `C` accepts: every field optional, and `null`
@@ -360,7 +347,7 @@ const decodeContentCursor = (
  * the app's own process filled. `listTypes` names the family's versions,
  * which `StackClient` does not offer.
  */
-export const createCollection = <S extends ReadonlyTypeSchema>(
+export const createCollection = <S extends Written<TypeSchema>>(
   client: StackClient,
   registry: MigrationRegistry,
   handle: TypeHandle<S>,

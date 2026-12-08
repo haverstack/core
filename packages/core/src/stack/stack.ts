@@ -86,6 +86,7 @@ import type {
   JournalQuery,
   VersionsQuery,
   RecordJournalEntry,
+  Written,
 } from '../types/index.js';
 
 import {
@@ -178,7 +179,7 @@ import {
 import type { ExpectationOptions } from './write-expectation.js';
 import { WRITE_GATE } from './write-gate.js';
 import type { GateOptions } from './write-gate.js';
-import type { ContentOf, ReadonlyTypeSchema, TypeHandle } from '../type-handle.js';
+import type { ContentOf, TypeHandle } from '../type-handle.js';
 import { createCollection } from '../collection.js';
 import type { Collection } from '../collection.js';
 
@@ -503,7 +504,7 @@ export class Stack implements StackClient {
     });
   }
 
-  collection<S extends ReadonlyTypeSchema>(handle: TypeHandle<S>): Collection<ContentOf<S>> {
+  collection<S extends Written<TypeSchema>>(handle: TypeHandle<S>): Collection<ContentOf<S>> {
     this.assertOpen();
     return createCollection(this, this.migrations, handle, () => this.listTypes());
   }
@@ -606,7 +607,7 @@ export class Stack implements StackClient {
    * Check whether a record's type is compatible with a required schema.
    * Useful for duck-typed consumption across types.
    */
-  async typeIsCompatible(typeId: TypeId, requiredSchema: ReadonlyTypeSchema): Promise<boolean> {
+  async typeIsCompatible(typeId: TypeId, requiredSchema: Written<TypeSchema>): Promise<boolean> {
     this.assertOpen();
     const type = await this.getTypeCached(typeId);
     if (!type) return false;

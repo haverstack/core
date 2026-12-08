@@ -50,7 +50,7 @@ export type AppManifest = {
 };
 
 /** A request on a family this install does not define, and who owns that family. */
-export type ForeignRequest = InstallRequest & {
+export type ForeignRequest = Omit<GrantContent, 'grantee'> & {
   /**
    * The app whose namespace the family is in, whether or not it is
    * installed; `'commons'` or `'system'` for families no app owns; null
@@ -75,6 +75,10 @@ export type TypeChange = {
  * produces this plan's `fingerprint`. See docs/spec/apps.md § Plan, then apply.
  */
 export type InstallPlan = {
+  /**
+   * The manifest as planned, deep-frozen: the input `installApp()` is
+   * handed back, so it keeps its input type.
+   */
   manifest: AppManifest;
   /** The key being installed. */
   did: EntityId;
@@ -84,8 +88,8 @@ export type InstallPlan = {
   newFamilies: BaseId[];
   /** Type versions not yet in the install's `defines`. */
   newVersions: TypeId[];
-  requestsAdded: InstallRequest[];
-  requestsRemoved: InstallRequest[];
+  requestsAdded: Omit<GrantContent, 'grantee'>[];
+  requestsRemoved: Omit<GrantContent, 'grantee'>[];
   /** Requests on families the manifest does not define — the ones an approval most needs to show. */
   foreignRequests: ForeignRequest[];
   /** Every manifest type `installApp()` would define or redefine. */
@@ -286,6 +290,12 @@ function deepFreeze<T>(value: T): T {
   }
   return value;
 }
+
+/** A request as an install stores it, holding its own copy of `actions`. */
+export const storedRequest = (r: InstallRequest): Omit<GrantContent, 'grantee'> => ({
+  baseId: r.baseId,
+  actions: [...r.actions],
+});
 
 /** Whether two requests ask for the same family and exactly the same actions. */
 export function sameRequest(a: InstallRequest, b: InstallRequest): boolean {

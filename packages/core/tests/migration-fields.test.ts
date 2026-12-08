@@ -1,14 +1,14 @@
 import { describe, test, expect } from 'vitest';
 import { composeOrigins, fieldOrigins, migrationBuilder } from '../src/migration-fields.js';
 import type { FieldOrigins } from '../src/migration-fields.js';
-import type { ReadonlyTypeSchema } from '../src/type-handle.js';
+import type { TypeSchema, Written } from '../src/types/index.js';
 
 const { fields, field, constant, derive } = migrationBuilder;
 
 const origins = (
   declared: Parameters<typeof fields>[0],
-  from: ReadonlyTypeSchema,
-  to: ReadonlyTypeSchema,
+  from: Written<TypeSchema>,
+  to: Written<TypeSchema>,
 ): FieldOrigins => {
   const result = fieldOrigins(fields(declared), from, to);
   if (typeof result === 'string') throw new Error(result);

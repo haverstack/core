@@ -136,13 +136,13 @@ const refuses: Record<string, { code: number; message: string | RegExp; snippet:
   "field() mapping to a value the target's enum does not list": {
     code: 2322,
     message:
-      /^Type 'Origin<\("b" \| "y"\)\[\] \| undefined>' is not assignable to type 'Origin<\("b" \| "x"\)\[\] \| undefined>'\.\n[^]*Type '"y"' is not assignable to type '"b" \| "x"'\.$/,
+      /^Type 'Origin<readonly \("b" \| "y"\)\[\] \| undefined>' is not assignable to type 'Origin<readonly \("b" \| "x"\)\[\] \| undefined>'\.\n[^]*Type '"y"' is not assignable to type '"b" \| "x"'\.$/,
     snippet: around(`constant('want')`, `\n    tags: field('tags', { a: 'y' }),`),
   },
   "field() carrying a value the target's enum does not list": {
     code: 2322,
     message:
-      /^Type 'Origin<\("a" \| "b"\)\[\] \| undefined>' is not assignable to type 'Origin<\("b" \| "x"\)\[\] \| undefined>'\.\n[^]*Type '"a"' is not assignable to type '"b" \| "x"'\.$/,
+      /^Type 'Origin<readonly \("a" \| "b"\)\[\] \| undefined>' is not assignable to type 'Origin<readonly \("b" \| "x"\)\[\] \| undefined>'\.\n[^]*Type '"a"' is not assignable to type '"b" \| "x"'\.$/,
     snippet: around(`constant('want')`, `\n    tags: field('tags'),`),
   },
   'field() carrying a different kind': {

@@ -2,7 +2,8 @@ import { describe, test, expect, expectTypeOf, beforeEach } from 'vitest';
 import { Stack } from '../src/stack/stack.js';
 import { MemoryAdapter } from '../src/testing.js';
 import { typeHandle } from '../src/type-handle.js';
-import type { AppManifest } from '../src/install.js';
+import type { ContentOf, StoredContentOf } from '../src/type-handle.js';
+import type { AppManifest, InstallPlan } from '../src/install.js';
 import type {
   GrantAction,
   GrantContent,
@@ -12,9 +13,9 @@ import type {
 } from '../src/types/index.js';
 
 // Every array a public input type holds is readonly, so a literal written
-// `as const` is accepted wherever a list is taken. Content a Record stores
-// stays mutable: an input type shared with it is split off, not widened.
-// Each case compiles under `pnpm run typecheck`, and runs.
+// `as const` is accepted wherever a list is taken. What a Record stores and
+// a call returns stays mutable: an input shared with stored content is its
+// `Written` form. Each case compiles under `pnpm run typecheck`, and runs.
 
 const OWNER = 'did:key:owner';
 const APP_DID = 'did:key:app';
@@ -23,7 +24,10 @@ const FRIEND = 'did:key:friend';
 const Book = typeHandle({
   id: 'com.example.reading/book@1',
   name: 'Book',
-  schema: { title: { kind: 'string', required: true } },
+  schema: {
+    title: { kind: 'string', required: true },
+    shelves: { kind: 'array', items: { kind: 'string' } },
+  },
 });
 
 let stack: Stack;
@@ -60,6 +64,14 @@ describe('a readonly literal is accepted', () => {
       .collection(Book)
       .create({ title: 'Hyperion' }, { associations: tags, permissions: readers });
     expect(record.associations).toEqual(tags);
+  });
+
+  test("by a collection's typed content", async () => {
+    const books = stack.collection(Book);
+    const record = await books.create({ title: 'Hyperion', shelves: ['sf', 'owned'] as const });
+    expect(record.content.shelves).toEqual(['sf', 'owned']);
+    const patched = await books.patchContent(record.id, { shelves: ['read'] as const });
+    expect(patched.content.shelves).toEqual(['read']);
   });
 
   test('by editAssociations() and setAssociations()', async () => {
@@ -140,10 +152,23 @@ describe('stored content stays mutable', () => {
     expectTypeOf<GrantContent['actions']>().toEqualTypeOf<GrantAction[]>();
   });
 
-  test('a manifest request is readonly, the _install content it writes is not', () => {
+  test('a manifest request is readonly, the _install content and the plan are not', () => {
     expectTypeOf<AppManifest['requests'][number]['actions']>().toEqualTypeOf<
       readonly GrantAction[]
     >();
     expectTypeOf<InstallContent['requests'][number]['actions']>().toEqualTypeOf<GrantAction[]>();
+    expectTypeOf<InstallPlan['requestsAdded'][number]['actions']>().toEqualTypeOf<GrantAction[]>();
+    expectTypeOf<InstallPlan['foreignRequests'][number]['actions']>().toEqualTypeOf<
+      GrantAction[]
+    >();
+  });
+
+  test('typed content is written readonly and read mutable', () => {
+    expectTypeOf<ContentOf<typeof Book.schema>['shelves']>().toEqualTypeOf<
+      readonly string[] | undefined
+    >();
+    expectTypeOf<StoredContentOf<typeof Book.schema>['shelves']>().toEqualTypeOf<
+      string[] | undefined
+    >();
   });
 });

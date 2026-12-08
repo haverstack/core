@@ -64,6 +64,8 @@ import type {
   SubscribeOptions,
   TypeId,
   Unsubscribe,
+  TypeSchema,
+  Written,
 } from '../types/index.js';
 import {
   StackNotFoundError,
@@ -90,7 +92,7 @@ import { assertAttachmentSize } from '../stack/limits.js';
 import { validateIdTimestampSkew, validateRecordId } from '../stack/record-id.js';
 import { findAppCardByDid, lookupEntityByDid } from '../stack/reads.js';
 import { presentDeleted, withoutAuthorityChanges } from '../record-changes.js';
-import type { ContentOf, ReadonlyTypeSchema, TypeHandle } from '../type-handle.js';
+import type { ContentOf, TypeHandle } from '../type-handle.js';
 import { createCollection } from '../collection.js';
 import type { Collection } from '../collection.js';
 import type { MigrationRegistry } from '../stack/migrations.js';
@@ -206,7 +208,7 @@ export class ScopedStack implements StackClient {
     }
   }
 
-  collection<S extends ReadonlyTypeSchema>(handle: TypeHandle<S>): Collection<ContentOf<S>> {
+  collection<S extends Written<TypeSchema>>(handle: TypeHandle<S>): Collection<ContentOf<S>> {
     this.assertStackOpen();
     return createCollection(this, this.migrations, handle, () => this.stack.listTypes());
   }
@@ -1073,7 +1075,7 @@ export class ScopedStack implements StackClient {
   }
 
   /** Open to every requester, as getType() is. */
-  async typeIsCompatible(typeId: TypeId, requiredSchema: ReadonlyTypeSchema): Promise<boolean> {
+  async typeIsCompatible(typeId: TypeId, requiredSchema: Written<TypeSchema>): Promise<boolean> {
     await this.#begin();
     return this.stack.typeIsCompatible(typeId, requiredSchema);
   }

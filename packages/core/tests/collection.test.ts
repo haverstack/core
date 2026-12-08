@@ -2,7 +2,7 @@ import { describe, test, expect, expectTypeOf, beforeEach, vi } from 'vitest';
 import { Stack } from '../src/stack/stack.js';
 import { MemoryAdapter } from '../src/testing.js';
 import { migration, typeHandle } from '../src/type-handle.js';
-import type { ContentOf, ReadonlyTypeSchema, UnlistedValue } from '../src/type-handle.js';
+import type { ContentOf, UnlistedValue } from '../src/type-handle.js';
 import { MisfitError } from '../src/collection.js';
 import type {
   Collection,
@@ -13,8 +13,8 @@ import type {
   ContentPatch,
   ContentPathOf,
   SortableFieldOf,
-  StoredContent,
 } from '../src/collection.js';
+import type { StoredContent } from '../src/type-handle.js';
 import {
   StackBadRequestError,
   StackMigrationError,
@@ -24,7 +24,12 @@ import {
   StackVersionConflictError,
 } from '../src/errors.js';
 import type { StackClient } from '../src/stack/client.js';
-import type { AuthorityAssociation, DataAssociation } from '../src/types/index.js';
+import type {
+  AuthorityAssociation,
+  DataAssociation,
+  TypeSchema,
+  Written,
+} from '../src/types/index.js';
 
 const OWNER = 'owner-123';
 const MEMBER = 'member-456';
@@ -1096,7 +1101,7 @@ describe('content filter and sort typing', () => {
   });
 
   test('an untyped handle takes any path and sort field', () => {
-    const ok: CollectionQuery<ContentOf<ReadonlyTypeSchema>> = {
+    const ok: CollectionQuery<ContentOf<Written<TypeSchema>>> = {
       filter: { content: { anything: 1, 'a.b': 'x' }, contentPresent: ['q.r'] },
       sort: { contentField: 'x' },
     };

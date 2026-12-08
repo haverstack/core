@@ -12,8 +12,7 @@
  * the namespaced ID controlled by the app author.
  */
 
-import type { TypeSchema, FieldDef, ScalarFieldKind } from './types/index.js';
-import type { ReadonlyTypeSchema } from './type-handle.js';
+import type { TypeSchema, FieldDef, ScalarFieldKind, Written } from './types/index.js';
 import { formatEnumValues } from './validate.js';
 import { sha256Hex } from './hash.js';
 
@@ -181,8 +180,8 @@ const isCompatibleAtDepth = (
  * docs/spec/data-model.md § Type compatibility.
  */
 export const isCompatible = (
-  candidateSchema: ReadonlyTypeSchema,
-  requiredSchema: ReadonlyTypeSchema,
+  candidateSchema: Written<TypeSchema>,
+  requiredSchema: Written<TypeSchema>,
 ): boolean => isCompatibleAtDepth(candidateSchema as TypeSchema, requiredSchema as TypeSchema, 0);
 
 // -------------------------------------------------------
@@ -312,7 +311,7 @@ export const diffSchemas = (stored: TypeSchema, candidate: TypeSchema): SchemaDr
  * record references, beside its attachment associations. A nested one is
  * validated but is not a reference. See docs/spec/data-model.md § Types.
  */
-export const fileRefFields = (schema: ReadonlyTypeSchema): string[] =>
+export const fileRefFields = (schema: Written<TypeSchema>): string[] =>
   Object.entries(schema)
     .filter(([, def]) => def.kind === 'file-ref')
     .map(([field]) => field);

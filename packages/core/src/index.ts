@@ -58,8 +58,7 @@ export type {
   ContentOf,
   StoredContentOf,
   UnlistedValue,
-  ReadonlyFieldDef,
-  ReadonlyTypeSchema,
+  StoredContent,
 } from './type-handle.js';
 
 // Collections
@@ -75,7 +74,6 @@ export type {
   ContentPathOf,
   Misfit,
   SortableFieldOf,
-  StoredContent,
 } from './collection.js';
 
 // The error taxonomy
@@ -131,6 +129,7 @@ export type {
   Unsubscribe,
   StackType,
   TypeSchema,
+  Written,
   FieldDef,
   ScalarFieldDef,
   EnumFieldDef,

@@ -29,6 +29,7 @@ import {
   ownTypeIds,
   planFingerprint,
   sameRequest,
+  storedRequest,
   snapshotManifest,
   validateRequests,
 } from '../install.js';
@@ -96,7 +97,7 @@ export async function planInstall(
         : standing === 'commons'
           ? 'commons'
           : 'system';
-    foreignRequests.push({ ...r, owner });
+    foreignRequests.push({ ...storedRequest(r), owner });
   }
 
   const typeChanges: TypeChange[] = [];
@@ -124,7 +125,9 @@ export async function planInstall(
     existing,
     newFamilies: [...ownFamilies].filter((f) => !claimed.has(f)),
     newVersions: ownVersions.filter((id) => !defined.has(id)),
-    requestsAdded: manifest.requests.filter((r) => !prior.some((p) => sameRequest(p, r))),
+    requestsAdded: manifest.requests
+      .filter((r) => !prior.some((p) => sameRequest(p, r)))
+      .map(storedRequest),
     requestsRemoved: prior.filter((p) => !manifest.requests.some((r) => sameRequest(p, r))),
     foreignRequests,
     typeChanges,
@@ -156,10 +159,7 @@ export async function installApp(
   const card = await ensureAppCard(stack, manifest, did);
 
   const defines = [...new Set([...(existing?.content.defines ?? []), ...ownTypeIds(manifest)])];
-  const requests: InstallContent['requests'] = manifest.requests.map((r) => ({
-    baseId: r.baseId,
-    actions: [...r.actions],
-  }));
+  const requests = manifest.requests.map(storedRequest);
 
   let install: StackRecord;
   if (!existing) {

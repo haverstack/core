@@ -9,6 +9,7 @@
  * and in apps built on it.
  */
 
+import { filterValues } from './filter-values.js';
 import type {
   StackAdapter,
   StackRecord,
@@ -358,11 +359,11 @@ export class MemoryAdapter implements StackAdapter {
     if (!f.includeDeleted) results = results.filter((r) => !r.deletedAt);
     if (!f.includeUnlisted) results = results.filter((r) => !r.unlistedAt);
     if (f.typeId) {
-      const ids = Array.isArray(f.typeId) ? f.typeId : [f.typeId];
+      const ids = filterValues(f.typeId);
       results = results.filter((r) => ids.includes(r.typeId));
     }
     if (f.baseId) {
-      const families = Array.isArray(f.baseId) ? f.baseId : [f.baseId];
+      const families = filterValues(f.baseId);
       results = results.filter((r) => families.includes(baseIdOf(r.typeId)));
     }
     if (f.parentId !== undefined) {
@@ -372,13 +373,13 @@ export class MemoryAdapter implements StackAdapter {
           : results.filter((r) => r.parentId === f.parentId);
     }
     if (f.appId !== undefined) {
-      const ids = Array.isArray(f.appId) ? f.appId : [f.appId];
+      const ids = filterValues(f.appId);
       results = results.filter((r) => r.appId !== undefined && ids.includes(r.appId));
     }
     for (const field of ['subjectId', 'principalId'] as const) {
       const wanted = f.createdBy?.[field];
       if (wanted === undefined) continue;
-      const ids = Array.isArray(wanted) ? wanted : [wanted];
+      const ids = filterValues(wanted);
       results = results.filter((r) => {
         const id = r.createdBy?.[field];
         return id !== undefined && ids.includes(id);

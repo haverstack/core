@@ -25,6 +25,18 @@ The spec is split into focused documents:
 | [Wire format](./spec/wire-format.md)          | The HTTP API stack servers implement and `adapter-api` consumes              |
 | [Change feed](./spec/change-feed.md)          | The wire encoding of the change events above — `GET /changes` over SSE       |
 
+## Written and stored shapes
+
+**What a call takes is written; what a Record stores and a call returns is stored.** Every list in a written shape is `readonly`, so a list written `as const` is accepted: an option, a verb's argument, a manifest, a query, a subscription filter, an adapter method's parameter. Every list in a stored shape is mutable.
+
+**A shape that is both is defined once, as stored, and its written form is `Written<T>`**: `T` with every array readonly, at every depth, to which every stored value is assignable. A `_grant`'s content is `GrantContent`, and `grantType()` takes a `TypeGrant`, `Written<Omit<GrantContent, 'baseId'>>`; a manifest's `InstallRequest` is `Written<Omit<GrantContent, 'grantee'>>`, stored in an `_install` as `Omit<GrantContent, 'grantee'>`; `defineType()` takes a `Written<TypeSchema>`. A shape that is only ever written, such as `AppManifest` or `RecordFilter`, spells its lists `readonly` directly.
+
+**Typed content runs the other way, from the schema.** `ContentOf<S>` is what a write supplies, and the type an app names; a read returns `StoredContent<C>`, which lists every enum value the handle does not know and makes its lists mutable. The written form is the definition here because a write is narrower than a read: an enum takes only its listed values, which no mapping from the stored form could recover. See [Data model § Type handles](./spec/data-model.md#type-handles).
+
+**A value handed back as input keeps its written type.** `InstallPlan.manifest` is the manifest `installApp()` applies, deep-frozen; everything else a plan reports is computed, and stored-shaped.
+
+Storing a written value copies it, and the compiler asks for the copy: a readonly list does not assign to a mutable one.
+
 ## Stack initialization
 
 A Stack is opened with the async factory `Stack.open(adapter, opts)`, which reads the owner's identity from the adapter.

@@ -16,8 +16,7 @@
  * writes. See docs/spec/data-model.md § Migration fields.
  */
 
-import type { FieldDef, TypeSchema } from './types/index.js';
-import type { ReadonlyTypeSchema } from './type-handle.js';
+import type { FieldDef, TypeSchema, Written } from './types/index.js';
 import { validateContent } from './validate.js';
 
 // -------------------------------------------------------
@@ -79,7 +78,7 @@ type Unlisted<M, S, K> = [M] extends [never]
   : Exclude<keyof M, K extends keyof S ? Mappable<S[K]> : never>;
 /** `V` with each value `M` lists replaced by its mapping, element-wise. */
 type Remapped<V, M> = V extends readonly (infer E)[]
-  ? Remapped<E, M>[]
+  ? readonly Remapped<E, M>[]
   : V extends keyof M
     ? M[V]
     : V;
@@ -359,8 +358,8 @@ const carryProblem = (
  */
 export const fieldOrigins = (
   fields: DeclaredFields,
-  from: ReadonlyTypeSchema,
-  to: ReadonlyTypeSchema,
+  from: Written<TypeSchema>,
+  to: Written<TypeSchema>,
 ): ResolvedOrigins | string => {
   for (const [field, origin] of Object.entries(fields)) {
     const at = `"${field}": ${describe(origin)}`;

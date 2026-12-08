@@ -17,7 +17,8 @@ import {
   type Delegation,
 } from './delegation.js';
 import { UcanError } from './errors.js';
-import type { ReadonlyIpldValue } from './policy.js';
+import type { Written } from '@haverstack/core';
+import type { IpldValue } from './policy.js';
 import { normalizeLowS, verifySignature } from './signature.js';
 import { encodeVarsigHeader } from './varsig.js';
 
@@ -32,11 +33,11 @@ export type DelegationOptions = {
   subject: string;
   cmd: string;
   /** Defaults to no constraints. */
-  pol?: readonly ReadonlyIpldValue[];
+  pol?: readonly Written<IpldValue>[];
   /** Unix seconds, or null for a delegation that never expires. */
   exp: number | null;
   nbf?: number;
-  meta?: { readonly [key: string]: ReadonlyIpldValue };
+  meta?: { [key: string]: Written<IpldValue> };
   /** Defaults to 16 random bytes. */
   nonce?: Uint8Array;
 };
