@@ -175,6 +175,7 @@ export type {
   GrantGrantee,
   InstallContent,
   InstallRequest,
+  RequestedGrant,
   RevocationContent,
   TypeGrant,
   PutAttachmentOptions,

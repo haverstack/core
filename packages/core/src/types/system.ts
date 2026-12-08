@@ -111,11 +111,13 @@ export type GrantContent = {
 export type TypeGrant = Written<Omit<GrantContent, 'baseId'>>;
 
 /**
- * One type-level grant an app's manifest asks for. No grantee: the app's
- * own keys are who it reaches. Stored as `Omit<GrantContent, 'grantee'>`.
- * See docs/spec/apps.md.
+ * A type-level grant an install holds for each of its app's keys, as stored.
+ * No grantee: the app's own keys are who it reaches. See docs/spec/apps.md.
  */
-export type InstallRequest = Written<Omit<GrantContent, 'grantee'>>;
+export type RequestedGrant = Omit<GrantContent, 'grantee'>;
+
+/** One type-level grant an app's manifest asks for. See docs/spec/apps.md. */
+export type InstallRequest = Written<RequestedGrant>;
 
 /**
  * Content for _install records: what the owner approved of an app's
@@ -135,7 +137,7 @@ export type InstallContent = {
    */
   defines: TypeId[];
   /** The grants each of the app's keys holds: the approved `InstallRequest`s. */
-  requests: Omit<GrantContent, 'grantee'>[];
+  requests: RequestedGrant[];
 };
 
 /** Content for _attachment records — one per upload, tracks file metadata. */

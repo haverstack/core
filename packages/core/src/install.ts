@@ -33,6 +33,7 @@ import type {
   InstallRequest,
   RecordId,
   RelationshipAssociation,
+  RequestedGrant,
   StackRecord,
   TypeId,
   TypeSchema,
@@ -50,7 +51,7 @@ export type AppManifest = {
 };
 
 /** A request on a family this install does not define, and who owns that family. */
-export type ForeignRequest = Omit<GrantContent, 'grantee'> & {
+export type ForeignRequest = RequestedGrant & {
   /**
    * The app whose namespace the family is in, whether or not it is
    * installed; `'commons'` or `'system'` for families no app owns; null
@@ -88,8 +89,8 @@ export type InstallPlan = {
   newFamilies: BaseId[];
   /** Type versions not yet in the install's `defines`. */
   newVersions: TypeId[];
-  requestsAdded: Omit<GrantContent, 'grantee'>[];
-  requestsRemoved: Omit<GrantContent, 'grantee'>[];
+  requestsAdded: RequestedGrant[];
+  requestsRemoved: RequestedGrant[];
   /** Requests on families the manifest does not define — the ones an approval most needs to show. */
   foreignRequests: ForeignRequest[];
   /** Every manifest type `installApp()` would define or redefine. */
@@ -292,7 +293,7 @@ function deepFreeze<T>(value: T): T {
 }
 
 /** A request as an install stores it, holding its own copy of `actions`. */
-export const storedRequest = (r: InstallRequest): Omit<GrantContent, 'grantee'> => ({
+export const storedRequest = (r: InstallRequest): RequestedGrant => ({
   baseId: r.baseId,
   actions: [...r.actions],
 });

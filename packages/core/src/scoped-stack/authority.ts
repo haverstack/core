@@ -45,13 +45,14 @@ import type {
   Reach,
   RecordVerb,
   VerifiedDelegation,
+  DataAssociation,
   StackRecord,
   TypeId,
 } from '../types/index.js';
 import type { Stack } from '../stack/stack.js';
 
 /** What a fence or reshare decision reads: reach, plus a `_group`'s roster. */
-export type GatedRecord = ReachedRecord & Pick<StackRecord, 'associations'>;
+export type GatedRecord = ReachedRecord & { associations?: readonly DataAssociation[] };
 
 /**
  * How each side of a request reads a grant. The subject is the entity a
@@ -322,7 +323,7 @@ export class ScopeAuthority {
    * grant, never counts on the principal's side.
    * See docs/spec/access-control.md § Delegation: principal and subject.
    */
-  isGroupManager(record: Pick<StackRecord, 'associations'>): boolean {
+  isGroupManager(record: Pick<GatedRecord, 'associations'>): boolean {
     if (!this.delegated) return this.managesGroup(this.principalId, record);
     return this.principalUnbounded && this.managesGroup(this.subjectId, record);
   }
@@ -347,7 +348,7 @@ export class ScopeAuthority {
   /** Whether one identity, on its own, manages `record` — see isGroupManager(). */
   private managesGroup(
     entityId: EntityId | null,
-    record: Pick<StackRecord, 'associations'>,
+    record: Pick<GatedRecord, 'associations'>,
   ): boolean {
     if (!entityId) return false;
     if (entityId === this.stack.ownerEntityId) return true;

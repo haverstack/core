@@ -15,10 +15,10 @@ import {
   decodeDelegation,
   validatePayload,
   type Delegation,
+  type DelegationPayload,
 } from './delegation.js';
 import { UcanError } from './errors.js';
 import type { Written } from '@haverstack/core';
-import type { IpldValue } from './policy.js';
 import { normalizeLowS, verifySignature } from './signature.js';
 import { encodeVarsigHeader } from './varsig.js';
 
@@ -33,11 +33,11 @@ export type DelegationOptions = {
   subject: string;
   cmd: string;
   /** Defaults to no constraints. */
-  pol?: readonly Written<IpldValue>[];
+  pol?: Written<DelegationPayload['pol']>;
   /** Unix seconds, or null for a delegation that never expires. */
   exp: number | null;
   nbf?: number;
-  meta?: { [key: string]: Written<IpldValue> };
+  meta?: Written<DelegationPayload['meta']>;
   /** Defaults to 16 random bytes. */
   nonce?: Uint8Array;
 };
@@ -46,9 +46,7 @@ export const issueDelegation = async (options: DelegationOptions): Promise<Deleg
   const key = parseDidKey(options.issuer.did);
   if (!key) throw new UcanError('unsupported', 'A delegation issuer must be a did:key.');
 
-  // Checked as the decoder checks it, then encoded: the Delegation returned
-  // is decoded from the signed bytes, never built from this object.
-  const payload = {
+  const payload: Written<DelegationPayload> = {
     iss: options.issuer.did,
     aud: options.audience,
     sub: options.subject,

@@ -813,7 +813,7 @@ export class Stack implements StackClient {
       // true of version 1 as it is of every later version.
       ...(createdBy && { createdBy, updatedBy: createdBy }),
       ...(opts.permissions?.length && { permissions: [...opts.permissions] }),
-      ...(associations?.length && { associations }),
+      ...(associations?.length && { associations: [...associations] }),
       ...(opts.unlisted && { unlistedAt: createdAt }),
     };
 

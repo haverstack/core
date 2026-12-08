@@ -176,20 +176,20 @@ export function createAssociations(
   associations: readonly DataAssociation[] | undefined,
   createdBy: Actor | undefined,
   ownerEntityId: EntityId,
-): DataAssociation[] | undefined {
-  if (baseIdOf(typeId) !== SYSTEM_TYPES.GROUP) return associations && [...associations];
+): readonly DataAssociation[] | undefined {
+  if (baseIdOf(typeId) !== SYSTEM_TYPES.GROUP) return associations;
   return stampGroupAdmin(associations, createdBy?.subjectId ?? ownerEntityId);
 }
 
 function stampGroupAdmin(
   associations: readonly DataAssociation[] | undefined,
   creator: EntityId,
-): DataAssociation[] {
+): readonly DataAssociation[] {
   const list = associations ?? [];
   const alreadyAdmin = list.some(
     (a) => isGroupAdminAssociation(a) && a.target.entityId === creator,
   );
-  if (alreadyAdmin) return [...list];
+  if (alreadyAdmin) return list;
   return [
     ...list,
     { kind: 'relationship', label: 'admin', target: { kind: 'entity', entityId: creator } },
