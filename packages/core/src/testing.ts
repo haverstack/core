@@ -10,7 +10,9 @@
  */
 
 import { filterValues } from './filter-values.js';
+import { own } from './own.js';
 import type {
+  DeepReadonly,
   StackAdapter,
   StackRecord,
   StackType,
@@ -128,37 +130,42 @@ export class MemoryAdapter implements StackAdapter {
     return new MemoryAdapter(opts);
   }
 
-  async createRecord(record: StackRecord, opts: JournalOptions = {}) {
+  async createRecord(record: DeepReadonly<StackRecord>, opts: JournalOptions = {}) {
     if (this.records.has(record.id)) {
       throw new StackConflictError(`Record already exists: "${record.id}"`);
     }
-    const stored = { ...record, content: withoutUndefined(record.content) };
+    const owned = own<StackRecord>(record);
+    const stored = { ...owned, content: withoutUndefined(owned.content) };
     this.records.set(record.id, stored);
     this.order.push(record.id);
     this.appendJournal(record.id, opts.journal, stored);
     return stored;
   }
 
-  async importRecord(record: StackRecord, history: RecordHistory) {
+  async importRecord(record: DeepReadonly<StackRecord>, history: DeepReadonly<RecordHistory>) {
     return this.writeImported(record, history);
   }
 
   /** importRecord()'s write, synchronous so the constructor writes a seed the same way. */
-  private writeImported(record: StackRecord, history: RecordHistory): StackRecord {
+  private writeImported(
+    record: DeepReadonly<StackRecord>,
+    history: DeepReadonly<RecordHistory>,
+  ): StackRecord {
     if (this.records.has(record.id)) {
       throw new StackConflictError(`Record already exists: "${record.id}"`);
     }
-    const stored = { ...record, content: withoutUndefined(record.content) };
+    const owned = own<StackRecord>(record);
+    const stored = { ...owned, content: withoutUndefined(owned.content) };
     this.records.set(record.id, stored);
     this.order.push(record.id);
     // Held oldest first, as the writes leave them, whatever order they came in.
     this.versions.set(
       record.id,
-      [...history.versions].sort((a, b) => a.version - b.version),
+      own<RecordVersion[]>(history.versions).sort((a, b) => a.version - b.version),
     );
     this.journals.set(
       record.id,
-      [...history.journal].sort((a, b) => a.seq - b.seq),
+      own<RecordJournalEntry[]>(history.journal).sort((a, b) => a.seq - b.seq),
     );
     return stored;
   }
@@ -677,8 +684,8 @@ export class MemoryAdapter implements StackAdapter {
     return query.limit === undefined ? after : after.slice(0, query.limit);
   }
 
-  async saveType(type: StackType) {
-    this.types.set(type.id, type);
+  async saveType(type: DeepReadonly<StackType>) {
+    this.types.set(type.id, own<StackType>(type));
   }
   async getType(id: TypeId) {
     return this.types.get(id) ?? null;

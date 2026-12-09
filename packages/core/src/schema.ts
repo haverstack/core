@@ -12,7 +12,7 @@
  * the namespaced ID controlled by the app author.
  */
 
-import type { TypeSchema, FieldDef, ScalarFieldKind, Written } from './types/index.js';
+import type { TypeSchema, FieldDef, ScalarFieldKind, DeepReadonly } from './types/index.js';
 import { formatEnumValues } from './validate.js';
 import { sha256Hex } from './hash.js';
 
@@ -24,7 +24,7 @@ import { sha256Hex } from './hash.js';
  * Recursively sort all object keys alphabetically so that two schemas
  * with the same fields in different orders produce the same hash.
  */
-const canonicalizeFieldDef = (def: Written<FieldDef>): unknown => {
+const canonicalizeFieldDef = (def: DeepReadonly<FieldDef>): unknown => {
   if (def.kind === 'array') {
     // `open` carries into the hash and `items` drops out of it, for the
     // reason an object's `properties` does below: an open array accepts
@@ -70,7 +70,7 @@ const canonicalizeFieldDef = (def: Written<FieldDef>): unknown => {
   };
 };
 
-const canonicalizeSchema = (schema: Written<TypeSchema>): unknown => {
+const canonicalizeSchema = (schema: DeepReadonly<TypeSchema>): unknown => {
   return Object.fromEntries(
     Object.keys(schema)
       .sort()
@@ -87,7 +87,7 @@ const canonicalizeSchema = (schema: Written<TypeSchema>): unknown => {
  * Used for drift detection — if two records share a typeId but their
  * schemas hash differently, the schema was mutated without a version bump.
  */
-export const hashSchema = async (schema: Written<TypeSchema>): Promise<string> => {
+export const hashSchema = async (schema: DeepReadonly<TypeSchema>): Promise<string> => {
   return sha256Hex(JSON.stringify(canonicalizeSchema(schema)));
 };
 
@@ -118,7 +118,7 @@ const READ_COMPATIBLE: Record<Exclude<ScalarFieldKind, 'enum'>, ScalarFieldKind[
 // in validate.ts. Past the limit we can't verify compatibility, so we
 // fail closed (treat as incompatible) rather than risk a stack overflow.
 /** Only a container can be open, so this is false for every scalar. */
-const isOpen = (def: Written<FieldDef>): boolean =>
+const isOpen = (def: DeepReadonly<FieldDef>): boolean =>
   (def.kind === 'array' || def.kind === 'object') && def.open === true;
 
 const MAX_COMPATIBILITY_DEPTH = 32;
@@ -128,8 +128,8 @@ const MAX_COMPATIBILITY_DEPTH = 32;
  * into array items and object properties.
  */
 const isFieldCompatible = (
-  candidate: Written<FieldDef>,
-  required: Written<FieldDef>,
+  candidate: DeepReadonly<FieldDef>,
+  required: DeepReadonly<FieldDef>,
   depth: number,
 ): boolean => {
   if (depth > MAX_COMPATIBILITY_DEPTH) return false;
@@ -164,8 +164,8 @@ const isFieldCompatible = (
 };
 
 const isCompatibleAtDepth = (
-  candidateSchema: Written<TypeSchema>,
-  requiredSchema: Written<TypeSchema>,
+  candidateSchema: DeepReadonly<TypeSchema>,
+  requiredSchema: DeepReadonly<TypeSchema>,
   depth: number,
 ): boolean => {
   if (depth > MAX_COMPATIBILITY_DEPTH) return false;
@@ -184,8 +184,8 @@ const isCompatibleAtDepth = (
  * docs/spec/data-model.md § Type compatibility.
  */
 export const isCompatible = (
-  candidateSchema: Written<TypeSchema>,
-  requiredSchema: Written<TypeSchema>,
+  candidateSchema: DeepReadonly<TypeSchema>,
+  requiredSchema: DeepReadonly<TypeSchema>,
 ): boolean => isCompatibleAtDepth(candidateSchema, requiredSchema, 0);
 
 // -------------------------------------------------------
@@ -209,8 +209,8 @@ const MAX_DIFF_DEPTH = 32;
 
 const diffField = (
   path: string,
-  stored: Written<FieldDef>,
-  candidate: Written<FieldDef>,
+  stored: DeepReadonly<FieldDef>,
+  candidate: DeepReadonly<FieldDef>,
   depth: number,
   violations: SchemaDriftViolation[],
 ): void => {
@@ -267,8 +267,8 @@ const diffField = (
 
 const diffFields = (
   prefix: string,
-  stored: Written<TypeSchema>,
-  candidate: Written<TypeSchema>,
+  stored: DeepReadonly<TypeSchema>,
+  candidate: DeepReadonly<TypeSchema>,
   depth: number,
   violations: SchemaDriftViolation[],
 ): void => {
@@ -305,8 +305,8 @@ const diffFields = (
  * docs/spec/data-model.md § Schema drift detection.
  */
 export const diffSchemas = (
-  stored: Written<TypeSchema>,
-  candidate: Written<TypeSchema>,
+  stored: DeepReadonly<TypeSchema>,
+  candidate: DeepReadonly<TypeSchema>,
 ): SchemaDriftViolation[] => {
   const violations: SchemaDriftViolation[] = [];
   diffFields('', stored, candidate, 0, violations);
@@ -318,7 +318,7 @@ export const diffSchemas = (
  * record references, beside its attachment associations. A nested one is
  * validated but is not a reference. See docs/spec/data-model.md § Types.
  */
-export const fileRefFields = (schema: Written<TypeSchema>): string[] =>
+export const fileRefFields = (schema: DeepReadonly<TypeSchema>): string[] =>
   Object.entries(schema)
     .filter(([, def]) => def.kind === 'file-ref')
     .map(([field]) => field);

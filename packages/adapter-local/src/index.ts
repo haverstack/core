@@ -15,6 +15,7 @@
 
 import { dirname, join } from 'path';
 import type {
+  DeepReadonly,
   JournalQuery,
   VersionsQuery,
   RecordJournalEntry,
@@ -135,11 +136,17 @@ export class LocalAdapter implements StackAdapter {
     return this.record.writers;
   }
 
-  async createRecord(record: StackRecord, opts?: JournalOptions): Promise<StackRecord> {
+  async createRecord(
+    record: DeepReadonly<StackRecord>,
+    opts?: JournalOptions,
+  ): Promise<StackRecord> {
     return this.record.createRecord(record, opts);
   }
 
-  async importRecord(record: StackRecord, history: RecordHistory): Promise<StackRecord> {
+  async importRecord(
+    record: DeepReadonly<StackRecord>,
+    history: DeepReadonly<RecordHistory>,
+  ): Promise<StackRecord> {
     return this.record.importRecord(record, history);
   }
 
@@ -254,7 +261,7 @@ export class LocalAdapter implements StackAdapter {
     return this.record.commitMigration(id, toTypeId, content, opts);
   }
 
-  async saveType(type: StackType): Promise<void> {
+  async saveType(type: DeepReadonly<StackType>): Promise<void> {
     return this.record.saveType(type);
   }
 

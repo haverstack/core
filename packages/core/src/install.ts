@@ -21,6 +21,7 @@
 
 import { baseIdOf, hashSchema, parseTypeId } from './schema.js';
 import { sha256Hex } from './hash.js';
+import { own } from './own.js';
 import { sameActions, validateGrant } from './grants.js';
 import { SYSTEM_TYPES } from './types/index.js';
 import type {
@@ -28,6 +29,7 @@ import type {
   AuthorityAssociation,
   BaseId,
   EntityId,
+  GrantAction,
   GrantContent,
   InstallContent,
   InstallRequest,
@@ -293,7 +295,7 @@ function deepFreeze<T>(value: T): T {
 /** A request as an install stores it, holding its own copy of `actions`. */
 export const storedRequest = (r: InstallRequest): RequestedGrant => ({
   baseId: r.baseId,
-  actions: [...r.actions],
+  actions: own<GrantAction[]>(r.actions),
 });
 
 /** Whether two requests ask for the same family and exactly the same actions. */

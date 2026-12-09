@@ -8,14 +8,16 @@ import type {
   GrantAction,
   GrantContent,
   InstallContent,
+  DataAssociation,
+  DeepReadonly,
   StackRecord,
   TypeGrant,
 } from '../src/types/index.js';
 
-// Every array a public input type holds is readonly, so a literal written
-// `as const` is accepted wherever a list is taken. What a Record stores and
-// a call returns stays mutable: an input shared with stored content is its
-// `Written` form. Each case compiles under `pnpm run typecheck`, and runs.
+// Every list a parameter borrows is readonly, so a literal written `as const`
+// is accepted wherever a list is taken; what a store holds and a call returns
+// is owned, and mutable. Each case compiles under `pnpm run typecheck`, and
+// runs.
 
 const OWNER = 'did:key:owner';
 const APP_DID = 'did:key:app';
@@ -146,7 +148,7 @@ describe('a readonly literal is accepted', () => {
   });
 });
 
-describe('stored content stays mutable', () => {
+describe('owned values stay mutable', () => {
   test('a grant input is readonly, the _grant content it writes is not', () => {
     expectTypeOf<TypeGrant['actions']>().toEqualTypeOf<readonly GrantAction[]>();
     expectTypeOf<GrantContent['actions']>().toEqualTypeOf<GrantAction[]>();
@@ -170,5 +172,38 @@ describe('stored content stays mutable', () => {
     expectTypeOf<StoredContentOf<typeof Book.schema>['shelves']>().toEqualTypeOf<
       string[] | undefined
     >();
+  });
+});
+
+describe('taking ownership', () => {
+  test('a store keeps its own copy of the record it is handed', async () => {
+    const adapter = await MemoryAdapter.open({ ownerEntityId: OWNER });
+    const tags = ['a'];
+    const associations: DataAssociation[] = [{ kind: 'tag', label: 'read' }];
+    const handed = {
+      id: 'abcdefghjkmn',
+      typeId: 'com.example.reading/book@1',
+      createdAt: new Date(0),
+      updatedAt: new Date(0),
+      content: { tags },
+      version: 1,
+      associations,
+    } satisfies DeepReadonly<StackRecord>;
+    await adapter.createRecord(handed);
+    tags.push('b');
+    associations.push({ kind: 'tag', label: 'later' });
+    const kept = await adapter.getRecord(handed.id);
+    expect(kept!.content).toEqual({ tags: ['a'] });
+    expect(kept!.associations).toEqual([{ kind: 'tag', label: 'read' }]);
+  });
+
+  test('DeepReadonly keeps tuples, dates and byte arrays as they are', () => {
+    expectTypeOf<DeepReadonly<[string, number[]]>>().toEqualTypeOf<
+      readonly [string, readonly number[]]
+    >();
+    expectTypeOf<DeepReadonly<{ at: Date; bytes: Uint8Array }>>().toEqualTypeOf<{
+      readonly at: Date;
+      readonly bytes: Uint8Array;
+    }>();
   });
 });

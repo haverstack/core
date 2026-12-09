@@ -2,6 +2,7 @@
  * The storage adapter interfaces and the per-call options Stack hands them.
  */
 
+import type { DeepReadonly } from './deep-readonly.js';
 import type {
   Association,
   AssociationEdit,
@@ -174,7 +175,7 @@ export interface StackRecordAdapter {
    * constraint or equivalent); Stack itself doesn't pre-check, so a raw
    * adapter that skips this enforces nothing.
    */
-  createRecord(record: StackRecord, opts?: JournalOptions): Promise<StackRecord>;
+  createRecord(record: DeepReadonly<StackRecord>, opts?: JournalOptions): Promise<StackRecord>;
   getRecord(id: RecordId): Promise<StackRecord | null>;
   /**
    * createRecord() for a record with a past: written exactly as given, beside
@@ -182,7 +183,10 @@ export interface StackRecordAdapter {
    * appends no entry of its own. Optional: a stack whose adapter lacks it
    * cannot be copied into. See docs/spec/portability.md § Writing history.
    */
-  importRecord?(record: StackRecord, history: RecordHistory): Promise<StackRecord>;
+  importRecord?(
+    record: DeepReadonly<StackRecord>,
+    history: DeepReadonly<RecordHistory>,
+  ): Promise<StackRecord>;
 
   /**
    * Merge a content patch, one level deep, into the content as it stands
@@ -296,7 +300,7 @@ export interface StackRecordAdapter {
   ): Promise<StackRecord>;
 
   // Types
-  saveType(type: StackType): Promise<void>;
+  saveType(type: DeepReadonly<StackType>): Promise<void>;
   getType(id: TypeId): Promise<StackType | null>;
   listTypes(): Promise<StackType[]>;
 

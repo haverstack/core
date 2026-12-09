@@ -17,6 +17,7 @@
  * Apps should never talk to a StackAdapter directly.
  */
 
+import { own } from '../own.js';
 import { generateId, generateIdForTimestamp } from '../id.js';
 import {
   hashSchema,
@@ -86,7 +87,7 @@ import type {
   JournalQuery,
   VersionsQuery,
   RecordJournalEntry,
-  Written,
+  DeepReadonly,
 } from '../types/index.js';
 
 import {
@@ -329,7 +330,9 @@ export class Stack implements StackClient {
    * onto the row itself, so the record in hand is authoritative — and it
    * carries `appId`, which ActorOptions has no field for.
    */
-  private static createActor(record: StackRecord): ChangeActor | undefined {
+  private static createActor(
+    record: Pick<StackRecord, 'updatedBy' | 'appId'>,
+  ): ChangeActor | undefined {
     if (!record.updatedBy) return undefined;
     return { ...record.updatedBy, ...(record.appId !== undefined && { appId: record.appId }) };
   }
@@ -504,7 +507,7 @@ export class Stack implements StackClient {
     });
   }
 
-  collection<S extends Written<TypeSchema>>(handle: TypeHandle<S>): Collection<ContentOf<S>> {
+  collection<S extends DeepReadonly<TypeSchema>>(handle: TypeHandle<S>): Collection<ContentOf<S>> {
     this.assertOpen();
     return createCollection(this, this.migrations, handle, () => this.listTypes());
   }
@@ -572,9 +575,8 @@ export class Stack implements StackClient {
       baseId: parsed.baseId,
       version: parsed.version,
       name,
-      // The stored copy, whose lists are its own: the one place a written
-      // schema becomes a stored one.
-      schema: structuredClone(schema) as TypeSchema,
+      // Cached and returned, so the Stack keeps its own copy.
+      schema: own<TypeSchema>(schema),
       schemaHash,
       createdAt: existing?.createdAt ?? new Date(),
       ...(migratesFrom && { migratesFrom }),
@@ -602,7 +604,10 @@ export class Stack implements StackClient {
    * Check whether a record's type is compatible with a required schema.
    * Useful for duck-typed consumption across types.
    */
-  async typeIsCompatible(typeId: TypeId, requiredSchema: Written<TypeSchema>): Promise<boolean> {
+  async typeIsCompatible(
+    typeId: TypeId,
+    requiredSchema: DeepReadonly<TypeSchema>,
+  ): Promise<boolean> {
     this.assertOpen();
     const type = await this.getTypeCached(typeId);
     if (!type) return false;
@@ -792,7 +797,7 @@ export class Stack implements StackClient {
     // it supplied an id: a destination a caller names has to exist.
     if (opts.parentId !== undefined) await assertParentExists(this.readRecord, id, opts.parentId);
 
-    const record: StackRecord = {
+    const record: DeepReadonly<StackRecord> = {
       id,
       typeId,
       createdAt,
@@ -807,8 +812,8 @@ export class Stack implements StackClient {
       // than taken: stamping it here keeps "absent means an unscoped write"
       // true of version 1 as it is of every later version.
       ...(createdBy && { createdBy, updatedBy: createdBy }),
-      ...(opts.permissions?.length && { permissions: [...opts.permissions] }),
-      ...(associations?.length && { associations: [...associations] }),
+      ...(opts.permissions?.length && { permissions: opts.permissions }),
+      ...(associations?.length && { associations }),
       ...(opts.unlisted && { unlistedAt: createdAt }),
     };
 

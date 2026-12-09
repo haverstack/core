@@ -65,7 +65,7 @@ import type {
   TypeId,
   Unsubscribe,
   TypeSchema,
-  Written,
+  DeepReadonly,
 } from '../types/index.js';
 import {
   StackNotFoundError,
@@ -208,7 +208,7 @@ export class ScopedStack implements StackClient {
     }
   }
 
-  collection<S extends Written<TypeSchema>>(handle: TypeHandle<S>): Collection<ContentOf<S>> {
+  collection<S extends DeepReadonly<TypeSchema>>(handle: TypeHandle<S>): Collection<ContentOf<S>> {
     this.assertStackOpen();
     return createCollection(this, this.migrations, handle, () => this.stack.listTypes());
   }
@@ -1075,7 +1075,10 @@ export class ScopedStack implements StackClient {
   }
 
   /** Open to every requester, as getType() is. */
-  async typeIsCompatible(typeId: TypeId, requiredSchema: Written<TypeSchema>): Promise<boolean> {
+  async typeIsCompatible(
+    typeId: TypeId,
+    requiredSchema: DeepReadonly<TypeSchema>,
+  ): Promise<boolean> {
     await this.#begin();
     return this.stack.typeIsCompatible(typeId, requiredSchema);
   }

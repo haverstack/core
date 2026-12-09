@@ -28,7 +28,7 @@ import type {
   AuthorityAssociation,
   DataAssociation,
   TypeSchema,
-  Written,
+  DeepReadonly,
 } from '../src/types/index.js';
 
 const OWNER = 'owner-123';
@@ -1101,7 +1101,7 @@ describe('content filter and sort typing', () => {
   });
 
   test('an untyped handle takes any path and sort field', () => {
-    const ok: CollectionQuery<ContentOf<Written<TypeSchema>>> = {
+    const ok: CollectionQuery<ContentOf<DeepReadonly<TypeSchema>>> = {
       filter: { content: { anything: 1, 'a.b': 'x' }, contentPresent: ['q.r'] },
       sort: { contentField: 'x' },
     };

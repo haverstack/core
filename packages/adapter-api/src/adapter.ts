@@ -26,6 +26,7 @@
 
 import { StackError } from '@haverstack/core';
 import type {
+  DeepReadonly,
   JournalQuery,
   VersionsQuery,
   RecordJournalEntry,
@@ -524,7 +525,7 @@ export class APIAdapter implements StackAdapter {
   // Records
   // -------------------------------------------------------
 
-  async createRecord(record: StackRecord): Promise<StackRecord> {
+  async createRecord(record: DeepReadonly<StackRecord>): Promise<StackRecord> {
     return this.requestRecord('POST', '/records', record);
   }
 
@@ -817,7 +818,7 @@ export class APIAdapter implements StackAdapter {
   // Types
   // -------------------------------------------------------
 
-  async saveType(type: StackType): Promise<void> {
+  async saveType(type: DeepReadonly<StackType>): Promise<void> {
     await this.request<void>('POST', '/types', type);
   }
 

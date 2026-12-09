@@ -16,6 +16,7 @@
  */
 
 import type {
+  DeepReadonly,
   JournalQuery,
   VersionsQuery,
   RecordJournalEntry,
@@ -97,11 +98,14 @@ export abstract class SharedSqlRecordAdapter implements StackRecordAdapter {
   // Records
   // -------------------------------------------------------
 
-  createRecord(record: StackRecord, opts?: JournalOptions): Promise<StackRecord> {
+  createRecord(record: DeepReadonly<StackRecord>, opts?: JournalOptions): Promise<StackRecord> {
     return this.record.createRecord(record, opts);
   }
 
-  importRecord(record: StackRecord, history: RecordHistory): Promise<StackRecord> {
+  importRecord(
+    record: DeepReadonly<StackRecord>,
+    history: DeepReadonly<RecordHistory>,
+  ): Promise<StackRecord> {
     return this.record.importRecord(record, history);
   }
 
@@ -188,7 +192,7 @@ export abstract class SharedSqlRecordAdapter implements StackRecordAdapter {
   // Types
   // -------------------------------------------------------
 
-  saveType(type: StackType): Promise<void> {
+  saveType(type: DeepReadonly<StackType>): Promise<void> {
     return this.record.saveType(type);
   }
 

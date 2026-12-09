@@ -4,7 +4,7 @@
 
 import type { Grantee } from './associations.js';
 import type { TypeId, BaseId, FileId, AppId, EntityId } from './ids.js';
-import type { Written } from './written.js';
+import type { DeepReadonly } from './deep-readonly.js';
 
 /**
  * Content for _entity records: a stack-local profile card *about* a DID,
@@ -108,7 +108,7 @@ export type GrantContent = {
  * they act on — the type-level counterpart of the `AuthorityAssociation`
  * `editAccess()` takes beside a record id.
  */
-export type TypeGrant = Written<Omit<GrantContent, 'baseId'>>;
+export type TypeGrant = DeepReadonly<Omit<GrantContent, 'baseId'>>;
 
 /**
  * A type-level grant an install holds for each of its app's keys, as stored.
@@ -117,7 +117,7 @@ export type TypeGrant = Written<Omit<GrantContent, 'baseId'>>;
 export type RequestedGrant = Omit<GrantContent, 'grantee'>;
 
 /** One type-level grant an app's manifest asks for. See docs/spec/apps.md. */
-export type InstallRequest = Written<RequestedGrant>;
+export type InstallRequest = DeepReadonly<RequestedGrant>;
 
 /**
  * Content for _install records: what the owner approved of an app's

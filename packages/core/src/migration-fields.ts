@@ -16,7 +16,7 @@
  * writes. See docs/spec/data-model.md § Migration fields.
  */
 
-import type { FieldDef, TypeSchema, Written } from './types/index.js';
+import type { FieldDef, TypeSchema, DeepReadonly } from './types/index.js';
 import { validateContent } from './validate.js';
 
 // -------------------------------------------------------
@@ -358,8 +358,8 @@ const carryProblem = (
  */
 export const fieldOrigins = (
   fields: DeclaredFields,
-  from: Written<TypeSchema>,
-  to: Written<TypeSchema>,
+  from: DeepReadonly<TypeSchema>,
+  to: DeepReadonly<TypeSchema>,
 ): ResolvedOrigins | string => {
   for (const [field, origin] of Object.entries(fields)) {
     const at = `"${field}": ${describe(origin)}`;

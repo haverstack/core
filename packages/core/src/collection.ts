@@ -58,7 +58,7 @@ import type {
   SubscribeOptions,
   Unsubscribe,
   TypeSchema,
-  Written,
+  DeepReadonly,
 } from './types/index.js';
 
 // -------------------------------------------------------
@@ -347,7 +347,7 @@ const decodeContentCursor = (
  * the app's own process filled. `listTypes` names the family's versions,
  * which `StackClient` does not offer.
  */
-export const createCollection = <S extends Written<TypeSchema>>(
+export const createCollection = <S extends DeepReadonly<TypeSchema>>(
   client: StackClient,
   registry: MigrationRegistry,
   handle: TypeHandle<S>,

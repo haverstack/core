@@ -13,7 +13,7 @@
 
 import { StackBadRequestError, StackMigrationError } from './errors.js';
 import { lineageProblem, parseTypeId } from './schema.js';
-import type { BaseId, TypeId, TypeSchema, Written } from './types/index.js';
+import type { BaseId, TypeId, TypeSchema, DeepReadonly } from './types/index.js';
 import { applyFields, fieldOrigins, migrationBuilder, recordOrigins } from './migration-fields.js';
 import type { DeclaredFields, MigrationBuilder } from './migration-fields.js';
 
@@ -69,13 +69,13 @@ type ContentAs<S> = string extends keyof S
  * is present, any other may be absent, and a list is readonly. See
  * docs/spec/data-model.md § Type handles.
  */
-export type ContentOf<S extends Written<TypeSchema>> = ContentAs<S>;
+export type ContentOf<S extends DeepReadonly<TypeSchema>> = ContentAs<S>;
 
 /**
  * Content `C` as a read returns it: an enum may hold a value the handle
  * does not list, since an enum can widen in place, and a list is mutable.
  * Never flattens `C`, so an app that names its content with an `interface`
- * keeps that name. See docs/spec.md § Written and stored shapes.
+ * keeps that name. See docs/spec.md § Owned and borrowed lists.
  */
 export type StoredContent<C> = C extends string
   ? string extends C
@@ -88,7 +88,7 @@ export type StoredContent<C> = C extends string
       : C;
 
 /** `ContentOf`, as a read returns it. */
-export type StoredContentOf<S extends Written<TypeSchema>> = StoredContent<ContentOf<S>>;
+export type StoredContentOf<S extends DeepReadonly<TypeSchema>> = StoredContent<ContentOf<S>>;
 
 // -------------------------------------------------------
 // The handle
@@ -99,7 +99,7 @@ export type StoredContentOf<S extends Written<TypeSchema>> = StoredContent<Conte
  * data, so a manifest can carry it as written. See docs/spec/data-model.md
  * § Type handles.
  */
-export type TypeHandle<S extends Written<TypeSchema> = Written<TypeSchema>> = {
+export type TypeHandle<S extends DeepReadonly<TypeSchema> = DeepReadonly<TypeSchema>> = {
   readonly id: TypeId;
   readonly baseId: BaseId;
   readonly name: string;
@@ -114,7 +114,7 @@ export type TypeHandle<S extends Written<TypeSchema> = Written<TypeSchema>> = {
  * one version: `Book.baseId` is the argument a call about the whole family
  * takes.
  */
-export const typeHandle = <const S extends Written<TypeSchema>>({
+export const typeHandle = <const S extends DeepReadonly<TypeSchema>>({
   id,
   name,
   schema,
@@ -167,7 +167,7 @@ export type Migration<From = Record<string, unknown>, To = Record<string, unknow
  * before any record is written. Within a family, `to` must name `from` as
  * its `migratesFrom`. See docs/spec/data-model.md § Migration fields.
  */
-export const migration = <F extends Written<TypeSchema>, T extends Written<TypeSchema>>(
+export const migration = <F extends DeepReadonly<TypeSchema>, T extends DeepReadonly<TypeSchema>>(
   from: TypeHandle<F>,
   to: TypeHandle<T>,
   declare: (

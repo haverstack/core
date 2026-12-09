@@ -35,7 +35,7 @@ import type {
   Unsubscribe,
   VersionsQuery,
   TypeSchema,
-  Written,
+  DeepReadonly,
 } from '../types/index.js';
 import type { ContentOf, Migration, TypeHandle } from '../type-handle.js';
 import type { Collection } from '../collection.js';
@@ -197,7 +197,7 @@ export type DefineTypeOptions = {
   id: TypeId;
   name: string;
   /** A handle's `schema` is accepted as written, readonly members and all. */
-  schema: Written<TypeSchema>;
+  schema: DeepReadonly<TypeSchema>;
   migratesFrom?: TypeId;
 };
 
@@ -218,7 +218,7 @@ export interface StackClient {
    * handle's `migratesFrom` has no migration passed to `Stack.open()`.
    * See docs/spec/data-model.md § Type handles.
    */
-  collection<S extends Written<TypeSchema>>(handle: TypeHandle<S>): Collection<ContentOf<S>>;
+  collection<S extends DeepReadonly<TypeSchema>>(handle: TypeHandle<S>): Collection<ContentOf<S>>;
   create<T extends Record<string, unknown> = Record<string, unknown>>(
     typeId: TypeId,
     content: T,
@@ -329,7 +329,7 @@ export interface StackClient {
   getType(id: TypeId): Promise<StackType | null>;
   listTypes(): Promise<StackType[]>;
   /** Whether `typeId`'s schema satisfies `requiredSchema`, for duck-typed reads across types. */
-  typeIsCompatible(typeId: TypeId, requiredSchema: Written<TypeSchema>): Promise<boolean>;
+  typeIsCompatible(typeId: TypeId, requiredSchema: DeepReadonly<TypeSchema>): Promise<boolean>;
   /**
    * Every blob the store holds, `fileId` ascending — present when it can
    * be answered. Under `ScopedStack`, the owner acting alone only.

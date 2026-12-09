@@ -129,7 +129,7 @@ export type {
   Unsubscribe,
   StackType,
   TypeSchema,
-  Written,
+  DeepReadonly,
   FieldDef,
   ScalarFieldDef,
   EnumFieldDef,

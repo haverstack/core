@@ -25,17 +25,15 @@ The spec is split into focused documents:
 | [Wire format](./spec/wire-format.md)          | The HTTP API stack servers implement and `adapter-api` consumes              |
 | [Change feed](./spec/change-feed.md)          | The wire encoding of the change events above — `GET /changes` over SSE       |
 
-## Written and stored shapes
+## Owned and borrowed lists
 
-**Every list in a written shape is `readonly`; every list in a stored shape is mutable.** A written shape is what a call takes: an option, a verb's argument, a manifest, a query, a subscription filter, an adapter method's parameter. A list written `as const` is therefore accepted wherever one is taken. A stored shape is what a Record holds and what a call computes and returns.
+**A list is mutable only where its holder owns it.** A Record or Type a store holds owns its lists, and so does the caller of a call that returns a fresh value. Every other list is borrowed and `readonly`: every parameter — of the public API, an adapter method, a wire request body — and any return that may hand back its argument's own list, as `filterValues()` does. A list written `as const` is therefore accepted wherever one is taken, and nothing borrowed is ever changed by its borrower.
 
-**Each shape is defined once, and its other form is derived from that definition.** No form is written by hand beside another. A stored shape's written form is `Written<T>`: `T` with every array readonly, at every depth, to which every stored value is assignable. `grantType()` takes a `TypeGrant`, `Written<Omit<GrantContent, 'baseId'>>`; a manifest's `InstallRequest` is `Written<RequestedGrant>`; `defineType()` takes a `Written<TypeSchema>`. Typed content is defined by its schema, and both forms derive from it: `ContentOf<S>` as a write supplies it, and `StoredContentOf<S>` as a read returns it, which also admits enum values the handle does not list (see [Data model § Type handles](./spec/data-model.md#type-handles)). A shape that is only ever written, such as `AppManifest`, `RecordFilter` or `Reach`, has nothing to derive from and spells its lists `readonly`.
+**Keeping a borrowed value takes ownership of it, with `own()`.** `own<T>(value)` is a deep copy typed as the owned `T`, so no later change by the lender reaches what is kept. A store keeps the record `createRecord()` hands it this way, and the Stack its cached Type. For a typed field the compiler asks for the copy, since a readonly list does not assign to a mutable one. An adapter that serializes what it is handed keeps no reference, so serializing is its copy.
 
-There are exactly two derivations, one each way. `Written<T>` derives a written form from a stored shape. `StoredContent<C>` derives the stored form of typed content from its written form, because a write's enum is narrower than a read's and the narrower type cannot be recovered from the wider one.
+**A shape is defined once, as owned.** Where a parameter spells a list itself it writes `readonly E[]`; where it takes a named shape it takes `DeepReadonly<T>`, never a second, readonly definition beside `T`. `DeepReadonly<T>` is `T` with every member readonly at every depth; tuples keep their positions, and dates and byte arrays pass through. `createRecord()` takes a `DeepReadonly<StackRecord>`, `defineType()` a `DeepReadonly<TypeSchema>`, `grantType()` a `TypeGrant`, which is `DeepReadonly<Omit<GrantContent, 'baseId'>>`.
 
-A wire request body is a written shape like any other: `WireAuthTokenRequest.delegationChain` is readonly. A parsed response is a stored one.
-
-Storing a written value copies it. Where a typed field is stored — associations, permissions, a grant's actions, a schema — the compiler asks for the copy, since a readonly list does not assign to a mutable one. Content reaches an adapter as an untyped object, and the adapter's own serialization is its copy.
+Typed content is the one shape defined by something else: its schema. `ContentOf<S>` is what a write supplies, and is borrowed; `StoredContentOf<S>`, `StoredContent<ContentOf<S>>`, is what a read returns, and is owned, and also admits enum values the handle does not list (see [Data model § Type handles](./spec/data-model.md#type-handles)). The owned form derives from the borrowed one here because a write's enum is narrower than a read's, and the narrower type cannot be recovered from the wider one.
 
 ## Stack initialization
 

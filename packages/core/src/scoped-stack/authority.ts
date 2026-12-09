@@ -46,13 +46,13 @@ import type {
   RecordVerb,
   VerifiedDelegation,
   StackRecord,
-  Written,
+  DeepReadonly,
   TypeId,
 } from '../types/index.js';
 import type { Stack } from '../stack/stack.js';
 
 /** What a fence or reshare decision reads: reach, plus a `_group`'s roster. */
-export type GatedRecord = ReachedRecord & Written<Pick<StackRecord, 'associations'>>;
+export type GatedRecord = ReachedRecord & DeepReadonly<Pick<StackRecord, 'associations'>>;
 
 /**
  * How each side of a request reads a grant. The subject is the entity a

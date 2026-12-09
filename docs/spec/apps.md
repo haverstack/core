@@ -14,7 +14,7 @@ type AppManifest = {
 };
 
 type RequestedGrant = { baseId: BaseId; actions: GrantAction[] }; // a grant without its grantee, as stored
-type InstallRequest = Written<RequestedGrant>;
+type InstallRequest = DeepReadonly<RequestedGrant>;
 
 const plan = await stack.planInstall(manifest, { did: appDid });
 // …show the plan to the owner…

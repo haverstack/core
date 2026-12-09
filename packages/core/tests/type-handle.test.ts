@@ -5,7 +5,7 @@ import { migration, typeHandle } from '../src/type-handle.js';
 import type { ContentOf, StoredContentOf, UnlistedValue } from '../src/type-handle.js';
 import { StackBadRequestError, StackMigrationError } from '../src/errors.js';
 import type { DeclaredFields, MigrationBuilder } from '../src/migration-fields.js';
-import type { TypeId, TypeSchema, Written } from '../src/types/index.js';
+import type { TypeId, TypeSchema, DeepReadonly } from '../src/types/index.js';
 
 const OWNER = 'owner-123';
 
@@ -201,7 +201,7 @@ describe('typeHandle()', () => {
   });
 });
 
-const handle = <const S extends Written<TypeSchema>>(
+const handle = <const S extends DeepReadonly<TypeSchema>>(
   version: number,
   schema: S,
   migratesFrom?: TypeId,
@@ -337,7 +337,7 @@ describe('migration()', () => {
       count: { kind: 'number' },
       meta: { kind: 'object', properties: { a: { kind: 'string' } } },
     });
-    const at = (schema: Written<TypeSchema>) => handle(2, schema, V1.id);
+    const at = (schema: DeepReadonly<TypeSchema>) => handle(2, schema, V1.id);
     // Untyped fields, as a caller the compiler cannot see would write them:
     // these pin the checks migration() makes at runtime.
     type Declare = (
