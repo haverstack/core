@@ -212,8 +212,8 @@ async function checkAttachmentMimeType(stack: Stack, content: AttachmentContent)
  */
 export async function checkAttachmentAssociationPointers(
   read: RecordResolver,
-  associations: Association[] | undefined,
-  stored: Association[] = [],
+  associations: readonly Association[] | undefined,
+  stored: readonly Association[] = [],
 ): Promise<void> {
   const pointed = (associations ?? []).flatMap((association) =>
     association.kind === 'attachment' &&
@@ -263,7 +263,10 @@ export async function checkAttachmentAssociationPointers(
  * permission, so it binds the stack owner too.
  * See docs/spec/identity.md § Group.
  */
-export function assertGroupAdminRemains(record: StackRecord, next: DataAssociation[]): void {
+export function assertGroupAdminRemains(
+  record: StackRecord,
+  next: readonly DataAssociation[],
+): void {
   if (!isGroupRecord(record)) return;
   if (hasGroupAdmin(next)) return;
   throw new StackConflictError(

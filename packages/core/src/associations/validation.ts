@@ -277,7 +277,7 @@ export function granteeErrors(
 export function assertDataAssociations(
   associations: readonly Association[],
   surface: string,
-): asserts associations is DataAssociation[] {
+): asserts associations is readonly DataAssociation[] {
   const authority = associations.find((a) => namesKind(a) && isAuthorityAssociation(a));
   if (!authority) return;
   throw new StackBadRequestError(
@@ -294,7 +294,7 @@ export function assertDataAssociations(
 export function assertAuthorityAssociations(
   permissions: readonly Association[],
   surface: string,
-): asserts permissions is AuthorityAssociation[] {
+): asserts permissions is readonly AuthorityAssociation[] {
   const data = permissions.find((a) => namesKind(a) && !isAuthorityAssociation(a));
   if (!data) return;
   throw new StackBadRequestError(
@@ -310,7 +310,7 @@ export function assertAuthorityAssociations(
  * refused rather than collapsed. See docs/spec/data-model.md § Associations.
  */
 export function validateAssociations(
-  associations: Association[] | undefined,
+  associations: readonly Association[] | undefined,
   path = 'associations',
 ): ValidationError[] {
   const list = associations ?? [];
@@ -321,7 +321,7 @@ export function validateAssociations(
 }
 
 /** Each element naming an identity an earlier element already named. */
-function duplicateIdentityErrors(list: Association[], path: string): ValidationError[] {
+function duplicateIdentityErrors(list: readonly Association[], path: string): ValidationError[] {
   return list.flatMap((a, i) =>
     list.slice(0, i).some((b) => associationEqual(a, b))
       ? [
@@ -344,7 +344,7 @@ export function assertAssociationEdits(
   changes: unknown,
   surface: string,
   half: 'data' | 'authority',
-): asserts changes is AssociationEdit[] {
+): asserts changes is readonly AssociationEdit[] {
   if (!Array.isArray(changes) || changes.length === 0) {
     throw new StackValidationError(
       [{ path: 'changes', message: `${surface} names at least one change.` }],
@@ -374,7 +374,7 @@ export function assertAssociationEdits(
   });
   if (errors.length > 0) throw new StackValidationError(errors, ARGUMENTS_INVALID);
 
-  const associations = (changes as AssociationEdit[]).map((c) => c.association);
+  const associations = (changes as readonly AssociationEdit[]).map((c) => c.association);
   if (half === 'data') assertDataAssociations(associations, surface);
   else assertAuthorityAssociations(associations, surface);
 

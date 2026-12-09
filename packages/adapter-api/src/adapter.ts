@@ -26,6 +26,7 @@
 
 import { StackError } from '@haverstack/core';
 import type {
+  DeepReadonly,
   JournalQuery,
   VersionsQuery,
   RecordJournalEntry,
@@ -524,7 +525,7 @@ export class APIAdapter implements StackAdapter {
   // Records
   // -------------------------------------------------------
 
-  async createRecord(record: StackRecord): Promise<StackRecord> {
+  async createRecord(record: DeepReadonly<StackRecord>): Promise<StackRecord> {
     return this.requestRecord('POST', '/records', record);
   }
 
@@ -672,7 +673,7 @@ export class APIAdapter implements StackAdapter {
 
   async editAssociations(
     id: RecordId,
-    edits: AssociationEdit[],
+    edits: readonly AssociationEdit[],
     opts: IfVersionOptions = {},
   ): Promise<StackRecord> {
     return this.writeAspect('POST', id, 'associations', { changes: edits }, opts);
@@ -680,7 +681,7 @@ export class APIAdapter implements StackAdapter {
 
   async setAssociations(
     id: RecordId,
-    associations: DataAssociation[],
+    associations: readonly DataAssociation[],
     opts: IfVersionOptions = {},
   ): Promise<StackRecord> {
     return this.writeAspect('PUT', id, 'associations', { associations }, opts);
@@ -688,7 +689,7 @@ export class APIAdapter implements StackAdapter {
 
   async editAccess(
     id: RecordId,
-    edits: AssociationEdit[],
+    edits: readonly AssociationEdit[],
     opts: IfVersionOptions = {},
   ): Promise<StackRecord> {
     return this.writeAspect('POST', id, 'permissions', { changes: edits }, opts);
@@ -696,7 +697,7 @@ export class APIAdapter implements StackAdapter {
 
   async setAccess(
     id: RecordId,
-    permissions: AuthorityAssociation[],
+    permissions: readonly AuthorityAssociation[],
     opts: IfVersionOptions = {},
   ): Promise<StackRecord> {
     return this.writeAspect('PUT', id, 'permissions', { permissions }, opts);
@@ -817,7 +818,7 @@ export class APIAdapter implements StackAdapter {
   // Types
   // -------------------------------------------------------
 
-  async saveType(type: StackType): Promise<void> {
+  async saveType(type: DeepReadonly<StackType>): Promise<void> {
     await this.request<void>('POST', '/types', type);
   }
 

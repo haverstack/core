@@ -4,6 +4,7 @@
 
 import type { Grantee } from './associations.js';
 import type { TypeId, BaseId, FileId, AppId, EntityId } from './ids.js';
+import type { DeepReadonly } from './deep-readonly.js';
 
 /**
  * Content for _entity records: a stack-local profile card *about* a DID,
@@ -93,28 +94,30 @@ export type GrantAction = (typeof GRANT_ACTIONS)[number];
 export type GrantGrantee = Grantee | { kind: 'authenticated' };
 
 /**
- * What `Stack.grantType()` and `Stack.revokeType()` take beside the type they act
- * on — the type-level counterpart of the `AuthorityAssociation`
- * `editAccess()` takes beside a record id.
+ * Content for _grant records: who may do what to the type family it is
+ * pinned to — a bare baseId, never a versioned TypeId.
  */
-export type TypeGrant = {
+export type GrantContent = {
+  baseId: BaseId;
   actions: GrantAction[];
   grantee: GrantGrantee;
 };
 
 /**
- * Content for _grant records: a TypeGrant pinned to the type family it
- * applies to — a bare baseId, never a versioned TypeId.
+ * What `Stack.grantType()` and `Stack.revokeType()` take beside the family
+ * they act on — the type-level counterpart of the `AuthorityAssociation`
+ * `editAccess()` takes beside a record id.
  */
-export type GrantContent = TypeGrant & {
-  baseId: BaseId;
-};
+export type TypeGrant = DeepReadonly<Omit<GrantContent, 'baseId'>>;
 
 /**
- * One type-level grant an app's manifest asks for. No grantee: the app's
- * own keys are who it reaches. See docs/spec/apps.md.
+ * A type-level grant an install holds for each of its app's keys, as stored.
+ * No grantee: the app's own keys are who it reaches. See docs/spec/apps.md.
  */
-export type InstallRequest = Omit<GrantContent, 'grantee'>;
+export type RequestedGrant = Omit<GrantContent, 'grantee'>;
+
+/** One type-level grant an app's manifest asks for. See docs/spec/apps.md. */
+export type InstallRequest = DeepReadonly<RequestedGrant>;
 
 /**
  * Content for _install records: what the owner approved of an app's
@@ -133,8 +136,8 @@ export type InstallContent = {
    * they name are claimed by this install and by no other.
    */
   defines: TypeId[];
-  /** The grants each of the app's keys holds. */
-  requests: InstallRequest[];
+  /** The grants each of the app's keys holds: the approved `InstallRequest`s. */
+  requests: RequestedGrant[];
 };
 
 /** Content for _attachment records — one per upload, tracks file metadata. */

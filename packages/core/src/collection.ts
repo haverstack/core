@@ -32,7 +32,7 @@ import type {
   DeleteResult,
   StackClient,
 } from './stack/client.js';
-import type { ContentOf, ReadonlyTypeSchema, TypeHandle, UnlistedValue } from './type-handle.js';
+import type { ContentOf, StoredContent, TypeHandle } from './type-handle.js';
 import {
   translateArm,
   translateSortKey,
@@ -57,26 +57,13 @@ import type {
   StackRecord,
   SubscribeOptions,
   Unsubscribe,
+  TypeSchema,
+  DeepReadonly,
 } from './types/index.js';
 
 // -------------------------------------------------------
 // Types
 // -------------------------------------------------------
-
-/**
- * Content `C` as a read returns it: an enum may hold a value the handle
- * does not list, since an enum can widen in place. Never flattens `C`, so
- * an app that names its content with an `interface` keeps that name.
- */
-export type StoredContent<C> = C extends string
-  ? string extends C
-    ? C
-    : C | UnlistedValue
-  : C extends readonly (infer I)[]
-    ? StoredContent<I>[]
-    : C extends object
-      ? { [K in keyof C]: StoredContent<C[K]> }
-      : C;
 
 /**
  * The `contentPatch` content `C` accepts: every field optional, and `null`
@@ -182,7 +169,7 @@ export type CollectionQuery<C> = Omit<StackQuery, 'filter' | 'presentAt' | 'sort
     'typeId' | 'baseId' | 'includeDeleted' | 'content' | 'contentPresent' | 'contentByType'
   > & {
     content?: { [E in FieldEntry<C, '', 5> as E[0]]?: E[1] | null };
-    contentPresent?: ContentPathOf<C>[];
+    contentPresent?: readonly ContentPathOf<C>[];
   };
   sort?:
     | { field: NativeSortField; contentField?: never; direction?: 'asc' | 'desc' }
@@ -240,22 +227,22 @@ export interface Collection<C> {
   ): Promise<CollectionRecord<C>>;
   editAssociations(
     id: RecordId,
-    edits: AssociationEdit[],
+    edits: readonly AssociationEdit[],
     opts?: IfVersionOptions,
   ): Promise<CollectionRecord<C>>;
   setAssociations(
     id: RecordId,
-    associations: DataAssociation[],
+    associations: readonly DataAssociation[],
     opts?: IfVersionOptions,
   ): Promise<CollectionRecord<C>>;
   editAccess(
     id: RecordId,
-    edits: AssociationEdit[],
+    edits: readonly AssociationEdit[],
     opts?: IfVersionOptions,
   ): Promise<CollectionRecord<C>>;
   setAccess(
     id: RecordId,
-    permissions: AuthorityAssociation[],
+    permissions: readonly AuthorityAssociation[],
     opts?: IfVersionOptions,
   ): Promise<CollectionRecord<C>>;
   delete(id: RecordId, opts?: DeleteRecordOptions): Promise<DeleteResult>;
@@ -360,7 +347,7 @@ const decodeContentCursor = (
  * the app's own process filled. `listTypes` names the family's versions,
  * which `StackClient` does not offer.
  */
-export const createCollection = <S extends ReadonlyTypeSchema>(
+export const createCollection = <S extends DeepReadonly<TypeSchema>>(
   client: StackClient,
   registry: MigrationRegistry,
   handle: TypeHandle<S>,

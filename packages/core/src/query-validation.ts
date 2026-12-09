@@ -16,6 +16,7 @@
  * See docs/spec/data-model.md § Capability-gated filters.
  */
 
+import { filterValues } from './filter-values.js';
 import { ARGUMENTS_INVALID, StackBadRequestError, StackValidationError } from './errors.js';
 import { familyIdProblem, parseTypeId } from './schema.js';
 import { targetErrors } from './associations/validation.js';
@@ -451,9 +452,11 @@ export function assertFamilyId(baseId: unknown, surface: string): void {
  * against registered families, so a TypeId there would match nothing and
  * say nothing. See docs/spec/data-model.md § Filter.
  */
-export function assertValidBaseIdFilter(filter: { baseId?: string | string[] } | undefined): void {
+export function assertValidBaseIdFilter(
+  filter: { baseId?: string | readonly string[] } | undefined,
+): void {
   if (filter?.baseId === undefined) return;
-  const errors = (Array.isArray(filter.baseId) ? filter.baseId : [filter.baseId])
+  const errors = filterValues(filter.baseId)
     .map((b) => familyIdProblem(b, 'filter.baseId'))
     .filter((m): m is string => m !== null)
     .map((message) => ({ path: 'filter.baseId', message }));

@@ -235,6 +235,8 @@ Note that this is about _our_ history, not about inputs we genuinely receive. Ha
 
 **Validate where data enters; trust it inside.** Input is checked once, at the boundary it crosses: a public API call such as `defineType()` or `create()`, or a wire request a server decodes. Past that point the types are true, and code reads a stored Type or Record as its type says. Data an adapter returns is inside: a store that holds something core never wrote was edited by hand, and guarding for that in every reader costs more than it buys. Each guard for malformed stored data also forces a policy choice (does a missing list allow nothing? does an unknown kind sort as text?), and those choices drift apart between call sites. That holds for `adapter-api` too: the server behind it is held to the wire contract, which `@haverstack/conformance-fixtures` pins, the way a storage engine is held to the adapter contract.
 
+**A list is mutable only where its holder owns it.** A store owns what it holds, and a caller owns the fresh value a call returns; every parameter, and any return that may share its argument's list, is borrowed and `readonly`, which accepts a mutable array and an `as const` literal alike. Keeping a borrowed value takes ownership of it with `own()`, a deep copy. Define each shape once, as owned, and take it as a parameter with `DeepReadonly<T>`; never hand-write a readonly twin. See [docs/spec.md § Owned and borrowed lists](./docs/spec.md#owned-and-borrowed-lists).
+
 **Package naming declares the adapter contract**, per [`docs/spec/adapters.md`](./docs/spec/adapters.md):
 
 | Prefix             | Implements           |

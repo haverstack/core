@@ -1,6 +1,8 @@
 import { describe, test, expect } from 'vitest';
 import { combineAdapters } from '../src/adapter/combine.js';
+import { own } from '../src/own.js';
 import type {
+  DeepReadonly,
   StackRecordAdapter,
   StackBlobAdapter,
   StackCapabilities,
@@ -50,7 +52,7 @@ function makeRecordAdapter(overrides: Partial<StackRecordAdapter> = {}): StackRe
     capabilities,
     ownerEntityId: 'owner-123',
     writers: 'owner',
-    createRecord: async (r) => r,
+    createRecord: async (r) => own<StackRecord>(r),
     getRecord: async () => null,
     patchContent: async () => {
       throw new Error('not implemented');
@@ -121,7 +123,7 @@ describe('combineAdapters', () => {
       record: makeRecordAdapter({
         createRecord: async (r) => {
           created = r;
-          return r;
+          return own<StackRecord>(r);
         },
       }),
       blob: makeBlobAdapter({
@@ -219,7 +221,7 @@ describe('combineAdapters', () => {
       record: makeRecordAdapter({
         createRecord: async (r, opts) => {
           seen.create = opts;
-          return r;
+          return own<StackRecord>(r);
         },
         editAssociations: async (_id, _edits, opts) => {
           seen.edit = opts;
@@ -279,18 +281,18 @@ describe('combineAdapters', () => {
     });
 
     test('importRecord is present when the record adapter implements it', async () => {
-      let calledWith: [StackRecord, RecordHistory] | undefined;
+      let calledWith: [DeepReadonly<StackRecord>, DeepReadonly<RecordHistory>] | undefined;
       const adapter = combineAdapters({
         record: makeRecordAdapter({
           importRecord: async (record, history) => {
             calledWith = [record, history];
-            return record;
+            return own<StackRecord>(record);
           },
         }),
         blob: makeBlobAdapter(),
       });
       const history: RecordHistory = { versions: [], journal: [] };
-      expect(await adapter.importRecord!(purgedRecord, history)).toBe(purgedRecord);
+      expect(await adapter.importRecord!(purgedRecord, history)).toEqual(purgedRecord);
       expect(calledWith).toEqual([purgedRecord, history]);
     });
 

@@ -41,19 +41,19 @@ const NOTE_2_TYPE = typeHandle({
   migratesFrom: NOTE_1_TYPE,
 });
 
-const MIGRATING = [
+const MIGRATING: AppManifest['requests'] = [
   { baseId: 'com.example.notes/note', actions: ['read-any', 'update-any'] },
-] as AppManifest['requests'];
+];
 
 let stack: Stack;
 
-/** Applies `plan` as an owner approving exactly it would. */
-function apply(plan: InstallPlan) {
-  return stack.installApp(plan.manifest, { did: plan.did, fingerprint: plan.fingerprint });
+/** Applies `m` as an owner approving exactly `plan` would. */
+function apply(m: AppManifest, plan: InstallPlan) {
+  return stack.installApp(m, { did: plan.did, fingerprint: plan.fingerprint });
 }
 
 async function install(m: AppManifest, did = APP_DID) {
-  return apply(await stack.planInstall(m, { did }));
+  return apply(m, await stack.planInstall(m, { did }));
 }
 
 async function linkedGrants(record: StackRecord): Promise<GrantContent[]> {
@@ -109,7 +109,7 @@ describe('installApp()', () => {
       requestsRemoved: [],
       newKey: false,
     });
-    const second = await apply(plan);
+    const second = await apply(manifest(), plan);
     expect(second.id).toBe(first.id);
     expect(await stack.listTypeGrants()).toHaveLength(1);
   });
@@ -123,7 +123,7 @@ describe('installApp()', () => {
     expect(plan.requestsAdded).toEqual(MIGRATING);
     expect(plan.requestsRemoved).toEqual(manifest().requests);
 
-    const upgraded = await apply(plan);
+    const upgraded = await apply(next, plan);
     expect(upgraded.content.defines).toEqual([NOTE_1, NOTE_2]);
     expect((await linkedGrants(upgraded)).map((g) => g.actions)).toEqual([
       ['read-any', 'update-any'],
@@ -136,7 +136,7 @@ describe('installApp()', () => {
     await install(manifest());
     const plan = await stack.planInstall(manifest(), { did: OTHER_DID });
     expect(plan.newKey).toBe(true);
-    await apply(plan);
+    await apply(manifest(), plan);
     expect(
       (await stack.listTypeGrants()).map(
         (g) => (g.content.grantee as { entityId: string }).entityId,
@@ -150,7 +150,7 @@ describe('installApp()', () => {
   test('refuses a plan the stack has moved on from', async () => {
     const plan = await stack.planInstall(manifest(), { did: APP_DID });
     await install(manifest());
-    await expect(apply(plan)).rejects.toThrow(StackConflictError);
+    await expect(apply(manifest(), plan)).rejects.toThrow(StackConflictError);
   });
 
   test('a fingerprint changes when the manifest or the key does', async () => {
@@ -304,14 +304,13 @@ describe('installApp()', () => {
 
   test('the plan lists every type it would write, commons types included', async () => {
     const commons = { id: COMMONS_NOTE, name: 'Note', schema: { body: { kind: 'text' } } } as const;
-    const plan = await stack.planInstall(manifest({ types: [manifest().types[0]!, commons] }), {
-      did: APP_DID,
-    });
+    const withCommons = manifest({ types: [manifest().types[0]!, commons] });
+    const plan = await stack.planInstall(withCommons, { did: APP_DID });
     expect(plan.typeChanges).toEqual([
       { id: NOTE_1, change: 'new' },
       { id: COMMONS_NOTE, change: 'new' },
     ]);
-    await apply(plan);
+    await apply(withCommons, plan);
 
     const renamed = await stack.planInstall(
       manifest({ types: [{ ...manifest().types[0]!, name: 'Memo' }] }),
@@ -353,7 +352,7 @@ describe('installApp()', () => {
   test('a plan made before a type was defined is refused', async () => {
     const plan = await stack.planInstall(manifest(), { did: APP_DID });
     await stack.defineType(manifest().types[0]!);
-    await expect(apply(plan)).rejects.toThrow(StackConflictError);
+    await expect(apply(manifest(), plan)).rejects.toThrow(StackConflictError);
   });
 
   test('a key registered to another app is refused', async () => {
@@ -523,15 +522,12 @@ describe('what an installed app sees', () => {
     expect(await stack.asEntity(PERSON).get(record.id)).not.toBeNull();
   });
 
-  test('a plan applies the manifest as planned, whatever happens to the caller’s object', async () => {
-    const m = manifest();
+  test('an approval applies only the manifest it was planned from', async () => {
+    const requests = [...manifest().requests];
+    const m = { ...manifest(), requests };
     const plan = await stack.planInstall(m, { did: APP_DID });
-    m.requests.push({ baseId: 'com.example.notes/note', actions: ['delete-any'] });
-    expect(() => {
-      (plan.manifest.requests as unknown[]).push({ baseId: '_entity', actions: ['read-any'] });
-    }).toThrow(TypeError);
-    const record = await apply(plan);
-    expect(record.content.requests).toEqual(manifest().requests);
+    requests[0] = { baseId: 'com.example.notes/note', actions: ['create'] };
+    await expect(apply(m, plan)).rejects.toThrow(StackConflictError);
   });
 
   test('a plan is empty only once its key is installed and nothing would change', async () => {
@@ -554,19 +550,19 @@ describe('what an installed app sees', () => {
         JSON.stringify(change),
       ).toBe(false);
     }
-    const bumped = await stack.planInstall(manifest({ version: '1.0.1' }), { did: APP_DID });
-    const record = await apply(bumped);
+    const bumped = manifest({ version: '1.0.1' });
+    const record = await apply(bumped, await stack.planInstall(bumped, { did: APP_DID }));
     expect(record.content).toMatchObject({ version: '1.0.1' });
   });
 
   test('narrowing a request revokes the grant actions it drops', async () => {
     await install(manifest({ requests: MIGRATING }));
-    const narrowed = await stack.planInstall(
-      manifest({ requests: [{ baseId: 'com.example.notes/note', actions: ['read-any'] }] }),
-      { did: APP_DID },
-    );
+    const m = manifest({
+      requests: [{ baseId: 'com.example.notes/note', actions: ['read-any'] }],
+    });
+    const narrowed = await stack.planInstall(m, { did: APP_DID });
     expect(narrowed.requestsRemoved).toEqual(MIGRATING);
-    const record = await apply(narrowed);
+    const record = await apply(m, narrowed);
     expect((await linkedGrants(record)).flatMap((g) => g.actions)).not.toContain('update-any');
   });
 
@@ -904,7 +900,7 @@ describe('answerInstall()', () => {
   test("answers pending for the request's own key until the owner installs it", async () => {
     const scoped = stack.asEntity(APP_DID);
     expect(await scoped.answerInstall(manifest())).toEqual({ status: 'pending' });
-    const install = await apply(await stack.planInstall(manifest(), { did: APP_DID }));
+    const install = await apply(manifest(), await stack.planInstall(manifest(), { did: APP_DID }));
     expect(await scoped.answerInstall(manifest())).toEqual({ status: 'installed', install });
   });
 

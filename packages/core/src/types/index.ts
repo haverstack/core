@@ -17,3 +17,4 @@ export * from './journal.js';
 export * from './events.js';
 export * from './adapter.js';
 export * from './tokens.js';
+export * from './deep-readonly.js';

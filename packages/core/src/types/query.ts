@@ -42,31 +42,31 @@ export type DateRange = {
 /** One Type's arm of `RecordFilter.contentByType`, flat by design. */
 export type ContentArm = {
   content?: Record<string, unknown>;
-  contentPresent?: string[];
+  contentPresent?: readonly string[];
 };
 
 export type RecordFilter = {
   // Native fields
-  typeId?: TypeId | TypeId[];
+  typeId?: TypeId | readonly TypeId[];
   /**
    * Match every version of a type family: a record whose typeId, without
    * its `@version` suffix, is one of these. Intersects with `typeId` when
    * both are given. A value carrying an `@version` suffix is refused with
    * StackValidationError. See docs/spec/data-model.md § Filter.
    */
-  baseId?: BaseId | BaseId[];
+  baseId?: BaseId | readonly BaseId[];
   parentId?: RecordId | null; // null = root records only
-  appId?: AppId | AppId[];
+  appId?: AppId | readonly AppId[];
   /** Matches the record's author — never the latest actor, which isn't filterable. */
   createdBy?: {
-    subjectId?: EntityId | EntityId[];
-    principalId?: EntityId | EntityId[];
+    subjectId?: EntityId | readonly EntityId[];
+    principalId?: EntityId | readonly EntityId[];
   };
   createdAt?: DateRange;
   updatedAt?: DateRange;
 
   // Association filters
-  tags?: string[]; // Records that have ALL of these tags
+  tags?: readonly string[]; // Records that have ALL of these tags
   /** Records carrying a matching attachment association. See docs/spec/data-model.md § Filter. */
   attachment?: AttachmentFilter;
   /**
@@ -97,7 +97,7 @@ export type RecordFilter = {
    * ask. Element-wise like `content`. Needs `filter.contentPresent`.
    * POST /records/query only. See docs/spec/data-model.md § Filter.
    */
-  contentPresent?: string[];
+  contentPresent?: readonly string[];
 
   /**
    * A content predicate per Type: a record matches when its `typeId` is a

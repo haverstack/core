@@ -17,6 +17,7 @@
  * Apps should never talk to a StackAdapter directly.
  */
 
+import { own } from '../own.js';
 import { generateId, generateIdForTimestamp } from '../id.js';
 import {
   hashSchema,
@@ -86,6 +87,7 @@ import type {
   JournalQuery,
   VersionsQuery,
   RecordJournalEntry,
+  DeepReadonly,
 } from '../types/index.js';
 
 import {
@@ -178,7 +180,7 @@ import {
 import type { ExpectationOptions } from './write-expectation.js';
 import { WRITE_GATE } from './write-gate.js';
 import type { GateOptions } from './write-gate.js';
-import type { ContentOf, ReadonlyTypeSchema, TypeHandle } from '../type-handle.js';
+import type { ContentOf, TypeHandle } from '../type-handle.js';
 import { createCollection } from '../collection.js';
 import type { Collection } from '../collection.js';
 
@@ -328,7 +330,9 @@ export class Stack implements StackClient {
    * onto the row itself, so the record in hand is authoritative — and it
    * carries `appId`, which ActorOptions has no field for.
    */
-  private static createActor(record: StackRecord): ChangeActor | undefined {
+  private static createActor(
+    record: Pick<StackRecord, 'updatedBy' | 'appId'>,
+  ): ChangeActor | undefined {
     if (!record.updatedBy) return undefined;
     return { ...record.updatedBy, ...(record.appId !== undefined && { appId: record.appId }) };
   }
@@ -503,7 +507,7 @@ export class Stack implements StackClient {
     });
   }
 
-  collection<S extends ReadonlyTypeSchema>(handle: TypeHandle<S>): Collection<ContentOf<S>> {
+  collection<S extends DeepReadonly<TypeSchema>>(handle: TypeHandle<S>): Collection<ContentOf<S>> {
     this.assertOpen();
     return createCollection(this, this.migrations, handle, () => this.listTypes());
   }
@@ -519,15 +523,8 @@ export class Stack implements StackClient {
    * anything beyond additive evolution throws StackSchemaDriftError. See
    * docs/spec/data-model.md § Schema drift detection.
    */
-  async defineType({
-    id,
-    name,
-    schema: declared,
-    migratesFrom,
-  }: DefineTypeOptions): Promise<StackType> {
+  async defineType({ id, name, schema, migratesFrom }: DefineTypeOptions): Promise<StackType> {
     this.assertOpen();
-    // Only read below; the readonly view exists so a handle's literal fits.
-    const schema = declared as TypeSchema;
     const parsed = parseTypeId(id);
     if (!parsed) {
       throw new StackBadRequestError(
@@ -578,7 +575,8 @@ export class Stack implements StackClient {
       baseId: parsed.baseId,
       version: parsed.version,
       name,
-      schema,
+      // Cached and returned, so the Stack keeps its own copy.
+      schema: own<TypeSchema>(schema),
       schemaHash,
       createdAt: existing?.createdAt ?? new Date(),
       ...(migratesFrom && { migratesFrom }),
@@ -606,7 +604,10 @@ export class Stack implements StackClient {
    * Check whether a record's type is compatible with a required schema.
    * Useful for duck-typed consumption across types.
    */
-  async typeIsCompatible(typeId: TypeId, requiredSchema: TypeSchema): Promise<boolean> {
+  async typeIsCompatible(
+    typeId: TypeId,
+    requiredSchema: DeepReadonly<TypeSchema>,
+  ): Promise<boolean> {
     this.assertOpen();
     const type = await this.getTypeCached(typeId);
     if (!type) return false;
@@ -796,7 +797,7 @@ export class Stack implements StackClient {
     // it supplied an id: a destination a caller names has to exist.
     if (opts.parentId !== undefined) await assertParentExists(this.readRecord, id, opts.parentId);
 
-    const record: StackRecord = {
+    const record: DeepReadonly<StackRecord> = {
       id,
       typeId,
       createdAt,
@@ -952,7 +953,7 @@ export class Stack implements StackClient {
    */
   async editAssociations(
     id: RecordId,
-    edits: AssociationEdit[],
+    edits: readonly AssociationEdit[],
     opts: IfVersionOptions & ActorOptions & ExpectationOptions & GateOptions = {},
   ): Promise<StackRecord> {
     this.assertOpen();
@@ -972,7 +973,7 @@ export class Stack implements StackClient {
    */
   async setAssociations(
     id: RecordId,
-    associations: DataAssociation[],
+    associations: readonly DataAssociation[],
     opts: IfVersionOptions & ActorOptions & ExpectationOptions & GateOptions = {},
   ): Promise<StackRecord> {
     this.assertOpen();
@@ -992,7 +993,7 @@ export class Stack implements StackClient {
    */
   private async writeAssociations(
     existing: StackRecord,
-    next: DataAssociation[],
+    next: readonly DataAssociation[],
     opts: IfVersionOptions & ActorOptions,
     write: (o: ElementWriteOptions<DataAssociation>) => Promise<StackRecord>,
   ): Promise<StackRecord> {
@@ -1019,7 +1020,7 @@ export class Stack implements StackClient {
    */
   async editAccess(
     id: RecordId,
-    edits: AssociationEdit[],
+    edits: readonly AssociationEdit[],
     opts: IfVersionOptions & ActorOptions & ExpectationOptions & GateOptions = {},
   ): Promise<StackRecord> {
     this.assertOpen();
@@ -1037,7 +1038,7 @@ export class Stack implements StackClient {
   /** Make who reaches a record exactly `permissions`; `[]` is private. */
   async setAccess(
     id: RecordId,
-    permissions: AuthorityAssociation[],
+    permissions: readonly AuthorityAssociation[],
     opts: IfVersionOptions & ActorOptions & ExpectationOptions & GateOptions = {},
   ): Promise<StackRecord> {
     this.assertOpen();
@@ -1052,7 +1053,7 @@ export class Stack implements StackClient {
 
   private async writeAccess(
     existing: StackRecord,
-    next: AuthorityAssociation[],
+    next: readonly AuthorityAssociation[],
     opts: IfVersionOptions & ActorOptions,
     write: (o: ElementWriteOptions<AuthorityAssociation>) => Promise<StackRecord>,
   ): Promise<StackRecord> {
@@ -1104,7 +1105,7 @@ export class Stack implements StackClient {
    * Hold a permission set to the cross-element invariant — see
    * validatePermissions() in access.ts for why it reads the post-state.
    */
-  private assertPermissionSet(next: AuthorityAssociation[]): void {
+  private assertPermissionSet(next: readonly AuthorityAssociation[]): void {
     const errors = validatePermissions(next);
     if (errors.length > 0) throw new StackValidationError(errors, ARGUMENTS_INVALID);
   }

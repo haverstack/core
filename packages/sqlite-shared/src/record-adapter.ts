@@ -16,6 +16,7 @@
  */
 
 import type {
+  DeepReadonly,
   JournalQuery,
   VersionsQuery,
   RecordJournalEntry,
@@ -97,11 +98,14 @@ export abstract class SharedSqlRecordAdapter implements StackRecordAdapter {
   // Records
   // -------------------------------------------------------
 
-  createRecord(record: StackRecord, opts?: JournalOptions): Promise<StackRecord> {
+  createRecord(record: DeepReadonly<StackRecord>, opts?: JournalOptions): Promise<StackRecord> {
     return this.record.createRecord(record, opts);
   }
 
-  importRecord(record: StackRecord, history: RecordHistory): Promise<StackRecord> {
+  importRecord(
+    record: DeepReadonly<StackRecord>,
+    history: DeepReadonly<RecordHistory>,
+  ): Promise<StackRecord> {
     return this.record.importRecord(record, history);
   }
 
@@ -188,7 +192,7 @@ export abstract class SharedSqlRecordAdapter implements StackRecordAdapter {
   // Types
   // -------------------------------------------------------
 
-  saveType(type: StackType): Promise<void> {
+  saveType(type: DeepReadonly<StackType>): Promise<void> {
     return this.record.saveType(type);
   }
 
@@ -206,7 +210,7 @@ export abstract class SharedSqlRecordAdapter implements StackRecordAdapter {
 
   editAssociations(
     id: string,
-    edits: AssociationEdit[],
+    edits: readonly AssociationEdit[],
     opts?: ElementWriteOptions<DataAssociation>,
   ): Promise<StackRecord> {
     return this.record.editAssociations(id, edits, opts);
@@ -214,7 +218,7 @@ export abstract class SharedSqlRecordAdapter implements StackRecordAdapter {
 
   setAssociations(
     id: string,
-    associations: DataAssociation[],
+    associations: readonly DataAssociation[],
     opts?: ElementWriteOptions<DataAssociation>,
   ): Promise<StackRecord> {
     return this.record.setAssociations(id, associations, opts);
@@ -222,7 +226,7 @@ export abstract class SharedSqlRecordAdapter implements StackRecordAdapter {
 
   editAccess(
     id: string,
-    edits: AssociationEdit[],
+    edits: readonly AssociationEdit[],
     opts?: ElementWriteOptions<AuthorityAssociation>,
   ): Promise<StackRecord> {
     return this.record.editAccess(id, edits, opts);
@@ -230,7 +234,7 @@ export abstract class SharedSqlRecordAdapter implements StackRecordAdapter {
 
   setAccess(
     id: string,
-    permissions: AuthorityAssociation[],
+    permissions: readonly AuthorityAssociation[],
     opts?: ElementWriteOptions<AuthorityAssociation>,
   ): Promise<StackRecord> {
     return this.record.setAccess(id, permissions, opts);

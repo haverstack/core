@@ -16,6 +16,7 @@ import {
   applyMergePatch,
 } from '@haverstack/core';
 import type {
+  DeepReadonly,
   RecordJournalEntry,
   JournalQuery,
   VersionsQuery,
@@ -35,6 +36,7 @@ import type {
 } from '@haverstack/core';
 import {
   ElementSetMovedError,
+  own,
   sameAssociationSet,
   softDeletedRefusal,
 } from '@haverstack/core/adapter';
@@ -153,7 +155,7 @@ const journalValues = (
   recordId: string,
   seq: unknown,
   at: Date,
-  entry: JournalEntryInput,
+  entry: DeepReadonly<JournalEntryInput>,
   row: JournalRowState,
 ): unknown[] => [
   recordId,
@@ -290,13 +292,16 @@ export class SharedSqlRecordLogic {
    * landed, while the surviving row fails their retry on the PK and is
    * missing from both indexes. A duplicate id maps to StackConflictError.
    */
-  async createRecord(record: StackRecord, opts: JournalOptions = {}): Promise<StackRecord> {
+  async createRecord(
+    record: DeepReadonly<StackRecord>,
+    opts: JournalOptions = {},
+  ): Promise<StackRecord> {
     this.exec.transaction(() => {
       this.insertRecord(record);
       this.appendJournal(record.id, opts.journal);
     });
 
-    return record;
+    return own<StackRecord>(record);
   }
 
   /**
@@ -305,9 +310,12 @@ export class SharedSqlRecordLogic {
    * transaction. Appends no entry of its own. See
    * docs/spec/portability.md § Writing history.
    */
-  async importRecord(record: StackRecord, history: RecordHistory): Promise<StackRecord> {
+  async importRecord(
+    record: DeepReadonly<StackRecord>,
+    history: DeepReadonly<RecordHistory>,
+  ): Promise<StackRecord> {
     this.exec.transaction(() => this.writeImported(record, history));
-    return record;
+    return own<StackRecord>(record);
   }
 
   /**
@@ -315,7 +323,7 @@ export class SharedSqlRecordLogic {
    * writeNewStore() writes a store's `_config` seed through it, so the one
    * Record a store starts with lands as every other Record does.
    */
-  writeImported(record: StackRecord, history: RecordHistory): void {
+  writeImported(record: DeepReadonly<StackRecord>, history: DeepReadonly<RecordHistory>): void {
     this.insertRecord(record);
     for (const version of history.versions) this.insertVersionRow(record.id, version);
     for (const entry of history.journal) this.insertJournalRow(record.id, entry);
@@ -325,7 +333,7 @@ export class SharedSqlRecordLogic {
    * The record row and every table describing it, for a caller already
    * inside a transaction. A duplicate id maps to StackConflictError.
    */
-  private insertRecord(record: StackRecord): void {
+  private insertRecord(record: DeepReadonly<StackRecord>): void {
     try {
       this.exec.run(
         `INSERT INTO records
@@ -692,7 +700,7 @@ export class SharedSqlRecordLogic {
    * snapshot leaving a hole in rollback history. See
    * docs/spec/versioning.md § Optimistic concurrency (`ifVersion`).
    */
-  private insertVersionRow(id: string, version: RecordVersion): void {
+  private insertVersionRow(id: string, version: DeepReadonly<RecordVersion>): void {
     try {
       this.exec.run(
         `INSERT INTO versions
@@ -787,7 +795,7 @@ export class SharedSqlRecordLogic {
   }
 
   /** A whole entry as recorded, `seq` and `at` included — importRecord()'s half of the journal. */
-  private insertJournalRow(recordId: string, entry: RecordJournalEntry): void {
+  private insertJournalRow(recordId: string, entry: DeepReadonly<RecordJournalEntry>): void {
     this.exec.run(
       INSERT_JOURNAL_SQL,
       journalValues(recordId, entry.seq, entry.at, entry, {
@@ -824,7 +832,7 @@ export class SharedSqlRecordLogic {
   // Types
   // -------------------------------------------------------
 
-  async saveType(type: StackType): Promise<void> {
+  async saveType(type: DeepReadonly<StackType>): Promise<void> {
     this.exec.run(
       `INSERT OR REPLACE INTO types
         (id, base_id, version, name, schema, schema_hash, migrates_from, created_at)
@@ -887,7 +895,7 @@ export class SharedSqlRecordLogic {
 
   async editAssociations(
     id: string,
-    edits: AssociationEdit[],
+    edits: readonly AssociationEdit[],
     opts: ElementWriteOptions<DataAssociation> = {},
   ): Promise<StackRecord> {
     return this.elementWrite(
@@ -914,7 +922,7 @@ export class SharedSqlRecordLogic {
 
   async setAssociations(
     id: string,
-    associations: DataAssociation[],
+    associations: readonly DataAssociation[],
     opts: ElementWriteOptions<DataAssociation> = {},
   ): Promise<StackRecord> {
     return this.elementWrite(
@@ -932,7 +940,7 @@ export class SharedSqlRecordLogic {
   /** editAssociations() over the permissions table. */
   async editAccess(
     id: string,
-    edits: AssociationEdit[],
+    edits: readonly AssociationEdit[],
     opts: ElementWriteOptions<AuthorityAssociation> = {},
   ): Promise<StackRecord> {
     return this.elementWrite(
@@ -958,7 +966,7 @@ export class SharedSqlRecordLogic {
 
   async setAccess(
     id: string,
-    permissions: AuthorityAssociation[],
+    permissions: readonly AuthorityAssociation[],
     opts: ElementWriteOptions<AuthorityAssociation> = {},
   ): Promise<StackRecord> {
     return this.elementWrite(
@@ -978,7 +986,7 @@ export class SharedSqlRecordLogic {
    * (outside the key) costs no second row. A missing record trips the
    * foreign key, reported as StackNotFoundError rather than an orphan row.
    */
-  private insertAssociations(recordId: string, associations: DataAssociation[]): void {
+  private insertAssociations(recordId: string, associations: readonly DataAssociation[]): void {
     for (const assoc of associations) {
       this.insertRow(recordId, () =>
         this.exec.run(
@@ -1000,7 +1008,7 @@ export class SharedSqlRecordLogic {
   }
 
   /** Every column is in the key, so a repeated element is the same row. */
-  private insertPermissions(recordId: string, permissions: AuthorityAssociation[]): void {
+  private insertPermissions(recordId: string, permissions: readonly AuthorityAssociation[]): void {
     for (const p of permissions) {
       this.insertRow(recordId, () =>
         this.exec.run(

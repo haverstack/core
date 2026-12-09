@@ -2,15 +2,10 @@ import { describe, test, expect, expectTypeOf } from 'vitest';
 import { Stack } from '../src/stack/stack.js';
 import { MemoryAdapter } from '../src/testing.js';
 import { migration, typeHandle } from '../src/type-handle.js';
-import type {
-  ContentOf,
-  ReadonlyTypeSchema,
-  StoredContentOf,
-  UnlistedValue,
-} from '../src/type-handle.js';
+import type { ContentOf, StoredContentOf, UnlistedValue } from '../src/type-handle.js';
 import { StackBadRequestError, StackMigrationError } from '../src/errors.js';
 import type { DeclaredFields, MigrationBuilder } from '../src/migration-fields.js';
-import type { TypeId, TypeSchema } from '../src/types/index.js';
+import type { TypeId, TypeSchema, DeepReadonly } from '../src/types/index.js';
 
 const OWNER = 'owner-123';
 
@@ -73,7 +68,7 @@ const Everything = typeHandle({
 });
 
 describe('ContentOf', () => {
-  test('maps every field kind', () => {
+  test('maps every field kind, a list readonly as a write takes it', () => {
     expect(Everything.baseId).toBe('com.example/everything');
     expectTypeOf<ContentOf<typeof Everything.schema>>().toEqualTypeOf<{
       s: string;
@@ -84,9 +79,9 @@ describe('ContentOf', () => {
       d: string;
       r: string;
       f: string;
-      tags: string[];
-      grid: number[][];
-      bag: unknown[];
+      tags: readonly string[];
+      grid: readonly (readonly number[])[];
+      bag: readonly unknown[];
       nested: { inner: boolean; note?: string };
       free: Record<string, unknown>;
       maybe?: string;
@@ -138,6 +133,11 @@ describe('StoredContentOf', () => {
       tags: ('x' | UnlistedValue)[];
       meta: { mood: 'y' | UnlistedValue };
     }>();
+  });
+
+  test('reads a list mutable, at every depth', () => {
+    expectTypeOf<StoredContentOf<typeof Everything.schema>['grid']>().toEqualTypeOf<number[][]>();
+    expectTypeOf<StoredContentOf<typeof Everything.schema>['bag']>().toEqualTypeOf<unknown[]>();
   });
 });
 
@@ -201,7 +201,7 @@ describe('typeHandle()', () => {
   });
 });
 
-const handle = <const S extends ReadonlyTypeSchema>(
+const handle = <const S extends DeepReadonly<TypeSchema>>(
   version: number,
   schema: S,
   migratesFrom?: TypeId,
@@ -337,7 +337,7 @@ describe('migration()', () => {
       count: { kind: 'number' },
       meta: { kind: 'object', properties: { a: { kind: 'string' } } },
     });
-    const at = (schema: ReadonlyTypeSchema) => handle(2, schema, V1.id);
+    const at = (schema: DeepReadonly<TypeSchema>) => handle(2, schema, V1.id);
     // Untyped fields, as a caller the compiler cannot see would write them:
     // these pin the checks migration() makes at runtime.
     type Declare = (

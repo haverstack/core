@@ -9,11 +9,12 @@ type AppManifest = {
   appId: AppId; // reverse-DNS, as on an _app card
   name: string;
   version?: string;
-  types: DefineTypeOptions[]; // the types the app defines; a type handle is one
-  requests: InstallRequest[]; // the grants its keys hold
+  types: readonly DefineTypeOptions[]; // the types the app defines; a type handle is one
+  requests: readonly InstallRequest[]; // the grants its keys hold
 };
 
-type InstallRequest = { baseId: BaseId; actions: GrantAction[] };
+type RequestedGrant = { baseId: BaseId; actions: GrantAction[] }; // a grant without its grantee, as stored
+type InstallRequest = DeepReadonly<RequestedGrant>;
 
 const plan = await stack.planInstall(manifest, { did: appDid });
 // …show the plan to the owner…
@@ -32,7 +33,7 @@ type InstallContent = {
   name: string;
   version?: string;
   defines: TypeId[]; // every version the owner has approved
-  requests: InstallRequest[]; // the grants each of the app's keys holds
+  requests: RequestedGrant[]; // the grants each of the app's keys holds
 };
 ```
 
@@ -68,14 +69,16 @@ Two kinds of family belong to no app. **System families** (`_entity`, `_grant`, 
 
 ```ts
 type InstallPlan = {
-  manifest: AppManifest;
+  appId: AppId; // the app asking
+  name: string; // the name and version its install would carry
+  version?: string;
   did: EntityId;
   existing: (StackRecord & { content: InstallContent }) | null;
   newFamilies: BaseId[]; // families the install would claim for the first time
   newVersions: TypeId[]; // versions not yet in `defines`
-  requestsAdded: InstallRequest[];
-  requestsRemoved: InstallRequest[];
-  foreignRequests: (InstallRequest & { owner: AppId | 'commons' | 'system' | null })[];
+  requestsAdded: RequestedGrant[];
+  requestsRemoved: RequestedGrant[];
+  foreignRequests: (RequestedGrant & { owner: AppId | 'commons' | 'system' | null })[];
   typeChanges: { id: TypeId; change: 'new' | 'schema' | 'name' }[]; // types installApp() would write
   newKey: boolean; // whether `did` is not yet linked, or linked through a soft-deleted `_app` card
   linkedKeys: EntityId[]; // keys already linked, whose grants the plan also sets
@@ -106,7 +109,7 @@ It refuses what no approval could make valid: a type outside the app's own names
 
 **A stale approval is a conflict.** [Versioning](./versioning.md#optimistic-concurrency-ifversion) separates the two refusals by recovery: `StackConflictError` when the caller must fix its input, `StackVersionConflictError` when it may retry after re-reading. A stale approval is the first: the approval itself is the input, and retrying with the re-planned manifest would apply what the owner never saw. The fix is a new approval of the new plan.
 
-`installApp()` applies the frozen copy of the manifest its own planning made, so changing the caller's object afterwards changes nothing that is applied. Re-applying a manifest whose plan is empty changes nothing. A plan is empty only when the manifest's `name` and `version` are also the install's, so an upgrade that changes only those still reaches the owner.
+`installApp()` applies a frozen copy of the manifest it was handed, taken before it plans again, so changing the caller's object mid-apply changes nothing that is applied. Re-applying a manifest whose plan is empty changes nothing. A plan is empty only when the manifest's `name` and `version` are also the install's, so an upgrade that changes only those still reaches the owner.
 
 **Residual, stated rather than fixed:** the check plans and then applies, so a write landing between the two — a type defined, a key linked — is applied over rather than refused. [`ifVersion`](./versioning.md#optimistic-concurrency-ifversion) closes the same window for a Record by checking inside the write; an install spans many writes, and nothing holds the stack still across them. The window is the length of one `installApp()` call, and everything a plan reads — Types, `_app` cards, `_install` and `_grant` Records — only the owner writes.
 

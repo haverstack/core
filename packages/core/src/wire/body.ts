@@ -91,7 +91,7 @@ export type WireAuthTokenRequest = {
   nonce: string;
   signature: string;
   /** A signed delegation chain to `did`, root first: base64url UCAN envelopes. */
-  delegationChain?: string[];
+  delegationChain?: readonly string[];
 };
 
 /**

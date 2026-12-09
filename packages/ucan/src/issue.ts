@@ -18,7 +18,7 @@ import {
   type DelegationPayload,
 } from './delegation.js';
 import { UcanError } from './errors.js';
-import type { IpldValue } from './policy.js';
+import type { DeepReadonly } from '@haverstack/core';
 import { normalizeLowS, verifySignature } from './signature.js';
 import { encodeVarsigHeader } from './varsig.js';
 
@@ -33,11 +33,11 @@ export type DelegationOptions = {
   subject: string;
   cmd: string;
   /** Defaults to no constraints. */
-  pol?: IpldValue[];
+  pol?: DeepReadonly<DelegationPayload['pol']>;
   /** Unix seconds, or null for a delegation that never expires. */
   exp: number | null;
   nbf?: number;
-  meta?: { [key: string]: IpldValue };
+  meta?: DeepReadonly<DelegationPayload['meta']>;
   /** Defaults to 16 random bytes. */
   nonce?: Uint8Array;
 };
@@ -46,7 +46,7 @@ export const issueDelegation = async (options: DelegationOptions): Promise<Deleg
   const key = parseDidKey(options.issuer.did);
   if (!key) throw new UcanError('unsupported', 'A delegation issuer must be a did:key.');
 
-  const payload: DelegationPayload = {
+  const payload: DeepReadonly<DelegationPayload> = {
     iss: options.issuer.did,
     aud: options.audience,
     sub: options.subject,

@@ -17,7 +17,7 @@ const BOTH = [
       ['==', '.baseId', 'com.example.test/comment'],
     ],
   ],
-];
+] as const;
 const issue = (issuer: TestSigner, overrides: Partial<DelegationOptions> = {}) =>
   issueAny(issuer, { pol: BOTH, ...overrides });
 

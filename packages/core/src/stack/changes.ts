@@ -14,6 +14,7 @@
  * to remember. See docs/spec/events.md.
  */
 
+import { filterValues } from '../filter-values.js';
 import type {
   AssociationChange,
   ChangeActor,
@@ -80,12 +81,12 @@ export function matchesFilter(emitted: EmittedChange, filter?: ChangeFilter): bo
   if (emitted.previousTypeId !== undefined) typeIds.push(emitted.previousTypeId);
 
   if (filter.typeId !== undefined) {
-    const wanted = asArray(filter.typeId);
+    const wanted = filterValues(filter.typeId);
     if (!typeIds.some((t) => wanted.includes(t))) return false;
   }
 
   if (filter.baseId !== undefined) {
-    const wanted = asArray(filter.baseId);
+    const wanted = filterValues(filter.baseId);
     if (!typeIds.some((t) => wanted.includes(baseIdOf(t)))) return false;
   }
 
@@ -104,13 +105,11 @@ export function matchesFilter(emitted: EmittedChange, filter?: ChangeFilter): bo
     const wanted = filter.createdBy?.[field];
     if (wanted === undefined) continue;
     const id = record.createdBy?.[field];
-    if (id === undefined || !asArray(wanted).includes(id)) return false;
+    if (id === undefined || !filterValues(wanted).includes(id)) return false;
   }
 
   return true;
 }
-
-const asArray = <T>(value: T | T[]): T[] => (Array.isArray(value) ? value : [value]);
 
 /**
  * Whether an emission passes the unlisted-enumeration boundary for one

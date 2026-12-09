@@ -21,6 +21,7 @@
 
 import { baseIdOf, hashSchema, parseTypeId } from './schema.js';
 import { sha256Hex } from './hash.js';
+import { own } from './own.js';
 import { sameActions, validateGrant } from './grants.js';
 import { SYSTEM_TYPES } from './types/index.js';
 import type {
@@ -28,14 +29,15 @@ import type {
   AuthorityAssociation,
   BaseId,
   EntityId,
+  GrantAction,
   GrantContent,
   InstallContent,
   InstallRequest,
   RecordId,
   RelationshipAssociation,
+  RequestedGrant,
   StackRecord,
   TypeId,
-  TypeSchema,
 } from './types/index.js';
 import type { DefineTypeOptions } from './stack/client.js';
 import type { ValidationError } from './validate.js';
@@ -45,12 +47,12 @@ export type AppManifest = {
   appId: AppId;
   name: string;
   version?: string;
-  types: DefineTypeOptions[];
-  requests: InstallRequest[];
+  types: readonly DefineTypeOptions[];
+  requests: readonly InstallRequest[];
 };
 
 /** A request on a family this install does not define, and who owns that family. */
-export type ForeignRequest = InstallRequest & {
+export type ForeignRequest = RequestedGrant & {
   /**
    * The app whose namespace the family is in, whether or not it is
    * installed; `'commons'` or `'system'` for families no app owns; null
@@ -75,7 +77,10 @@ export type TypeChange = {
  * produces this plan's `fingerprint`. See docs/spec/apps.md § Plan, then apply.
  */
 export type InstallPlan = {
-  manifest: AppManifest;
+  /** The app asking, and the name and version its install would carry. */
+  appId: AppId;
+  name: string;
+  version?: string;
   /** The key being installed. */
   did: EntityId;
   /** The install as it stood when planned — null for a first install. */
@@ -84,8 +89,8 @@ export type InstallPlan = {
   newFamilies: BaseId[];
   /** Type versions not yet in the install's `defines`. */
   newVersions: TypeId[];
-  requestsAdded: InstallRequest[];
-  requestsRemoved: InstallRequest[];
+  requestsAdded: RequestedGrant[];
+  requestsRemoved: RequestedGrant[];
   /** Requests on families the manifest does not define — the ones an approval most needs to show. */
   foreignRequests: ForeignRequest[];
   /** Every manifest type `installApp()` would define or redefine. */
@@ -287,6 +292,12 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
+/** A request as an install stores it, holding its own copy of `actions`. */
+export const storedRequest = (r: InstallRequest): RequestedGrant => ({
+  baseId: r.baseId,
+  actions: own<GrantAction[]>(r.actions),
+});
+
 /** Whether two requests ask for the same family and exactly the same actions. */
 export function sameRequest(a: InstallRequest, b: InstallRequest): boolean {
   return a.baseId === b.baseId && sameActions(a.actions, b.actions);
@@ -315,8 +326,8 @@ export function isPlanEmpty(plan: InstallPlan): boolean {
     plan.existing !== null &&
     !plan.existing.deletedAt &&
     !plan.newKey &&
-    plan.manifest.name === plan.existing.content.name &&
-    (plan.manifest.version ?? null) === (plan.existing.content.version ?? null) &&
+    plan.name === plan.existing.content.name &&
+    (plan.version ?? null) === (plan.existing.content.version ?? null) &&
     plan.newFamilies.length === 0 &&
     plan.newVersions.length === 0 &&
     plan.typeChanges.length === 0 &&
@@ -331,14 +342,17 @@ export function isPlanEmpty(plan: InstallPlan): boolean {
  * lineage and schemaHash, every list as a set, keys in one fixed order.
  * See docs/spec/apps.md § Plan, then apply.
  */
-export async function planFingerprint(plan: Omit<InstallPlan, 'fingerprint'>): Promise<string> {
-  const { manifest, existing } = plan;
+export async function planFingerprint(
+  manifest: AppManifest,
+  plan: Omit<InstallPlan, 'fingerprint'>,
+): Promise<string> {
+  const { existing } = plan;
   const types = await Promise.all(
     manifest.types.map(async (t) => ({
       id: t.id,
       name: t.name,
       migratesFrom: t.migratesFrom ?? null,
-      schemaHash: await hashSchema(t.schema as TypeSchema),
+      schemaHash: await hashSchema(t.schema),
     })),
   );
   const request = (r: InstallRequest) => ({ baseId: r.baseId, actions: [...r.actions].sort() });

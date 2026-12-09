@@ -79,6 +79,14 @@ describe('did:key', () => {
 });
 
 describe('issue and decode', () => {
+  it('takes a policy and meta written as const, readonly at every depth', async () => {
+    const pol = [['or', [['==', '.baseId', 'note']]]] as const;
+    const meta = { tags: ['a', 'b'] } as const;
+    const d = await issue(makeSigner(), { pol, meta });
+    expect(d.pol).toEqual(pol);
+    expect(d.meta).toEqual(meta);
+  });
+
   it.each(ALGS)('round-trips a %s delegation that verifies', async (alg) => {
     const issuer = makeSigner(alg);
     const d = await issue(issuer, {

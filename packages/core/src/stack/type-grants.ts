@@ -20,7 +20,8 @@ import { loadGrantRecords, loadRosterRoles } from './reads.js';
 import { Lazy } from '../lazy.js';
 import { SYSTEM_TYPES } from '../types/index.js';
 import type { GrantQuery } from '../grants.js';
-import type { BaseId, GrantContent, StackRecord, TypeGrant } from '../types/index.js';
+import type { BaseId, GrantAction, GrantContent, StackRecord, TypeGrant } from '../types/index.js';
+import { own } from '../own.js';
 import type { Stack } from './stack.js';
 
 export async function grantType(
@@ -33,7 +34,7 @@ export async function grantType(
   if (errors.length > 0) throw new StackValidationError(errors, ARGUMENTS_INVALID);
   return stack.create<GrantContent>(`${SYSTEM_TYPES.GRANT}@1`, {
     baseId,
-    actions: grant.actions,
+    actions: own<GrantAction[]>(grant.actions),
     grantee: grant.grantee,
   });
 }

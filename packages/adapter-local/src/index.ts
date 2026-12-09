@@ -15,6 +15,7 @@
 
 import { dirname, join } from 'path';
 import type {
+  DeepReadonly,
   JournalQuery,
   VersionsQuery,
   RecordJournalEntry,
@@ -135,11 +136,17 @@ export class LocalAdapter implements StackAdapter {
     return this.record.writers;
   }
 
-  async createRecord(record: StackRecord, opts?: JournalOptions): Promise<StackRecord> {
+  async createRecord(
+    record: DeepReadonly<StackRecord>,
+    opts?: JournalOptions,
+  ): Promise<StackRecord> {
     return this.record.createRecord(record, opts);
   }
 
-  async importRecord(record: StackRecord, history: RecordHistory): Promise<StackRecord> {
+  async importRecord(
+    record: DeepReadonly<StackRecord>,
+    history: DeepReadonly<RecordHistory>,
+  ): Promise<StackRecord> {
     return this.record.importRecord(record, history);
   }
 
@@ -199,7 +206,7 @@ export class LocalAdapter implements StackAdapter {
 
   async editAssociations(
     id: RecordId,
-    edits: AssociationEdit[],
+    edits: readonly AssociationEdit[],
     opts?: ElementWriteOptions<DataAssociation>,
   ): Promise<StackRecord> {
     return this.record.editAssociations(id, edits, opts);
@@ -207,7 +214,7 @@ export class LocalAdapter implements StackAdapter {
 
   async setAssociations(
     id: RecordId,
-    associations: DataAssociation[],
+    associations: readonly DataAssociation[],
     opts?: ElementWriteOptions<DataAssociation>,
   ): Promise<StackRecord> {
     return this.record.setAssociations(id, associations, opts);
@@ -215,7 +222,7 @@ export class LocalAdapter implements StackAdapter {
 
   async editAccess(
     id: RecordId,
-    edits: AssociationEdit[],
+    edits: readonly AssociationEdit[],
     opts?: ElementWriteOptions<AuthorityAssociation>,
   ): Promise<StackRecord> {
     return this.record.editAccess(id, edits, opts);
@@ -223,7 +230,7 @@ export class LocalAdapter implements StackAdapter {
 
   async setAccess(
     id: RecordId,
-    permissions: AuthorityAssociation[],
+    permissions: readonly AuthorityAssociation[],
     opts?: ElementWriteOptions<AuthorityAssociation>,
   ): Promise<StackRecord> {
     return this.record.setAccess(id, permissions, opts);
@@ -254,7 +261,7 @@ export class LocalAdapter implements StackAdapter {
     return this.record.commitMigration(id, toTypeId, content, opts);
   }
 
-  async saveType(type: StackType): Promise<void> {
+  async saveType(type: DeepReadonly<StackType>): Promise<void> {
     return this.record.saveType(type);
   }
 

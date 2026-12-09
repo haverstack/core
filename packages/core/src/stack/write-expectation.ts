@@ -132,16 +132,24 @@ export type ExpectingClient = Omit<
   ): Promise<StackRecord>;
   setParent(id: RecordId, parentId: RecordId | null, opts?: Expecting): Promise<StackRecord>;
   setUnlisted(id: RecordId, unlisted: boolean, opts?: Expecting): Promise<StackRecord>;
-  editAssociations(id: RecordId, edits: AssociationEdit[], opts?: Expecting): Promise<StackRecord>;
-  setAssociations(
+  editAssociations(
     id: RecordId,
-    associations: DataAssociation[],
+    edits: readonly AssociationEdit[],
     opts?: Expecting,
   ): Promise<StackRecord>;
-  editAccess(id: RecordId, edits: AssociationEdit[], opts?: Expecting): Promise<StackRecord>;
+  setAssociations(
+    id: RecordId,
+    associations: readonly DataAssociation[],
+    opts?: Expecting,
+  ): Promise<StackRecord>;
+  editAccess(
+    id: RecordId,
+    edits: readonly AssociationEdit[],
+    opts?: Expecting,
+  ): Promise<StackRecord>;
   setAccess(
     id: RecordId,
-    permissions: AuthorityAssociation[],
+    permissions: readonly AuthorityAssociation[],
     opts?: Expecting,
   ): Promise<StackRecord>;
   delete(id: RecordId, opts?: DeleteRecordOptions & ExpectationOptions): Promise<DeleteResult>;

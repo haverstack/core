@@ -9,7 +9,10 @@
  * and in apps built on it.
  */
 
+import { filterValues } from './filter-values.js';
+import { own } from './own.js';
 import type {
+  DeepReadonly,
   StackAdapter,
   StackRecord,
   StackType,
@@ -127,37 +130,42 @@ export class MemoryAdapter implements StackAdapter {
     return new MemoryAdapter(opts);
   }
 
-  async createRecord(record: StackRecord, opts: JournalOptions = {}) {
+  async createRecord(record: DeepReadonly<StackRecord>, opts: JournalOptions = {}) {
     if (this.records.has(record.id)) {
       throw new StackConflictError(`Record already exists: "${record.id}"`);
     }
-    const stored = { ...record, content: withoutUndefined(record.content) };
+    const owned = own<StackRecord>(record);
+    const stored = { ...owned, content: withoutUndefined(owned.content) };
     this.records.set(record.id, stored);
     this.order.push(record.id);
     this.appendJournal(record.id, opts.journal, stored);
     return stored;
   }
 
-  async importRecord(record: StackRecord, history: RecordHistory) {
+  async importRecord(record: DeepReadonly<StackRecord>, history: DeepReadonly<RecordHistory>) {
     return this.writeImported(record, history);
   }
 
   /** importRecord()'s write, synchronous so the constructor writes a seed the same way. */
-  private writeImported(record: StackRecord, history: RecordHistory): StackRecord {
+  private writeImported(
+    record: DeepReadonly<StackRecord>,
+    history: DeepReadonly<RecordHistory>,
+  ): StackRecord {
     if (this.records.has(record.id)) {
       throw new StackConflictError(`Record already exists: "${record.id}"`);
     }
-    const stored = { ...record, content: withoutUndefined(record.content) };
+    const owned = own<StackRecord>(record);
+    const stored = { ...owned, content: withoutUndefined(owned.content) };
     this.records.set(record.id, stored);
     this.order.push(record.id);
     // Held oldest first, as the writes leave them, whatever order they came in.
     this.versions.set(
       record.id,
-      [...history.versions].sort((a, b) => a.version - b.version),
+      own<RecordVersion[]>(history.versions).sort((a, b) => a.version - b.version),
     );
     this.journals.set(
       record.id,
-      [...history.journal].sort((a, b) => a.seq - b.seq),
+      own<RecordJournalEntry[]>(history.journal).sort((a, b) => a.seq - b.seq),
     );
     return stored;
   }
@@ -250,7 +258,7 @@ export class MemoryAdapter implements StackAdapter {
 
   async editAssociations(
     id: string,
-    edits: AssociationEdit[],
+    edits: readonly AssociationEdit[],
     opts: ElementWriteOptions<DataAssociation> = {},
   ) {
     const existing = this.requireSetForWrite(id, 'associations', opts);
@@ -260,7 +268,7 @@ export class MemoryAdapter implements StackAdapter {
 
   async setAssociations(
     id: string,
-    associations: DataAssociation[],
+    associations: readonly DataAssociation[],
     opts: ElementWriteOptions<DataAssociation> = {},
   ) {
     const existing = this.requireSetForWrite(id, 'associations', opts);
@@ -269,7 +277,7 @@ export class MemoryAdapter implements StackAdapter {
 
   async editAccess(
     id: string,
-    edits: AssociationEdit[],
+    edits: readonly AssociationEdit[],
     opts: ElementWriteOptions<AuthorityAssociation> = {},
   ) {
     const existing = this.requireSetForWrite(id, 'permissions', opts);
@@ -279,7 +287,7 @@ export class MemoryAdapter implements StackAdapter {
 
   async setAccess(
     id: string,
-    permissions: AuthorityAssociation[],
+    permissions: readonly AuthorityAssociation[],
     opts: ElementWriteOptions<AuthorityAssociation> = {},
   ) {
     const existing = this.requireSetForWrite(id, 'permissions', opts);
@@ -358,11 +366,11 @@ export class MemoryAdapter implements StackAdapter {
     if (!f.includeDeleted) results = results.filter((r) => !r.deletedAt);
     if (!f.includeUnlisted) results = results.filter((r) => !r.unlistedAt);
     if (f.typeId) {
-      const ids = Array.isArray(f.typeId) ? f.typeId : [f.typeId];
+      const ids = filterValues(f.typeId);
       results = results.filter((r) => ids.includes(r.typeId));
     }
     if (f.baseId) {
-      const families = Array.isArray(f.baseId) ? f.baseId : [f.baseId];
+      const families = filterValues(f.baseId);
       results = results.filter((r) => families.includes(baseIdOf(r.typeId)));
     }
     if (f.parentId !== undefined) {
@@ -372,13 +380,13 @@ export class MemoryAdapter implements StackAdapter {
           : results.filter((r) => r.parentId === f.parentId);
     }
     if (f.appId !== undefined) {
-      const ids = Array.isArray(f.appId) ? f.appId : [f.appId];
+      const ids = filterValues(f.appId);
       results = results.filter((r) => r.appId !== undefined && ids.includes(r.appId));
     }
     for (const field of ['subjectId', 'principalId'] as const) {
       const wanted = f.createdBy?.[field];
       if (wanted === undefined) continue;
-      const ids = Array.isArray(wanted) ? wanted : [wanted];
+      const ids = filterValues(wanted);
       results = results.filter((r) => {
         const id = r.createdBy?.[field];
         return id !== undefined && ids.includes(id);
@@ -676,8 +684,8 @@ export class MemoryAdapter implements StackAdapter {
     return query.limit === undefined ? after : after.slice(0, query.limit);
   }
 
-  async saveType(type: StackType) {
-    this.types.set(type.id, type);
+  async saveType(type: DeepReadonly<StackType>) {
+    this.types.set(type.id, own<StackType>(type));
   }
   async getType(id: TypeId) {
     return this.types.get(id) ?? null;
@@ -772,10 +780,10 @@ function isOrderKey(k: unknown, native: boolean): k is OrderKey {
 function withHalf(
   record: StackRecord,
   half: 'associations' | 'permissions',
-  elements: Association[],
+  elements: readonly Association[],
 ): StackRecord {
   const { [half]: _dropped, ...rest } = record;
-  return { ...(rest as StackRecord), ...(elements.length && { [half]: elements }) };
+  return { ...(rest as StackRecord), ...(elements.length && { [half]: [...elements] }) };
 }
 
 /**

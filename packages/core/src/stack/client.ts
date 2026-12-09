@@ -32,11 +32,12 @@ import type {
   StackType,
   SubscribeOptions,
   TypeId,
-  TypeSchema,
   Unsubscribe,
   VersionsQuery,
+  TypeSchema,
+  DeepReadonly,
 } from '../types/index.js';
-import type { ContentOf, Migration, ReadonlyTypeSchema, TypeHandle } from '../type-handle.js';
+import type { ContentOf, Migration, TypeHandle } from '../type-handle.js';
 import type { Collection } from '../collection.js';
 
 export type CreateRecordOptions = {
@@ -56,8 +57,8 @@ export type CreateRecordOptions = {
   createdBy?: Actor;
   /** Reverse-DNS identifier of the writing software — see AppId. */
   appId?: AppId;
-  permissions?: AuthorityAssociation[];
-  associations?: DataAssociation[];
+  permissions?: readonly AuthorityAssociation[];
+  associations?: readonly DataAssociation[];
   /**
    * Create the record already unlisted, so the create event itself is
    * withheld from the feed — there is no window where the record exists
@@ -196,7 +197,7 @@ export type DefineTypeOptions = {
   id: TypeId;
   name: string;
   /** A handle's `schema` is accepted as written, readonly members and all. */
-  schema: ReadonlyTypeSchema;
+  schema: DeepReadonly<TypeSchema>;
   migratesFrom?: TypeId;
 };
 
@@ -217,7 +218,7 @@ export interface StackClient {
    * handle's `migratesFrom` has no migration passed to `Stack.open()`.
    * See docs/spec/data-model.md § Type handles.
    */
-  collection<S extends ReadonlyTypeSchema>(handle: TypeHandle<S>): Collection<ContentOf<S>>;
+  collection<S extends DeepReadonly<TypeSchema>>(handle: TypeHandle<S>): Collection<ContentOf<S>>;
   create<T extends Record<string, unknown> = Record<string, unknown>>(
     typeId: TypeId,
     content: T,
@@ -259,13 +260,13 @@ export interface StackClient {
    */
   editAssociations(
     id: RecordId,
-    edits: AssociationEdit[],
+    edits: readonly AssociationEdit[],
     opts?: IfVersionOptions,
   ): Promise<StackRecord>;
   /** Make a record's data associations exactly `associations`. */
   setAssociations(
     id: RecordId,
-    associations: DataAssociation[],
+    associations: readonly DataAssociation[],
     opts?: IfVersionOptions,
   ): Promise<StackRecord>;
   /**
@@ -273,11 +274,15 @@ export interface StackClient {
    * `write`, keep `read`) is one change. `write` never implies `read`:
    * grant both. See docs/spec/access-control.md § Record-level permissions.
    */
-  editAccess(id: RecordId, edits: AssociationEdit[], opts?: IfVersionOptions): Promise<StackRecord>;
+  editAccess(
+    id: RecordId,
+    edits: readonly AssociationEdit[],
+    opts?: IfVersionOptions,
+  ): Promise<StackRecord>;
   /** Make who reaches a record exactly `permissions`; `[]` is private. */
   setAccess(
     id: RecordId,
-    permissions: AuthorityAssociation[],
+    permissions: readonly AuthorityAssociation[],
     opts?: IfVersionOptions,
   ): Promise<StackRecord>;
   /**
@@ -324,7 +329,7 @@ export interface StackClient {
   getType(id: TypeId): Promise<StackType | null>;
   listTypes(): Promise<StackType[]>;
   /** Whether `typeId`'s schema satisfies `requiredSchema`, for duck-typed reads across types. */
-  typeIsCompatible(typeId: TypeId, requiredSchema: TypeSchema): Promise<boolean>;
+  typeIsCompatible(typeId: TypeId, requiredSchema: DeepReadonly<TypeSchema>): Promise<boolean>;
   /**
    * Every blob the store holds, `fileId` ascending — present when it can
    * be answered. Under `ScopedStack`, the owner acting alone only.
