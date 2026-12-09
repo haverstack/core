@@ -69,7 +69,9 @@ Two kinds of family belong to no app. **System families** (`_entity`, `_grant`, 
 
 ```ts
 type InstallPlan = {
-  manifest: AppManifest;
+  appId: AppId; // the app asking
+  name: string; // the name and version its install would carry
+  version?: string;
   did: EntityId;
   existing: (StackRecord & { content: InstallContent }) | null;
   newFamilies: BaseId[]; // families the install would claim for the first time
@@ -107,7 +109,7 @@ It refuses what no approval could make valid: a type outside the app's own names
 
 **A stale approval is a conflict.** [Versioning](./versioning.md#optimistic-concurrency-ifversion) separates the two refusals by recovery: `StackConflictError` when the caller must fix its input, `StackVersionConflictError` when it may retry after re-reading. A stale approval is the first: the approval itself is the input, and retrying with the re-planned manifest would apply what the owner never saw. The fix is a new approval of the new plan.
 
-`installApp()` applies the frozen copy of the manifest its own planning made, so changing the caller's object afterwards changes nothing that is applied. Re-applying a manifest whose plan is empty changes nothing. A plan is empty only when the manifest's `name` and `version` are also the install's, so an upgrade that changes only those still reaches the owner.
+`installApp()` applies a frozen copy of the manifest it was handed, taken before it plans again, so changing the caller's object mid-apply changes nothing that is applied. Re-applying a manifest whose plan is empty changes nothing. A plan is empty only when the manifest's `name` and `version` are also the install's, so an upgrade that changes only those still reaches the owner.
 
 **Residual, stated rather than fixed:** the check plans and then applies, so a write landing between the two — a type defined, a key linked — is applied over rather than refused. [`ifVersion`](./versioning.md#optimistic-concurrency-ifversion) closes the same window for a Record by checking inside the write; an install spans many writes, and nothing holds the stack still across them. The window is the length of one `installApp()` call, and everything a plan reads — Types, `_app` cards, `_install` and `_grant` Records — only the owner writes.
 

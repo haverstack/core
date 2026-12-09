@@ -58,7 +58,6 @@ import type {
   GrantContent,
   InstallContent,
   StackRecord,
-  TypeSchema,
 } from '../types/index.js';
 import type { ValidationError } from '../validate.js';
 import type { Stack } from './stack.js';
@@ -68,8 +67,15 @@ export async function planInstall(
   submitted: AppManifest,
   opts: { did: EntityId },
 ): Promise<InstallPlan> {
-  const { did } = opts;
-  const manifest = snapshotManifest(submitted);
+  return planSnapshot(stack, snapshotManifest(submitted), opts.did);
+}
+
+/** planInstall() of a manifest already snapshotted, which installApp() then applies. */
+async function planSnapshot(
+  stack: Stack,
+  manifest: AppManifest,
+  did: EntityId,
+): Promise<InstallPlan> {
   checkManifest(manifest, did);
 
   const installs = await loadInstallRecords(stack);
@@ -104,10 +110,10 @@ export async function planInstall(
   for (const t of manifest.types) {
     const current = await stack.getType(t.id);
     if (!current) typeChanges.push({ id: t.id, change: 'new' });
-    else if (current.schemaHash !== (await hashSchema(t.schema as TypeSchema))) {
+    else if (current.schemaHash !== (await hashSchema(t.schema))) {
       // Refused here, not left to defineType(): installApp() defines types one
       // by one, so a drift found there leaves the earlier ones written.
-      const violations = diffSchemas(current.schema, t.schema as TypeSchema);
+      const violations = diffSchemas(current.schema, t.schema);
       if (violations.length > 0) throw new StackSchemaDriftError(t.id, violations);
       typeChanges.push({ id: t.id, change: 'schema' });
     } else if (current.name !== t.name) typeChanges.push({ id: t.id, change: 'name' });
@@ -120,7 +126,9 @@ export async function planInstall(
   }
 
   const plan = {
-    manifest,
+    appId: manifest.appId,
+    name: manifest.name,
+    ...(manifest.version !== undefined && { version: manifest.version }),
     did,
     existing,
     newFamilies: [...ownFamilies].filter((f) => !claimed.has(f)),
@@ -138,7 +146,7 @@ export async function planInstall(
       !linkedIds(existing, INSTALL_APP_LABEL).includes(card.id),
     linkedKeys,
   };
-  const fingerprint = await planFingerprint(plan);
+  const fingerprint = await planFingerprint(manifest, plan);
   return { ...plan, fingerprint };
 }
 
@@ -147,13 +155,14 @@ export async function installApp(
   submitted: AppManifest,
   opts: InstallAppOptions,
 ): Promise<StackRecord & { content: InstallContent }> {
-  const fresh = await planInstall(stack, submitted, { did: opts.did });
+  const manifest = snapshotManifest(submitted);
+  const fresh = await planSnapshot(stack, manifest, opts.did);
   if (fresh.fingerprint !== opts.fingerprint) {
     throw new StackConflictError(
-      `The install of "${fresh.manifest.appId}" no longer matches the approved plan; plan it again`,
+      `The install of "${manifest.appId}" no longer matches the approved plan; plan it again`,
     );
   }
-  const { manifest, did, existing } = fresh;
+  const { did, existing } = fresh;
 
   for (const type of manifest.types) await stack.defineType(type);
   const card = await ensureAppCard(stack, manifest, did);
@@ -232,7 +241,7 @@ function checkManifest(manifest: AppManifest, did: EntityId): void {
     const shapeErrors = validateSchemaShape(t.schema, schemaPath);
     errors.push(...shapeErrors);
     if (shapeErrors.length === 0) {
-      const schema = t.schema as TypeSchema;
+      const schema = t.schema;
       for (const e of validateSchemaReservedNames(schema)) {
         errors.push({ ...e, path: `${schemaPath}.${e.path}` });
       }

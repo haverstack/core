@@ -10,7 +10,7 @@
  * Coercion is never performed — types must match exactly.
  */
 
-import type { TypeSchema, FieldDef, ScalarFieldKind } from './types/index.js';
+import type { TypeSchema, FieldDef, ScalarFieldKind, Written } from './types/index.js';
 
 /** How deep content may nest below a top-level field, which is depth 0. */
 export const MAX_VALIDATION_DEPTH = 32;
@@ -116,7 +116,7 @@ const validateJsonValue = (
 
 const validateField = (
   value: unknown,
-  def: FieldDef,
+  def: Written<FieldDef>,
   path: string,
   errors: ValidationError[],
   depth = 0,
@@ -226,7 +226,7 @@ const validateField = (
  */
 export const validateContent = (
   content: Record<string, unknown>,
-  schema: TypeSchema,
+  schema: Written<TypeSchema>,
   prefix = '',
   errors: ValidationError[] = [],
   depth = 0,
@@ -277,14 +277,14 @@ export const validateContent = (
  */
 export const dropAbsentFields = (
   content: Record<string, unknown>,
-  schema: TypeSchema,
+  schema: Written<TypeSchema>,
 ): Record<string, unknown> => dropAbsentObject(content, schema, 0);
 
 // fromEntries, not `out[key] = …`: assignment to `__proto__` would invoke
 // the setter and swallow a key validateReservedKeys must still see.
 const dropAbsentObject = (
   content: Record<string, unknown>,
-  schema: TypeSchema,
+  schema: Written<TypeSchema>,
   depth: number,
 ): Record<string, unknown> =>
   Object.fromEntries(
@@ -296,7 +296,7 @@ const dropAbsentObject = (
       }),
   );
 
-const dropAbsentValue = (value: unknown, def: FieldDef, depth: number): unknown => {
+const dropAbsentValue = (value: unknown, def: Written<FieldDef>, depth: number): unknown => {
   // Past the limit validation reports the nesting error; stop recursing.
   if (depth > MAX_VALIDATION_DEPTH) return value;
   if (def.kind === 'object' && !def.open && isPlainObject(value)) {
@@ -482,7 +482,7 @@ export const validateSchemaShape = (
  * it would define a field no record could hold — and if `required`, a type
  * no record could satisfy. See docs/spec/data-model.md § Reserved content keys.
  */
-export const validateSchemaReservedNames = (schema: TypeSchema): ValidationError[] =>
+export const validateSchemaReservedNames = (schema: Written<TypeSchema>): ValidationError[] =>
   RESERVED_CONTENT_KEYS.filter((key) => Object.hasOwn(schema, key)).map((key) => ({
     path: key,
     message: `"${key}" is a reserved content key and cannot be declared as a field name`,
@@ -575,7 +575,7 @@ export const validateContentKeys = (content: Record<string, unknown>): Validatio
  * their own beyond the object properties nested under them.
  */
 export const validateSchemaFieldNames = (
-  schema: TypeSchema,
+  schema: Written<TypeSchema>,
   prefix = '',
   errors: ValidationError[] = [],
   depth = 0,
@@ -591,7 +591,7 @@ export const validateSchemaFieldNames = (
           `(${CONTENT_KEY_PATH_METACHARACTERS.join(' ')}) and cannot be declared in a schema`,
       });
     }
-    let inner: FieldDef = def;
+    let inner: Written<FieldDef> = def;
     while (inner.kind === 'array' && !inner.open) inner = inner.items;
     if (inner.kind === 'object' && !inner.open)
       validateSchemaFieldNames(inner.properties, path, errors, depth + 1);

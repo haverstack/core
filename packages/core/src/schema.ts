@@ -24,7 +24,7 @@ import { sha256Hex } from './hash.js';
  * Recursively sort all object keys alphabetically so that two schemas
  * with the same fields in different orders produce the same hash.
  */
-const canonicalizeFieldDef = (def: FieldDef): unknown => {
+const canonicalizeFieldDef = (def: Written<FieldDef>): unknown => {
   if (def.kind === 'array') {
     // `open` carries into the hash and `items` drops out of it, for the
     // reason an object's `properties` does below: an open array accepts
@@ -70,7 +70,7 @@ const canonicalizeFieldDef = (def: FieldDef): unknown => {
   };
 };
 
-const canonicalizeSchema = (schema: TypeSchema): unknown => {
+const canonicalizeSchema = (schema: Written<TypeSchema>): unknown => {
   return Object.fromEntries(
     Object.keys(schema)
       .sort()
@@ -87,7 +87,7 @@ const canonicalizeSchema = (schema: TypeSchema): unknown => {
  * Used for drift detection — if two records share a typeId but their
  * schemas hash differently, the schema was mutated without a version bump.
  */
-export const hashSchema = async (schema: TypeSchema): Promise<string> => {
+export const hashSchema = async (schema: Written<TypeSchema>): Promise<string> => {
   return sha256Hex(JSON.stringify(canonicalizeSchema(schema)));
 };
 
@@ -118,7 +118,7 @@ const READ_COMPATIBLE: Record<Exclude<ScalarFieldKind, 'enum'>, ScalarFieldKind[
 // in validate.ts. Past the limit we can't verify compatibility, so we
 // fail closed (treat as incompatible) rather than risk a stack overflow.
 /** Only a container can be open, so this is false for every scalar. */
-const isOpen = (def: FieldDef): boolean =>
+const isOpen = (def: Written<FieldDef>): boolean =>
   (def.kind === 'array' || def.kind === 'object') && def.open === true;
 
 const MAX_COMPATIBILITY_DEPTH = 32;
@@ -127,7 +127,11 @@ const MAX_COMPATIBILITY_DEPTH = 32;
  * Check whether a candidate field satisfies a required field, recursing
  * into array items and object properties.
  */
-const isFieldCompatible = (candidate: FieldDef, required: FieldDef, depth: number): boolean => {
+const isFieldCompatible = (
+  candidate: Written<FieldDef>,
+  required: Written<FieldDef>,
+  depth: number,
+): boolean => {
   if (depth > MAX_COMPATIBILITY_DEPTH) return false;
   if (required.kind === 'array') {
     if (candidate.kind !== 'array') return false;
@@ -160,8 +164,8 @@ const isFieldCompatible = (candidate: FieldDef, required: FieldDef, depth: numbe
 };
 
 const isCompatibleAtDepth = (
-  candidateSchema: TypeSchema,
-  requiredSchema: TypeSchema,
+  candidateSchema: Written<TypeSchema>,
+  requiredSchema: Written<TypeSchema>,
   depth: number,
 ): boolean => {
   if (depth > MAX_COMPATIBILITY_DEPTH) return false;
@@ -182,7 +186,7 @@ const isCompatibleAtDepth = (
 export const isCompatible = (
   candidateSchema: Written<TypeSchema>,
   requiredSchema: Written<TypeSchema>,
-): boolean => isCompatibleAtDepth(candidateSchema as TypeSchema, requiredSchema as TypeSchema, 0);
+): boolean => isCompatibleAtDepth(candidateSchema, requiredSchema, 0);
 
 // -------------------------------------------------------
 // Schema evolution legality (drift detection)
@@ -205,8 +209,8 @@ const MAX_DIFF_DEPTH = 32;
 
 const diffField = (
   path: string,
-  stored: FieldDef,
-  candidate: FieldDef,
+  stored: Written<FieldDef>,
+  candidate: Written<FieldDef>,
   depth: number,
   violations: SchemaDriftViolation[],
 ): void => {
@@ -263,8 +267,8 @@ const diffField = (
 
 const diffFields = (
   prefix: string,
-  stored: TypeSchema,
-  candidate: TypeSchema,
+  stored: Written<TypeSchema>,
+  candidate: Written<TypeSchema>,
   depth: number,
   violations: SchemaDriftViolation[],
 ): void => {
@@ -300,7 +304,10 @@ const diffFields = (
  * optional. Returns the list of violations; empty means legal. See
  * docs/spec/data-model.md § Schema drift detection.
  */
-export const diffSchemas = (stored: TypeSchema, candidate: TypeSchema): SchemaDriftViolation[] => {
+export const diffSchemas = (
+  stored: Written<TypeSchema>,
+  candidate: Written<TypeSchema>,
+): SchemaDriftViolation[] => {
   const violations: SchemaDriftViolation[] = [];
   diffFields('', stored, candidate, 0, violations);
   return violations;

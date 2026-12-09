@@ -402,7 +402,7 @@ export const fieldOrigins = (
     } else if (origin.kind === 'constant') {
       const errors = validateContent(origin.value === undefined ? {} : { [field]: origin.value }, {
         [field]: def,
-      } as TypeSchema);
+      });
       if (errors.length > 0) {
         return `"${field}" is set to a value the target refuses: ${errors[0].message}`;
       }

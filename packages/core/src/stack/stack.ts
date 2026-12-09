@@ -520,15 +520,8 @@ export class Stack implements StackClient {
    * anything beyond additive evolution throws StackSchemaDriftError. See
    * docs/spec/data-model.md § Schema drift detection.
    */
-  async defineType({
-    id,
-    name,
-    schema: declared,
-    migratesFrom,
-  }: DefineTypeOptions): Promise<StackType> {
+  async defineType({ id, name, schema, migratesFrom }: DefineTypeOptions): Promise<StackType> {
     this.assertOpen();
-    // Only read below; the readonly view exists so a handle's literal fits.
-    const schema = declared as TypeSchema;
     const parsed = parseTypeId(id);
     if (!parsed) {
       throw new StackBadRequestError(
@@ -579,7 +572,9 @@ export class Stack implements StackClient {
       baseId: parsed.baseId,
       version: parsed.version,
       name,
-      schema,
+      // The stored copy, whose lists are its own: the one place a written
+      // schema becomes a stored one.
+      schema: structuredClone(schema) as TypeSchema,
       schemaHash,
       createdAt: existing?.createdAt ?? new Date(),
       ...(migratesFrom && { migratesFrom }),

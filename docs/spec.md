@@ -27,11 +27,15 @@ The spec is split into focused documents:
 
 ## Written and stored shapes
 
-**Every list in a written shape is `readonly`; every list in a stored shape is mutable.** A written shape is what a call takes: an option, a verb's argument, a manifest, a query, a subscription filter, an adapter method's parameter. A list written `as const` is therefore accepted wherever one is taken. A stored shape is what a Record holds and what a call computes and returns. Input a call passes through unchanged stays written: `InstallPlan.manifest` is the manifest `installApp()` is handed back, deep-frozen.
+**Every list in a written shape is `readonly`; every list in a stored shape is mutable.** A written shape is what a call takes: an option, a verb's argument, a manifest, a query, a subscription filter, an adapter method's parameter. A list written `as const` is therefore accepted wherever one is taken. A stored shape is what a Record holds and what a call computes and returns.
 
 **Each shape is defined once, and its other form is derived from that definition.** No form is written by hand beside another. A stored shape's written form is `Written<T>`: `T` with every array readonly, at every depth, to which every stored value is assignable. `grantType()` takes a `TypeGrant`, `Written<Omit<GrantContent, 'baseId'>>`; a manifest's `InstallRequest` is `Written<RequestedGrant>`; `defineType()` takes a `Written<TypeSchema>`. Typed content is defined by its schema, and both forms derive from it: `ContentOf<S>` as a write supplies it, and `StoredContentOf<S>` as a read returns it, which also admits enum values the handle does not list (see [Data model § Type handles](./spec/data-model.md#type-handles)). A shape that is only ever written, such as `AppManifest`, `RecordFilter` or `Reach`, has nothing to derive from and spells its lists `readonly`.
 
-Storing a written value copies it, and the compiler asks for the copy: a readonly list does not assign to a mutable one.
+There are exactly two derivations, one each way. `Written<T>` derives a written form from a stored shape. `StoredContent<C>` derives the stored form of typed content from its written form, because a write's enum is narrower than a read's and the narrower type cannot be recovered from the wider one.
+
+A wire request body is a written shape like any other: `WireAuthTokenRequest.delegationChain` is readonly. A parsed response is a stored one.
+
+Storing a written value copies it. Where a typed field is stored — associations, permissions, a grant's actions, a schema — the compiler asks for the copy, since a readonly list does not assign to a mutable one. Content reaches an adapter as an untyped object, and the adapter's own serialization is its copy.
 
 ## Stack initialization
 

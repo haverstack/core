@@ -36,7 +36,6 @@ import type {
   RequestedGrant,
   StackRecord,
   TypeId,
-  TypeSchema,
 } from './types/index.js';
 import type { DefineTypeOptions } from './stack/client.js';
 import type { ValidationError } from './validate.js';
@@ -76,11 +75,10 @@ export type TypeChange = {
  * produces this plan's `fingerprint`. See docs/spec/apps.md § Plan, then apply.
  */
 export type InstallPlan = {
-  /**
-   * The manifest as planned, deep-frozen: the input `installApp()` is
-   * handed back, so it keeps its input type.
-   */
-  manifest: AppManifest;
+  /** The app asking, and the name and version its install would carry. */
+  appId: AppId;
+  name: string;
+  version?: string;
   /** The key being installed. */
   did: EntityId;
   /** The install as it stood when planned — null for a first install. */
@@ -326,8 +324,8 @@ export function isPlanEmpty(plan: InstallPlan): boolean {
     plan.existing !== null &&
     !plan.existing.deletedAt &&
     !plan.newKey &&
-    plan.manifest.name === plan.existing.content.name &&
-    (plan.manifest.version ?? null) === (plan.existing.content.version ?? null) &&
+    plan.name === plan.existing.content.name &&
+    (plan.version ?? null) === (plan.existing.content.version ?? null) &&
     plan.newFamilies.length === 0 &&
     plan.newVersions.length === 0 &&
     plan.typeChanges.length === 0 &&
@@ -342,14 +340,17 @@ export function isPlanEmpty(plan: InstallPlan): boolean {
  * lineage and schemaHash, every list as a set, keys in one fixed order.
  * See docs/spec/apps.md § Plan, then apply.
  */
-export async function planFingerprint(plan: Omit<InstallPlan, 'fingerprint'>): Promise<string> {
-  const { manifest, existing } = plan;
+export async function planFingerprint(
+  manifest: AppManifest,
+  plan: Omit<InstallPlan, 'fingerprint'>,
+): Promise<string> {
+  const { existing } = plan;
   const types = await Promise.all(
     manifest.types.map(async (t) => ({
       id: t.id,
       name: t.name,
       migratesFrom: t.migratesFrom ?? null,
-      schemaHash: await hashSchema(t.schema as TypeSchema),
+      schemaHash: await hashSchema(t.schema),
     })),
   );
   const request = (r: InstallRequest) => ({ baseId: r.baseId, actions: [...r.actions].sort() });
