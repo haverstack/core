@@ -78,7 +78,7 @@ export type AspectWriteOptions = IfVersionOptions & JournalOptions;
  * See docs/spec/adapters.md § Editing associations.
  */
 export type ElementWriteOptions<E extends Association> = AspectWriteOptions & {
-  expectSet?: readonly E[];
+  expectSet?: E[];
 };
 
 /** A named sort as an adapter receives it: `Stack` has resolved its `direction`. */
@@ -108,15 +108,15 @@ export type AdapterQuery = Omit<PlainQuery, 'sort' | 'limit'> & {
  */
 export type Reach = {
   /** Only Records in these families are in reach. */
-  fence?: readonly BaseId[];
+  fence?: BaseId[];
   /** Records meeting one of these are in reach. */
   within?: {
     /** Every Record in these families. */
-    baseIds: readonly BaseId[];
+    baseIds: BaseId[];
     /** Records this subject authored in these families. */
-    authored?: { subjectId: EntityId; baseIds: readonly BaseId[] };
+    authored?: { subjectId: EntityId; baseIds: BaseId[] };
     /** Records carrying every element of one of these sets, by association identity. */
-    permissions: readonly (readonly AuthorityAssociation[])[];
+    permissions: AuthorityAssociation[][];
   };
 };
 
@@ -175,7 +175,10 @@ export interface StackRecordAdapter {
    * constraint or equivalent); Stack itself doesn't pre-check, so a raw
    * adapter that skips this enforces nothing.
    */
-  createRecord(record: DeepReadonly<StackRecord>, opts?: JournalOptions): Promise<StackRecord>;
+  createRecord(
+    record: DeepReadonly<StackRecord>,
+    opts?: DeepReadonly<JournalOptions>,
+  ): Promise<StackRecord>;
   getRecord(id: RecordId): Promise<StackRecord | null>;
   /**
    * createRecord() for a record with a past: written exactly as given, beside
@@ -196,7 +199,7 @@ export interface StackRecordAdapter {
   patchContent(
     id: RecordId,
     patch: Record<string, unknown | null>,
-    opts?: MutateOptions,
+    opts?: DeepReadonly<MutateOptions>,
   ): Promise<StackRecord>;
   /**
    * Returns the record this call acted on: as it now stands after a soft
@@ -207,11 +210,11 @@ export interface StackRecordAdapter {
    */
   deleteRecord(
     id: RecordId,
-    opts?: { purge?: boolean } & MutateOptions,
+    opts?: DeepReadonly<{ purge?: boolean } & MutateOptions>,
   ): Promise<StackRecord | null>;
   /** Reverse a soft delete. Returns the record as it now stands. */
-  undeleteRecord(id: RecordId, opts?: MutateOptions): Promise<StackRecord>;
-  queryRecords(query: AdapterQuery): Promise<QueryResult>;
+  undeleteRecord(id: RecordId, opts?: DeepReadonly<MutateOptions>): Promise<StackRecord>;
+  queryRecords(query: DeepReadonly<AdapterQuery>): Promise<QueryResult>;
   /**
    * queryRecords() over the Records in `reach` alone: the reach is one
    * more condition of the query, so the page, its cursor and whether one
@@ -219,7 +222,10 @@ export interface StackRecordAdapter {
    * whose adapter lacks it cannot be scoped, as a server-backed one never
    * needs to be. See docs/spec/adapters.md § Querying within a reach.
    */
-  queryReadable?(query: AdapterQuery, reach: Reach): Promise<QueryResult>;
+  queryReadable?(
+    query: DeepReadonly<AdapterQuery>,
+    reach: DeepReadonly<Reach>,
+  ): Promise<QueryResult>;
 
   // Aspects that never bump `version`
   //
@@ -230,36 +236,40 @@ export interface StackRecordAdapter {
   setParent(
     id: RecordId,
     parentId: RecordId | null,
-    opts?: AspectWriteOptions,
+    opts?: DeepReadonly<AspectWriteOptions>,
   ): Promise<StackRecord>;
   /** Stamps `unlistedAt` fresh on `true`; clears it on `false`. */
-  setUnlisted(id: RecordId, unlisted: boolean, opts?: AspectWriteOptions): Promise<StackRecord>;
+  setUnlisted(
+    id: RecordId,
+    unlisted: boolean,
+    opts?: DeepReadonly<AspectWriteOptions>,
+  ): Promise<StackRecord>;
   /**
    * Apply adds and removes to the record's data associations as one write.
    * See docs/spec/adapters.md § Editing associations.
    */
   editAssociations(
     id: RecordId,
-    edits: readonly AssociationEdit[],
-    opts?: ElementWriteOptions<DataAssociation>,
+    edits: DeepReadonly<AssociationEdit[]>,
+    opts?: DeepReadonly<ElementWriteOptions<DataAssociation>>,
   ): Promise<StackRecord>;
   /** Replace the record's data associations with exactly `associations`. */
   setAssociations(
     id: RecordId,
-    associations: readonly DataAssociation[],
-    opts?: ElementWriteOptions<DataAssociation>,
+    associations: DeepReadonly<DataAssociation[]>,
+    opts?: DeepReadonly<ElementWriteOptions<DataAssociation>>,
   ): Promise<StackRecord>;
   /** editAssociations() over the record's permissions. */
   editAccess(
     id: RecordId,
-    edits: readonly AssociationEdit[],
-    opts?: ElementWriteOptions<AuthorityAssociation>,
+    edits: DeepReadonly<AssociationEdit[]>,
+    opts?: DeepReadonly<ElementWriteOptions<AuthorityAssociation>>,
   ): Promise<StackRecord>;
   /** Replace the record's permissions with exactly `permissions`; `[]` is private. */
   setAccess(
     id: RecordId,
-    permissions: readonly AuthorityAssociation[],
-    opts?: ElementWriteOptions<AuthorityAssociation>,
+    permissions: DeepReadonly<AuthorityAssociation[]>,
+    opts?: DeepReadonly<ElementWriteOptions<AuthorityAssociation>>,
   ): Promise<StackRecord>;
 
   // Versions
@@ -284,7 +294,11 @@ export interface StackRecordAdapter {
    * Bumps version internally; throws StackNotFoundError if the version
    * doesn't exist.
    */
-  restoreVersion(id: RecordId, version: number, opts?: MutateOptions): Promise<StackRecord>;
+  restoreVersion(
+    id: RecordId,
+    version: number,
+    opts?: DeepReadonly<MutateOptions>,
+  ): Promise<StackRecord>;
 
   /**
    * Commit a migration: write new content under a new typeId in one step.
@@ -296,7 +310,7 @@ export interface StackRecordAdapter {
     id: RecordId,
     toTypeId: TypeId,
     content: Record<string, unknown>,
-    opts?: MutateOptions,
+    opts?: DeepReadonly<MutateOptions>,
   ): Promise<StackRecord>;
 
   // Types
@@ -325,7 +339,7 @@ export interface StackRecordAdapter {
    * been missed. See docs/spec/events.md § Where events come from.
    */
   subscribeChanges?(
-    opts: SubscribeOptions,
+    opts: DeepReadonly<SubscribeOptions>,
     handler: (change: RecordChange) => void,
   ): Promise<Unsubscribe>;
 

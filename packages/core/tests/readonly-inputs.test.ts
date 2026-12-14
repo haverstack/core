@@ -8,6 +8,7 @@ import type {
   GrantAction,
   GrantContent,
   InstallContent,
+  ChangeKind,
   DataAssociation,
   DeepReadonly,
   StackRecord,
@@ -111,7 +112,7 @@ describe('a readonly literal is accepted', () => {
       name: 'Reading',
       types: [Book] as const,
       requests: [{ baseId: 'com.example.reading/book', actions }] as const,
-    } satisfies AppManifest;
+    } satisfies DeepReadonly<AppManifest>;
     const plan = await stack.planInstall(manifest, { did: APP_DID });
     const install = await stack.installApp(manifest, {
       did: APP_DID,
@@ -148,34 +149,50 @@ describe('a readonly literal is accepted', () => {
   });
 });
 
-describe('owned values stay mutable', () => {
-  test('a grant input is readonly, the _grant content it writes is not', () => {
-    expectTypeOf<TypeGrant['actions']>().toEqualTypeOf<readonly GrantAction[]>();
+describe('a named shape is defined once, plain', () => {
+  test('a grant, a manifest request and typed content hold mutable lists', () => {
+    expectTypeOf<TypeGrant['actions']>().toEqualTypeOf<GrantAction[]>();
     expectTypeOf<GrantContent['actions']>().toEqualTypeOf<GrantAction[]>();
-  });
-
-  test('a manifest request is readonly, the _install content and the plan are not', () => {
-    expectTypeOf<AppManifest['requests'][number]['actions']>().toEqualTypeOf<
-      readonly GrantAction[]
-    >();
+    expectTypeOf<AppManifest['requests'][number]['actions']>().toEqualTypeOf<GrantAction[]>();
     expectTypeOf<InstallContent['requests'][number]['actions']>().toEqualTypeOf<GrantAction[]>();
     expectTypeOf<InstallPlan['requestsAdded'][number]['actions']>().toEqualTypeOf<GrantAction[]>();
-    expectTypeOf<InstallPlan['foreignRequests'][number]['actions']>().toEqualTypeOf<
-      GrantAction[]
+    expectTypeOf<ContentOf<typeof Book.schema>['shelves']>().toEqualTypeOf<string[] | undefined>();
+    expectTypeOf<StoredContentOf<typeof Book.schema>['shelves']>().toEqualTypeOf<
+      string[] | undefined
     >();
   });
 
-  test('typed content is written readonly and read mutable', () => {
-    expectTypeOf<ContentOf<typeof Book.schema>['shelves']>().toEqualTypeOf<
-      readonly string[] | undefined
-    >();
-    expectTypeOf<StoredContentOf<typeof Book.schema>['shelves']>().toEqualTypeOf<
-      string[] | undefined
+  test('a parameter borrows it readonly', () => {
+    expectTypeOf<Parameters<typeof stack.grantType>[1]>().toEqualTypeOf<DeepReadonly<TypeGrant>>();
+    expectTypeOf<Parameters<typeof stack.planInstall>[0]>().toEqualTypeOf<
+      DeepReadonly<AppManifest>
     >();
   });
 });
 
 describe('taking ownership', () => {
+  test('a subscription matches against its own copy of the filter', async () => {
+    const kinds: ChangeKind[] = ['removed'];
+    const seen: string[] = [];
+    const unsubscribe = await stack.subscribe((c) => seen.push(c.kind), { filter: { kinds } });
+    kinds.push('changed');
+    await stack.patchContent(book.id, { title: 'Dune Messiah' });
+    await stack.delete(book.id);
+    unsubscribe();
+    expect(seen).toEqual(['removed']);
+  });
+
+  test('a store keeps its own copy of an association it is handed', async () => {
+    const adapter = await MemoryAdapter.open({ ownerEntityId: OWNER });
+    await adapter.createRecord({ ...book, associations: [] });
+    const tag: DataAssociation = { kind: 'tag', label: 'scifi' };
+    await adapter.editAssociations(book.id, [{ op: 'add', association: tag }]);
+    tag.label = 'changed';
+    expect((await adapter.getRecord(book.id))!.associations).toEqual([
+      { kind: 'tag', label: 'scifi' },
+    ]);
+  });
+
   test('a store keeps its own copy of the record it is handed', async () => {
     const adapter = await MemoryAdapter.open({ ownerEntityId: OWNER });
     const tags = ['a'];

@@ -10,7 +10,7 @@
  */
 
 import { parseContentFilterKey } from './query-validation.js';
-import type { ContentArm } from './types/index.js';
+import type { DeepReadonly, ContentArm } from './types/index.js';
 
 /** An array stands for its elements; anything else stands for itself. */
 const spreadValue = (value: unknown): unknown[] => (Array.isArray(value) ? value : [value]);
@@ -46,7 +46,10 @@ export const valuesAtContentPath = (
  * `null` filter value means "field absent or null", not "match nothing":
  * plain `===` would miss an absent field (docs/spec/data-model.md § Filter).
  */
-export const matchesContent = (content: Record<string, unknown>, predicate: ContentArm): boolean =>
+export const matchesContent = (
+  content: Record<string, unknown>,
+  predicate: DeepReadonly<ContentArm>,
+): boolean =>
   Object.entries(predicate.content ?? {}).every(([key, value]) => {
     const found = valuesAtContentPath(content, parseContentFilterKey(key));
     if (value === null || value === undefined) {

@@ -2,4 +2,4 @@
 '@haverstack/ucan': minor
 ---
 
-`issueDelegation()` takes `pol` and `meta` as `DeepReadonly` forms of `DelegationPayload`'s, so a policy written `as const` is accepted. `IpldValue` stays the decoded shape.
+`issueDelegation()` borrows its options as `DeepReadonly<DelegationOptions>`, so a `pol` or `meta` written `as const` is accepted. `ValidChain` holds its own copy of the delegations it validated.

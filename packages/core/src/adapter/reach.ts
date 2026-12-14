@@ -9,13 +9,13 @@
 
 import { associationKey } from '../associations/identity.js';
 import { baseIdOf } from '../schema.js';
-import type { Reach, StackRecord } from '../types/index.js';
+import type { DeepReadonly, Reach, StackRecord } from '../types/index.js';
 
 /** What a reach asks of a Record — all a record yet to be created has to show. */
 export type ReachedRecord = Pick<StackRecord, 'typeId' | 'createdBy' | 'permissions'>;
 
 /** Whether `record` is inside the reach, matched by its family. */
-export function inReach(record: ReachedRecord, reach: Reach): boolean {
+export function inReach(record: DeepReadonly<ReachedRecord>, reach: DeepReadonly<Reach>): boolean {
   const family = baseIdOf(record.typeId);
   if (reach.fence && !reach.fence.includes(family)) return false;
   const within = reach.within;

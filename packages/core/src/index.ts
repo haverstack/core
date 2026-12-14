@@ -175,7 +175,6 @@ export type {
   GrantGrantee,
   InstallContent,
   InstallRequest,
-  RequestedGrant,
   RevocationContent,
   TypeGrant,
   PutAttachmentOptions,
@@ -192,6 +191,7 @@ export { SYSTEM_TYPES, NATIVE_SORT_FIELDS } from './types/index.js';
 // needing the ID before the write round-trips has to mint one itself.
 export { generateId } from './id.js';
 export { hashSchema, isCompatible } from './schema.js';
+export { own } from './own.js';
 export type { SchemaDriftViolation } from './schema.js';
 export type { ValidationError } from './validate.js';
 export { applyMergePatch } from './merge.js';

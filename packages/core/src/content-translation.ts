@@ -14,7 +14,7 @@ import { matchesContent } from './content-match.js';
 import { sortConstant } from './adapter/sort.js';
 import { parseContentFilterKey } from './query-validation.js';
 import type { FieldOrigin, FieldOrigins } from './migration-fields.js';
-import type { ContentArm, ContentSortKey, ScalarFieldKind } from './types/index.js';
+import type { DeepReadonly, ContentArm, ContentSortKey, ScalarFieldKind } from './types/index.js';
 
 /** No record at the version can match, so its arm is dropped without a skip. */
 export const UNMATCHABLE = 'unmatchable';
@@ -41,7 +41,7 @@ const sourcesOf = (values: Readonly<Record<string, string>>, value: unknown): un
 const constantMatches = (
   field: string,
   origin: Extract<FieldOrigin, { kind: 'constant' }>,
-  predicate: ContentArm,
+  predicate: DeepReadonly<ContentArm>,
 ): boolean =>
   matchesContent(origin.value === undefined ? {} : { [field]: origin.value }, predicate);
 
@@ -60,7 +60,7 @@ export type TranslatedArm = { arm: ContentArm; residuals: ContentArm[] };
  */
 export const translateArm = (
   origins: FieldOrigins,
-  predicate: ContentArm,
+  predicate: DeepReadonly<ContentArm>,
 ): TranslatedArm | Untranslated => {
   const content: Record<string, unknown> = {};
   const present: string[] = [];

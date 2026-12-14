@@ -14,6 +14,7 @@
  * names its subject outright.
  */
 
+import { own, type DeepReadonly } from '@haverstack/core';
 import { parseDidKey, stripFragment, type IssuerKey } from './did-key.js';
 import type { Delegation } from './delegation.js';
 import { UcanError } from './errors.js';
@@ -33,7 +34,7 @@ export type ValidChain = {
   notBefore: number | null;
   /** Earliest `exp` in the chain, in Unix seconds, or null if no link expires. */
   expiresAt: number | null;
-  delegations: readonly Delegation[];
+  delegations: Delegation[];
 };
 
 const issuerKey = async (did: string, options: ChainOptions): Promise<IssuerKey> => {
@@ -44,7 +45,7 @@ const issuerKey = async (did: string, options: ChainOptions): Promise<IssuerKey>
 
 /** Validate a chain given root first: the subject's own delegation, then each one it led to. */
 export const validateChain = (
-  chain: readonly Delegation[],
+  chain: DeepReadonly<Delegation[]>,
   options: ChainOptions = {},
 ): Promise<ValidChain> => checkChain(chain, options, null);
 
@@ -54,7 +55,7 @@ export const validateChain = (
  * other way is checked every time, since its DID's keys can rotate.
  */
 export const checkChain = async (
-  chain: readonly Delegation[],
+  chain: DeepReadonly<Delegation[]>,
   options: ChainOptions,
   verified: Set<string> | null,
 ): Promise<ValidChain> => {
@@ -105,6 +106,6 @@ export const checkChain = async (
     audience: stripFragment(chain[chain.length - 1]!.aud),
     notBefore,
     expiresAt,
-    delegations: chain,
+    delegations: own<Delegation[]>(chain),
   };
 };

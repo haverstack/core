@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import type { DeepReadonly } from '@haverstack/core';
 import { DelegationRefusedError, Stack, StackPermissionError } from '@haverstack/core';
 import { MemoryAdapter } from '@haverstack/core/testing';
 import { delegationVerifier } from '../src/index.js';
@@ -18,7 +19,7 @@ const BOTH = [
     ],
   ],
 ] as const;
-const issue = (issuer: TestSigner, overrides: Partial<DelegationOptions> = {}) =>
+const issue = (issuer: TestSigner, overrides: DeepReadonly<Partial<DelegationOptions>> = {}) =>
   issueAny(issuer, { pol: BOTH, ...overrides });
 
 const openStack = async (ownerDid: string) =>

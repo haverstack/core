@@ -32,7 +32,7 @@ type Simplify<T> = { [K in keyof T]: T[K] } & {};
  */
 export type UnlistedValue = string & {};
 
-/** A field's value as a write supplies it: an enum's listed values, and lists readonly. */
+/** A field's value as a write supplies it: an enum's listed values. */
 type ValueOf<D> = D extends { readonly kind: 'enum'; readonly values: readonly (infer E)[] }
   ? E
   : D extends { readonly kind: 'string' | 'text' | 'date' | 'record-ref' | 'file-ref' }
@@ -42,9 +42,9 @@ type ValueOf<D> = D extends { readonly kind: 'enum'; readonly values: readonly (
       : D extends { readonly kind: 'boolean' }
         ? boolean
         : D extends { readonly kind: 'array'; readonly open: true }
-          ? readonly unknown[]
+          ? unknown[]
           : D extends { readonly kind: 'array'; readonly items: infer I }
-            ? readonly ValueOf<I>[]
+            ? ValueOf<I>[]
             : D extends { readonly kind: 'object'; readonly open: true }
               ? Record<string, unknown>
               : D extends { readonly kind: 'object'; readonly properties: infer P }
@@ -66,14 +66,14 @@ type ContentAs<S> = string extends keyof S
 
 /**
  * The content a schema describes, as a write supplies it: a required field
- * is present, any other may be absent, and a list is readonly. See
- * docs/spec/data-model.md § Type handles.
+ * is present, and any other may be absent. A call borrows it as
+ * `DeepReadonly<ContentOf<S>>`. See docs/spec/data-model.md § Type handles.
  */
 export type ContentOf<S extends DeepReadonly<TypeSchema>> = ContentAs<S>;
 
 /**
  * Content `C` as a read returns it: an enum may hold a value the handle
- * does not list, since an enum can widen in place, and a list is mutable.
+ * does not list, since an enum can widen in place.
  * Never flattens `C`, so an app that names its content with an `interface`
  * keeps that name. See docs/spec.md § Owned and borrowed lists.
  */

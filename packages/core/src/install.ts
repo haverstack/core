@@ -25,17 +25,16 @@ import { own } from './own.js';
 import { sameActions, validateGrant } from './grants.js';
 import { SYSTEM_TYPES } from './types/index.js';
 import type {
+  DeepReadonly,
   AppId,
   AuthorityAssociation,
   BaseId,
   EntityId,
-  GrantAction,
   GrantContent,
   InstallContent,
   InstallRequest,
   RecordId,
   RelationshipAssociation,
-  RequestedGrant,
   StackRecord,
   TypeId,
 } from './types/index.js';
@@ -47,12 +46,12 @@ export type AppManifest = {
   appId: AppId;
   name: string;
   version?: string;
-  types: readonly DefineTypeOptions[];
-  requests: readonly InstallRequest[];
+  types: DefineTypeOptions[];
+  requests: InstallRequest[];
 };
 
 /** A request on a family this install does not define, and who owns that family. */
-export type ForeignRequest = RequestedGrant & {
+export type ForeignRequest = InstallRequest & {
   /**
    * The app whose namespace the family is in, whether or not it is
    * installed; `'commons'` or `'system'` for families no app owns; null
@@ -89,8 +88,8 @@ export type InstallPlan = {
   newFamilies: BaseId[];
   /** Type versions not yet in the install's `defines`. */
   newVersions: TypeId[];
-  requestsAdded: RequestedGrant[];
-  requestsRemoved: RequestedGrant[];
+  requestsAdded: InstallRequest[];
+  requestsRemoved: InstallRequest[];
   /** Requests on families the manifest does not define — the ones an approval most needs to show. */
   foreignRequests: ForeignRequest[];
   /** Every manifest type `installApp()` would define or redefine. */
@@ -269,7 +268,7 @@ export function validateInstall(typeId: TypeId, content: unknown): ValidationErr
 }
 
 /** The manifest's types in its own namespace — the versions an install of it defines. */
-export function ownTypeIds(manifest: AppManifest): TypeId[] {
+export function ownTypeIds(manifest: DeepReadonly<AppManifest>): TypeId[] {
   const ids = manifest.types
     .map((t) => t.id)
     .filter((id) => familyStanding(baseIdOf(id), manifest.appId) === 'own');
@@ -277,11 +276,11 @@ export function ownTypeIds(manifest: AppManifest): TypeId[] {
 }
 
 /**
- * A deep-frozen copy of `manifest`, so the plan that holds it applies what
- * was reviewed even if the caller's object changes afterwards.
+ * A deep-frozen copy of `manifest`, so an install applies what it planned
+ * even if the caller's object changes mid-apply.
  */
-export function snapshotManifest(manifest: AppManifest): AppManifest {
-  return deepFreeze(structuredClone(manifest));
+export function snapshotManifest(manifest: DeepReadonly<AppManifest>): DeepReadonly<AppManifest> {
+  return deepFreeze(own<AppManifest>(manifest));
 }
 
 function deepFreeze<T>(value: T): T {
@@ -292,21 +291,18 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
-/** A request as an install stores it, holding its own copy of `actions`. */
-export const storedRequest = (r: InstallRequest): RequestedGrant => ({
-  baseId: r.baseId,
-  actions: own<GrantAction[]>(r.actions),
-});
-
 /** Whether two requests ask for the same family and exactly the same actions. */
-export function sameRequest(a: InstallRequest, b: InstallRequest): boolean {
+export function sameRequest(
+  a: DeepReadonly<InstallRequest>,
+  b: DeepReadonly<InstallRequest>,
+): boolean {
   return a.baseId === b.baseId && sameActions(a.actions, b.actions);
 }
 
 /** Whether a stored grant is exactly `request`, made out to `did`. */
 export function grantIsRequest(
   grant: GrantContent,
-  request: InstallRequest,
+  request: DeepReadonly<InstallRequest>,
   did: EntityId,
 ): boolean {
   if (grant.grantee?.kind !== 'entity' || grant.grantee.entityId !== did) return false;
@@ -343,7 +339,7 @@ export function isPlanEmpty(plan: InstallPlan): boolean {
  * See docs/spec/apps.md § Plan, then apply.
  */
 export async function planFingerprint(
-  manifest: AppManifest,
+  manifest: DeepReadonly<AppManifest>,
   plan: Omit<InstallPlan, 'fingerprint'>,
 ): Promise<string> {
   const { existing } = plan;
@@ -355,7 +351,10 @@ export async function planFingerprint(
       schemaHash: await hashSchema(t.schema),
     })),
   );
-  const request = (r: InstallRequest) => ({ baseId: r.baseId, actions: [...r.actions].sort() });
+  const request = (r: DeepReadonly<InstallRequest>) => ({
+    baseId: r.baseId,
+    actions: [...r.actions].sort(),
+  });
   return sha256Hex(
     JSON.stringify({
       appId: manifest.appId,

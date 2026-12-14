@@ -221,7 +221,7 @@ export class APIAdapter implements StackAdapter {
    * writes as the whole. See docs/spec/change-feed.md.
    */
   readonly subscribeChanges?: (
-    opts: SubscribeOptions,
+    opts: DeepReadonly<SubscribeOptions>,
     handler: (change: RecordChange) => void,
   ) => Promise<() => void>;
 
@@ -232,7 +232,7 @@ export class APIAdapter implements StackAdapter {
    * applying it would change nothing. Present only when discovery
    * advertises install requests. See docs/spec/wire-format.md § Installs.
    */
-  readonly requestInstall?: (manifest: AppManifest) => Promise<InstallRequestResult>;
+  readonly requestInstall?: (manifest: DeepReadonly<AppManifest>) => Promise<InstallRequestResult>;
 
   /**
    * `GET /blobs`, present only when discovery advertises it: an optional
@@ -581,7 +581,7 @@ export class APIAdapter implements StackAdapter {
   }
 
   /** `POST /installs`, behind requestInstall(). */
-  private async postInstall(manifest: AppManifest): Promise<InstallRequestResult> {
+  private async postInstall(manifest: DeepReadonly<AppManifest>): Promise<InstallRequestResult> {
     const raw = await this.request<WireInstallResponse>('POST', '/installs', { manifest });
     if (raw?.status === 'pending') return { status: 'pending' };
     if (raw?.status === 'installed' && raw.install) {
@@ -645,7 +645,7 @@ export class APIAdapter implements StackAdapter {
    * adapter's own capabilities, so it travels as given. See
    * docs/spec/adapters.md § Interface split.
    */
-  async queryRecords(query: AdapterQuery): Promise<QueryResult> {
+  async queryRecords(query: DeepReadonly<AdapterQuery>): Promise<QueryResult> {
     let body: WireQueryResponse;
     if (filtersContent(this.capabilities)) {
       // POST /records/query supports the full query shape including content field filters
@@ -673,7 +673,7 @@ export class APIAdapter implements StackAdapter {
 
   async editAssociations(
     id: RecordId,
-    edits: readonly AssociationEdit[],
+    edits: DeepReadonly<AssociationEdit[]>,
     opts: IfVersionOptions = {},
   ): Promise<StackRecord> {
     return this.writeAspect('POST', id, 'associations', { changes: edits }, opts);
@@ -681,7 +681,7 @@ export class APIAdapter implements StackAdapter {
 
   async setAssociations(
     id: RecordId,
-    associations: readonly DataAssociation[],
+    associations: DeepReadonly<DataAssociation[]>,
     opts: IfVersionOptions = {},
   ): Promise<StackRecord> {
     return this.writeAspect('PUT', id, 'associations', { associations }, opts);
@@ -689,7 +689,7 @@ export class APIAdapter implements StackAdapter {
 
   async editAccess(
     id: RecordId,
-    edits: readonly AssociationEdit[],
+    edits: DeepReadonly<AssociationEdit[]>,
     opts: IfVersionOptions = {},
   ): Promise<StackRecord> {
     return this.writeAspect('POST', id, 'permissions', { changes: edits }, opts);
@@ -697,7 +697,7 @@ export class APIAdapter implements StackAdapter {
 
   async setAccess(
     id: RecordId,
-    permissions: readonly AuthorityAssociation[],
+    permissions: DeepReadonly<AuthorityAssociation[]>,
     opts: IfVersionOptions = {},
   ): Promise<StackRecord> {
     return this.writeAspect('PUT', id, 'permissions', { permissions }, opts);
@@ -893,7 +893,7 @@ export class APIAdapter implements StackAdapter {
    * See docs/spec/change-feed.md.
    */
   private async relayFeed(
-    opts: SubscribeOptions,
+    opts: DeepReadonly<SubscribeOptions>,
     handler: (change: RecordChange) => void,
   ): Promise<() => void> {
     // A resume cursor becomes a Last-Event-ID header, so it must stay

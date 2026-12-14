@@ -6,7 +6,7 @@
  * what they cover, or a query answers from a record that no longer exists.
  */
 
-import type { DeepReadonly, StackType, ScalarFieldKind } from '@haverstack/core';
+import type { DeepReadonly, StackType, ScalarFieldKind, TypeSchema } from '@haverstack/core';
 import { contentSortEntry } from '@haverstack/core/adapter';
 import type { SqlExecutor } from './executor.js';
 
@@ -50,13 +50,11 @@ export class SearchIndex {
  * single position to order its record by, and no file reference the
  * attachment filter can see.
  */
-const indexedFieldKinds = (
-  schema: Record<string, { kind?: string }>,
-): Map<string, ScalarFieldKind> => {
+const indexedFieldKinds = (schema: DeepReadonly<TypeSchema>): Map<string, ScalarFieldKind> => {
   const kinds = new Map<string, ScalarFieldKind>();
   for (const [field, def] of Object.entries(schema)) {
-    if (!def.kind || def.kind === 'array' || def.kind === 'object') continue;
-    kinds.set(field, def.kind as ScalarFieldKind);
+    if (def.kind === 'array' || def.kind === 'object') continue;
+    kinds.set(field, def.kind);
   }
   return kinds;
 };
@@ -72,10 +70,7 @@ export class ContentIndex {
 
   /** Prime the cache from a type as it is saved. */
   rememberType(type: DeepReadonly<StackType>): void {
-    this.fieldsByType.set(
-      type.id,
-      indexedFieldKinds(type.schema as Record<string, { kind?: string }>),
-    );
+    this.fieldsByType.set(type.id, indexedFieldKinds(type.schema));
   }
 
   /**
@@ -127,7 +122,7 @@ export class ContentIndex {
       typeId,
     ]);
     const fields = typeRow
-      ? indexedFieldKinds(JSON.parse(typeRow.schema) as Record<string, { kind?: string }>)
+      ? indexedFieldKinds(JSON.parse(typeRow.schema) as TypeSchema)
       : new Map<string, ScalarFieldKind>();
     this.fieldsByType.set(typeId, fields);
     return fields;

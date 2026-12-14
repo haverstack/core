@@ -14,6 +14,7 @@ import { ARGUMENTS_INVALID, StackBadRequestError, StackValidationError } from '.
 import { associationEqual, isAuthorityAssociation } from './identity.js';
 import type { ValidationError } from '../validate.js';
 import type {
+  DeepReadonly,
   AnyoneAssociation,
   Association,
   AssociationEdit,
@@ -275,9 +276,9 @@ export function granteeErrors(
  * See docs/spec/access-control.md § Record-level permissions.
  */
 export function assertDataAssociations(
-  associations: readonly Association[],
+  associations: DeepReadonly<Association[]>,
   surface: string,
-): asserts associations is readonly DataAssociation[] {
+): asserts associations is DeepReadonly<DataAssociation[]> {
   const authority = associations.find((a) => namesKind(a) && isAuthorityAssociation(a));
   if (!authority) return;
   throw new StackBadRequestError(
@@ -292,9 +293,9 @@ export function assertDataAssociations(
  * quietly becoming an ACL entry the `associations` projection never shows.
  */
 export function assertAuthorityAssociations(
-  permissions: readonly Association[],
+  permissions: DeepReadonly<Association[]>,
   surface: string,
-): asserts permissions is readonly AuthorityAssociation[] {
+): asserts permissions is DeepReadonly<AuthorityAssociation[]> {
   const data = permissions.find((a) => namesKind(a) && !isAuthorityAssociation(a));
   if (!data) return;
   throw new StackBadRequestError(
@@ -310,7 +311,7 @@ export function assertAuthorityAssociations(
  * refused rather than collapsed. See docs/spec/data-model.md § Associations.
  */
 export function validateAssociations(
-  associations: readonly Association[] | undefined,
+  associations: DeepReadonly<Association[]> | undefined,
   path = 'associations',
 ): ValidationError[] {
   const list = associations ?? [];
@@ -321,7 +322,10 @@ export function validateAssociations(
 }
 
 /** Each element naming an identity an earlier element already named. */
-function duplicateIdentityErrors(list: readonly Association[], path: string): ValidationError[] {
+function duplicateIdentityErrors(
+  list: DeepReadonly<Association[]>,
+  path: string,
+): ValidationError[] {
   return list.flatMap((a, i) =>
     list.slice(0, i).some((b) => associationEqual(a, b))
       ? [
@@ -344,7 +348,7 @@ export function assertAssociationEdits(
   changes: unknown,
   surface: string,
   half: 'data' | 'authority',
-): asserts changes is readonly AssociationEdit[] {
+): asserts changes is DeepReadonly<AssociationEdit[]> {
   if (!Array.isArray(changes) || changes.length === 0) {
     throw new StackValidationError(
       [{ path: 'changes', message: `${surface} names at least one change.` }],
@@ -374,7 +378,7 @@ export function assertAssociationEdits(
   });
   if (errors.length > 0) throw new StackValidationError(errors, ARGUMENTS_INVALID);
 
-  const associations = (changes as readonly AssociationEdit[]).map((c) => c.association);
+  const associations = (changes as DeepReadonly<AssociationEdit[]>).map((c) => c.association);
   if (half === 'data') assertDataAssociations(associations, surface);
   else assertAuthorityAssociations(associations, surface);
 

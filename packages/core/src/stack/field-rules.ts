@@ -11,6 +11,7 @@
  * docs/spec/identity.md § DID bindings.
  */
 
+import type { DeepReadonly } from '../types/index.js';
 import { SYSTEM_TYPES } from '../types/index.js';
 
 /**
@@ -31,7 +32,7 @@ interface Binding {
  * resolves by it and a new key's card must repeat it.
  * See docs/spec/identity.md § DID bindings.
  */
-const BINDINGS: ReadonlyMap<string, readonly Binding[]> = new Map([
+const BINDINGS: ReadonlyMap<string, DeepReadonly<Binding[]>> = new Map([
   [
     SYSTEM_TYPES.APP,
     [
@@ -44,9 +45,9 @@ const BINDINGS: ReadonlyMap<string, readonly Binding[]> = new Map([
   [SYSTEM_TYPES.INSTALL, [{ field: 'appId', unique: true }]],
 ]);
 
-export const bindingsOf = (family: string): readonly Binding[] => BINDINGS.get(family) ?? [];
+export const bindingsOf = (family: string): DeepReadonly<Binding[]> => BINDINGS.get(family) ?? [];
 
-export const bindingFieldsOf = (family: string): readonly ('did' | 'appId')[] =>
+export const bindingFieldsOf = (family: string): ('did' | 'appId')[] =>
   bindingsOf(family).map(({ field }) => field);
 
 /** The immutable fields that are not bindings. */
@@ -56,7 +57,7 @@ const FIXED_FIELDS: ReadonlyMap<string, readonly string[]> = new Map([
 ]);
 
 /** See docs/spec/data-model.md § Immutable fields. */
-export const immutableFieldsOf = (family: string): readonly string[] => [
+export const immutableFieldsOf = (family: string): string[] => [
   ...bindingFieldsOf(family),
   ...(FIXED_FIELDS.get(family) ?? []),
 ];

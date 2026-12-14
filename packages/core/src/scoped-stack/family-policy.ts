@@ -34,7 +34,7 @@ type FamilyPolicy = {
    * Content fields only the owner acting alone may set, and when: `any`
    * change, or only a value naming the owner's own DID.
    */
-  ownerFields?: { fields: readonly string[]; when: 'any' | 'owner-did'; message: string };
+  ownerFields?: { fields: string[]; when: 'any' | 'owner-did'; message: string };
   /**
    * A content field naming a file a non-owner create must already be able
    * to read through some other Record — see docs/spec/attachments.md

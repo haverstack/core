@@ -20,6 +20,7 @@ import { baseIdOf } from '../schema.js';
 import { findFirstMatch } from './reads.js';
 import { EVERY_RECORD, SYSTEM_TYPES } from '../types/index.js';
 import type {
+  DeepReadonly,
   Association,
   AttachmentContent,
   DataAssociation,
@@ -212,8 +213,8 @@ async function checkAttachmentMimeType(stack: Stack, content: AttachmentContent)
  */
 export async function checkAttachmentAssociationPointers(
   read: RecordResolver,
-  associations: readonly Association[] | undefined,
-  stored: readonly Association[] = [],
+  associations: DeepReadonly<Association[]> | undefined,
+  stored: DeepReadonly<Association[]> = [],
 ): Promise<void> {
   const pointed = (associations ?? []).flatMap((association) =>
     association.kind === 'attachment' &&
@@ -265,7 +266,7 @@ export async function checkAttachmentAssociationPointers(
  */
 export function assertGroupAdminRemains(
   record: StackRecord,
-  next: readonly DataAssociation[],
+  next: DeepReadonly<DataAssociation[]>,
 ): void {
   if (!isGroupRecord(record)) return;
   if (hasGroupAdmin(next)) return;

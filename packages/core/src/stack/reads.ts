@@ -18,6 +18,7 @@ import { filtersContent } from '../query-validation.js';
 import { EVERY_RECORD, SYSTEM_TYPES } from '../types/index.js';
 import type { Stack } from './stack.js';
 import type {
+  DeepReadonly,
   AppContent,
   EntityContent,
   EntityId,
@@ -38,8 +39,8 @@ import type {
  * truncating a runaway scan. Not a public API.
  */
 export async function queryAllPages(
-  run: (query: StackQuery) => Promise<QueryResult>,
-  query: StackQuery,
+  run: (query: DeepReadonly<StackQuery>) => Promise<QueryResult>,
+  query: DeepReadonly<StackQuery>,
   max = QUERY_ALL_MAX,
 ): Promise<StackRecord[]> {
   const records: StackRecord[] = [];
@@ -67,8 +68,8 @@ const QUERY_ALL_MAX = 10_000;
  * non-terminating scan throws StackBadRequestError.
  */
 export async function findFirstMatch(
-  run: (query: StackQuery) => Promise<QueryResult>,
-  query: StackQuery,
+  run: (query: DeepReadonly<StackQuery>) => Promise<QueryResult>,
+  query: DeepReadonly<StackQuery>,
   predicate: (record: StackRecord) => boolean | Promise<boolean>,
   max = QUERY_ALL_MAX,
 ): Promise<StackRecord | undefined> {
@@ -158,7 +159,7 @@ export async function loadInstallRecords(
  * See docs/spec/access-control.md § Revoking a delegation.
  */
 export async function loadRevokedCids(
-  run: (query: StackQuery) => Promise<QueryResult>,
+  run: (query: DeepReadonly<StackQuery>) => Promise<QueryResult>,
 ): Promise<ReadonlySet<string>> {
   const records = await queryAllPages(run, {
     filter: { typeId: `${SYSTEM_TYPES.REVOCATION}@1`, includeUnlisted: true },
@@ -173,7 +174,7 @@ export async function loadRevokedCids(
  * ones don't, as soft-deleting is revoking. See docs/spec/unlisted.md.
  */
 export async function loadGrantRecords(
-  run: (query: StackQuery) => Promise<QueryResult>,
+  run: (query: DeepReadonly<StackQuery>) => Promise<QueryResult>,
 ): Promise<(StackRecord & { content: GrantContent })[]> {
   const records = await queryAllPages(run, {
     filter: { typeId: `${SYSTEM_TYPES.GRANT}@1`, includeUnlisted: true },
@@ -189,7 +190,7 @@ export async function loadGrantRecords(
  * docs/spec/access-control.md § Record-level permissions.
  */
 export async function loadRosterRoles(
-  run: (query: StackQuery) => Promise<QueryResult>,
+  run: (query: DeepReadonly<StackQuery>) => Promise<QueryResult>,
   entityId: EntityId,
 ): Promise<Map<RecordId, GroupRole>> {
   const groups = await queryAllPages(run, {

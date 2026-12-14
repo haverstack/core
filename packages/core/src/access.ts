@@ -15,6 +15,7 @@
 
 import { SYSTEM_TYPES } from './types/index.js';
 import type {
+  DeepReadonly,
   Actor,
   Association,
   AuthorityAssociation,
@@ -90,7 +91,7 @@ export async function granteeReaches(
  * See docs/spec/access-control.md § Write implies read.
  */
 export function validatePermissions(
-  permissions: readonly AuthorityAssociation[] | undefined,
+  permissions: DeepReadonly<AuthorityAssociation[]> | undefined,
   path = 'permissions',
 ): ValidationError[] {
   const list = permissions ?? [];
@@ -127,7 +128,7 @@ export function isGroupRecord(record: StackRecord): boolean {
  * callers ask it of a live `_group` only — see loadRosterRoles().
  */
 export function groupRoleFromAssociations(
-  associations: readonly DataAssociation[] | undefined,
+  associations: DeepReadonly<DataAssociation[]> | undefined,
   entityId: EntityId,
 ): GroupRole | null {
   let role: GroupRole | null = null;
@@ -146,7 +147,7 @@ export function groupRoleFromAssociations(
  * *produce*, which lets an admin leave while another remains and refuses
  * the last. Reads associations alone, like groupRoleFromAssociations().
  */
-export function hasGroupAdmin(associations: readonly DataAssociation[] | undefined): boolean {
+export function hasGroupAdmin(associations: DeepReadonly<DataAssociation[]> | undefined): boolean {
   return (associations ?? []).some(isGroupAdminAssociation);
 }
 
@@ -173,18 +174,18 @@ function isGroupAdminAssociation(
  */
 export function createAssociations(
   typeId: TypeId,
-  associations: readonly DataAssociation[] | undefined,
+  associations: DeepReadonly<DataAssociation[]> | undefined,
   createdBy: Actor | undefined,
   ownerEntityId: EntityId,
-): readonly DataAssociation[] | undefined {
+): DeepReadonly<DataAssociation[]> | undefined {
   if (baseIdOf(typeId) !== SYSTEM_TYPES.GROUP) return associations;
   return stampGroupAdmin(associations, createdBy?.subjectId ?? ownerEntityId);
 }
 
 function stampGroupAdmin(
-  associations: readonly DataAssociation[] | undefined,
+  associations: DeepReadonly<DataAssociation[]> | undefined,
   creator: EntityId,
-): readonly DataAssociation[] {
+): DeepReadonly<DataAssociation[]> {
   const list = associations ?? [];
   const alreadyAdmin = list.some(
     (a) => isGroupAdminAssociation(a) && a.target.entityId === creator,

@@ -78,7 +78,7 @@ type Unlisted<M, S, K> = [M] extends [never]
   : Exclude<keyof M, K extends keyof S ? Mappable<S[K]> : never>;
 /** `V` with each value `M` lists replaced by its mapping, element-wise. */
 type Remapped<V, M> = V extends readonly (infer E)[]
-  ? readonly Remapped<E, M>[]
+  ? Remapped<E, M>[]
   : V extends keyof M
     ? M[V]
     : V;

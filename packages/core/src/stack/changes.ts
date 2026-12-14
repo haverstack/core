@@ -14,8 +14,10 @@
  * to remember. See docs/spec/events.md.
  */
 
+import { own } from '../own.js';
 import { filterValues } from '../filter-values.js';
 import type {
+  DeepReadonly,
   AssociationChange,
   ChangeActor,
   JournalEntryInput,
@@ -68,7 +70,10 @@ export type EmittedChange = {
  * `createdBy` filters on the author and `purged` frames stay filterable
  * without carrying either.
  */
-export function matchesFilter(emitted: EmittedChange, filter?: ChangeFilter): boolean {
+export function matchesFilter(
+  emitted: EmittedChange,
+  filter?: DeepReadonly<ChangeFilter>,
+): boolean {
   if (!passesUnlistedBoundary(emitted, filter?.includeUnlisted)) return false;
   if (!filter) return true;
   const { change, record } = emitted;
@@ -144,10 +149,16 @@ export function emitted(emission: EmittedChange, includeRecords: boolean): Recor
 export abstract class Subscription {
   private closed = false;
 
+  protected readonly opts: SubscribeOptions;
+
   constructor(
     protected readonly handler: (change: RecordChange) => void,
-    protected readonly opts: SubscribeOptions,
-  ) {}
+    opts: DeepReadonly<SubscribeOptions>,
+  ) {
+    // Matched against for the subscription's life, so the filter is its own.
+    const { filter, ...rest } = opts;
+    this.opts = { ...rest, ...(filter && { filter: own<ChangeFilter>(filter) }) };
+  }
 
   /** Called by the emitter for every change, filtered or not. */
   abstract accept(emission: EmittedChange): void;
@@ -182,7 +193,7 @@ export abstract class Subscription {
  * surfacing as an unhandled error rather than vanishing.
  * See docs/spec/events.md § Handlers.
  */
-function reportError(err: unknown, opts: SubscribeOptions): void {
+function reportError(err: unknown, opts: DeepReadonly<SubscribeOptions>): void {
   if (opts.onError) {
     try {
       opts.onError(err);
@@ -207,7 +218,7 @@ export class RelayDelivery {
 
   constructor(
     private readonly handler: (change: RecordChange) => void,
-    private readonly opts: SubscribeOptions,
+    private readonly opts: DeepReadonly<SubscribeOptions>,
   ) {}
 
   deliver(change: RecordChange): void {
@@ -392,7 +403,10 @@ export class ChangeEmitter {
     };
   }
 
-  subscribe(handler: (change: RecordChange) => void, opts: SubscribeOptions): Unsubscribe {
+  subscribe(
+    handler: (change: RecordChange) => void,
+    opts: DeepReadonly<SubscribeOptions>,
+  ): Unsubscribe {
     return this.add(new UnscopedSubscription(handler, opts));
   }
 

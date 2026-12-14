@@ -29,11 +29,11 @@ import {
   ownTypeIds,
   planFingerprint,
   sameRequest,
-  storedRequest,
   snapshotManifest,
   validateRequests,
 } from '../install.js';
 import { baseIdOf, diffSchemas, hashSchema, parseTypeId } from '../schema.js';
+import { own } from '../own.js';
 import { findAppCardByDid, loadInstallRecords, queryAllPages } from './reads.js';
 import { EVERY_RECORD, SYSTEM_TYPES } from '../types/index.js';
 import {
@@ -49,6 +49,7 @@ import type {
   TypeChange,
 } from '../install.js';
 import type {
+  DeepReadonly,
   AppContent,
   AppId,
   AssociationEdit,
@@ -57,6 +58,7 @@ import type {
   EntityId,
   GrantContent,
   InstallContent,
+  InstallRequest,
   StackRecord,
 } from '../types/index.js';
 import type { ValidationError } from '../validate.js';
@@ -64,7 +66,7 @@ import type { Stack } from './stack.js';
 
 export async function planInstall(
   stack: Stack,
-  submitted: AppManifest,
+  submitted: DeepReadonly<AppManifest>,
   opts: { did: EntityId },
 ): Promise<InstallPlan> {
   return planSnapshot(stack, snapshotManifest(submitted), opts.did);
@@ -73,7 +75,7 @@ export async function planInstall(
 /** planInstall() of a manifest already snapshotted, which installApp() then applies. */
 async function planSnapshot(
   stack: Stack,
-  manifest: AppManifest,
+  manifest: DeepReadonly<AppManifest>,
   did: EntityId,
 ): Promise<InstallPlan> {
   checkManifest(manifest, did);
@@ -103,7 +105,7 @@ async function planSnapshot(
         : standing === 'commons'
           ? 'commons'
           : 'system';
-    foreignRequests.push({ ...storedRequest(r), owner });
+    foreignRequests.push({ ...own<InstallRequest>(r), owner });
   }
 
   const typeChanges: TypeChange[] = [];
@@ -135,7 +137,7 @@ async function planSnapshot(
     newVersions: ownVersions.filter((id) => !defined.has(id)),
     requestsAdded: manifest.requests
       .filter((r) => !prior.some((p) => sameRequest(p, r)))
-      .map(storedRequest),
+      .map((r) => own<InstallRequest>(r)),
     requestsRemoved: prior.filter((p) => !manifest.requests.some((r) => sameRequest(p, r))),
     foreignRequests,
     typeChanges,
@@ -152,7 +154,7 @@ async function planSnapshot(
 
 export async function installApp(
   stack: Stack,
-  submitted: AppManifest,
+  submitted: DeepReadonly<AppManifest>,
   opts: InstallAppOptions,
 ): Promise<StackRecord & { content: InstallContent }> {
   const manifest = snapshotManifest(submitted);
@@ -168,7 +170,7 @@ export async function installApp(
   const card = await ensureAppCard(stack, manifest, did);
 
   const defines = [...new Set([...(existing?.content.defines ?? []), ...ownTypeIds(manifest)])];
-  const requests = manifest.requests.map(storedRequest);
+  const { requests } = manifest;
 
   let install: StackRecord;
   if (!existing) {
@@ -220,7 +222,7 @@ export async function uninstallApp(
 }
 
 /** A manifest's own shape, and every request held to grantType()'s rules. */
-function checkManifest(manifest: AppManifest, did: EntityId): void {
+function checkManifest(manifest: DeepReadonly<AppManifest>, did: EntityId): void {
   const errors: ValidationError[] = [];
   if (typeof did !== 'string' || !did.startsWith('did:')) {
     errors.push({ path: 'did', message: 'Expected a DID' });
@@ -270,7 +272,7 @@ function checkManifest(manifest: AppManifest, did: EntityId): void {
 /** The key's `_app` card, created or undeleted as needed. */
 async function ensureAppCard(
   stack: Stack,
-  manifest: AppManifest,
+  manifest: DeepReadonly<AppManifest>,
   did: EntityId,
 ): Promise<StackRecord> {
   const card = await findAppCardByDid(stack, did);

@@ -57,8 +57,8 @@ export type CreateRecordOptions = {
   createdBy?: Actor;
   /** Reverse-DNS identifier of the writing software — see AppId. */
   appId?: AppId;
-  permissions?: readonly AuthorityAssociation[];
-  associations?: readonly DataAssociation[];
+  permissions?: AuthorityAssociation[];
+  associations?: DataAssociation[];
   /**
    * Create the record already unlisted, so the create event itself is
    * withheld from the feed — there is no window where the record exists
@@ -111,7 +111,7 @@ export type StackOptions = {
    * steps from one TypeId, or a cycle — is refused here. See
    * docs/spec/data-model.md § Type migrations.
    */
-  migrations?: readonly Migration[];
+  migrations?: Migration[];
   /**
    * Validates the delegation chains sessions carry. A stack opened without
    * one scopes no delegated session. See docs/spec/access-control.md
@@ -196,8 +196,7 @@ export type MigrateAllOptions = {
 export type DefineTypeOptions = {
   id: TypeId;
   name: string;
-  /** A handle's `schema` is accepted as written, readonly members and all. */
-  schema: DeepReadonly<TypeSchema>;
+  schema: TypeSchema;
   migratesFrom?: TypeId;
 };
 
@@ -221,11 +220,11 @@ export interface StackClient {
   collection<S extends DeepReadonly<TypeSchema>>(handle: TypeHandle<S>): Collection<ContentOf<S>>;
   create<T extends Record<string, unknown> = Record<string, unknown>>(
     typeId: TypeId,
-    content: T,
-    opts?: CreateRecordOptions,
+    content: DeepReadonly<T>,
+    opts?: DeepReadonly<CreateRecordOptions>,
   ): Promise<StackRecord & { content: T }>;
   get(id: RecordId, opts?: GetRecordOptions): Promise<StackRecord | null>;
-  query(query?: StackQuery): Promise<QueryResult>;
+  query(query?: DeepReadonly<StackQuery>): Promise<QueryResult>;
   /**
    * Resolve a DID to its `_entity` card — family-wide and soft-deleted
    * inclusive, per docs/spec/identity.md § DID bindings. No caching.
@@ -260,13 +259,13 @@ export interface StackClient {
    */
   editAssociations(
     id: RecordId,
-    edits: readonly AssociationEdit[],
+    edits: DeepReadonly<AssociationEdit[]>,
     opts?: IfVersionOptions,
   ): Promise<StackRecord>;
   /** Make a record's data associations exactly `associations`. */
   setAssociations(
     id: RecordId,
-    associations: readonly DataAssociation[],
+    associations: DeepReadonly<DataAssociation[]>,
     opts?: IfVersionOptions,
   ): Promise<StackRecord>;
   /**
@@ -276,13 +275,13 @@ export interface StackClient {
    */
   editAccess(
     id: RecordId,
-    edits: readonly AssociationEdit[],
+    edits: DeepReadonly<AssociationEdit[]>,
     opts?: IfVersionOptions,
   ): Promise<StackRecord>;
   /** Make who reaches a record exactly `permissions`; `[]` is private. */
   setAccess(
     id: RecordId,
-    permissions: readonly AuthorityAssociation[],
+    permissions: DeepReadonly<AuthorityAssociation[]>,
     opts?: IfVersionOptions,
   ): Promise<StackRecord>;
   /**
@@ -320,12 +319,15 @@ export interface StackClient {
   collectAttachmentGarbage(
     opts?: CollectAttachmentGarbageOptions,
   ): Promise<CollectAttachmentGarbageResult>;
-  subscribe(handler: (change: RecordChange) => void, opts?: SubscribeOptions): Promise<Unsubscribe>;
+  subscribe(
+    handler: (change: RecordChange) => void,
+    opts?: DeepReadonly<SubscribeOptions>,
+  ): Promise<Unsubscribe>;
   /**
    * Define and persist a Type, held to the schema drift check. Under
    * `ScopedStack`, the owner acting alone only.
    */
-  defineType(opts: DefineTypeOptions): Promise<StackType>;
+  defineType(opts: DeepReadonly<DefineTypeOptions>): Promise<StackType>;
   getType(id: TypeId): Promise<StackType | null>;
   listTypes(): Promise<StackType[]>;
   /** Whether `typeId`'s schema satisfies `requiredSchema`, for duck-typed reads across types. */

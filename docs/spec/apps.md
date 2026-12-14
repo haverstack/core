@@ -9,12 +9,11 @@ type AppManifest = {
   appId: AppId; // reverse-DNS, as on an _app card
   name: string;
   version?: string;
-  types: readonly DefineTypeOptions[]; // the types the app defines; a type handle is one
-  requests: readonly InstallRequest[]; // the grants its keys hold
+  types: DefineTypeOptions[]; // the types the app defines; a type handle is one
+  requests: InstallRequest[]; // the grants its keys hold
 };
 
-type RequestedGrant = { baseId: BaseId; actions: GrantAction[] }; // a grant without its grantee, as stored
-type InstallRequest = DeepReadonly<RequestedGrant>;
+type InstallRequest = { baseId: BaseId; actions: GrantAction[] }; // a grant without its grantee
 
 const plan = await stack.planInstall(manifest, { did: appDid });
 // …show the plan to the owner…
@@ -33,7 +32,7 @@ type InstallContent = {
   name: string;
   version?: string;
   defines: TypeId[]; // every version the owner has approved
-  requests: RequestedGrant[]; // the grants each of the app's keys holds
+  requests: InstallRequest[]; // the grants each of the app's keys holds
 };
 ```
 
@@ -76,9 +75,9 @@ type InstallPlan = {
   existing: (StackRecord & { content: InstallContent }) | null;
   newFamilies: BaseId[]; // families the install would claim for the first time
   newVersions: TypeId[]; // versions not yet in `defines`
-  requestsAdded: RequestedGrant[];
-  requestsRemoved: RequestedGrant[];
-  foreignRequests: (RequestedGrant & { owner: AppId | 'commons' | 'system' | null })[];
+  requestsAdded: InstallRequest[];
+  requestsRemoved: InstallRequest[];
+  foreignRequests: (InstallRequest & { owner: AppId | 'commons' | 'system' | null })[];
   typeChanges: { id: TypeId; change: 'new' | 'schema' | 'name' }[]; // types installApp() would write
   newKey: boolean; // whether `did` is not yet linked, or linked through a soft-deleted `_app` card
   linkedKeys: EntityId[]; // keys already linked, whose grants the plan also sets

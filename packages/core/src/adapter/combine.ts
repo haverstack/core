@@ -7,6 +7,7 @@
  */
 
 import type {
+  DeepReadonly,
   Reach,
   RecordChange,
   RecordHistory,
@@ -79,14 +80,17 @@ export function combineAdapters(parts: {
         parts.record.importRecord!(r, history),
     }),
     ...(parts.record.queryReadable && {
-      queryReadable: (q: AdapterQuery, reach: Reach) => parts.record.queryReadable!(q, reach),
+      queryReadable: (q: DeepReadonly<AdapterQuery>, reach: DeepReadonly<Reach>) =>
+        parts.record.queryReadable!(q, reach),
     }),
 
     // Forwarded on the same terms: dropping it would leave a shared record
     // backend's feed unread, and Stack would refuse to subscribe at all.
     ...(parts.record.subscribeChanges && {
-      subscribeChanges: (opts: SubscribeOptions, handler: (change: RecordChange) => void) =>
-        parts.record.subscribeChanges!(opts, handler),
+      subscribeChanges: (
+        opts: DeepReadonly<SubscribeOptions>,
+        handler: (change: RecordChange) => void,
+      ) => parts.record.subscribeChanges!(opts, handler),
     }),
 
     // StackAdapter.putAttachmentWithMetadata is deliberately never

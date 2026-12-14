@@ -172,7 +172,7 @@ describe('typed handles', () => {
       format?: string;
     }>();
     expectTypeOf<ContentOf<typeof CONTACT.schema>['emails']>().toEqualTypeOf<
-      readonly { value: string; label?: string }[] | undefined
+      { value: string; label?: string }[] | undefined
     >();
   });
 

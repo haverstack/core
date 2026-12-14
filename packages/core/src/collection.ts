@@ -169,7 +169,7 @@ export type CollectionQuery<C> = Omit<StackQuery, 'filter' | 'presentAt' | 'sort
     'typeId' | 'baseId' | 'includeDeleted' | 'content' | 'contentPresent' | 'contentByType'
   > & {
     content?: { [E in FieldEntry<C, '', 5> as E[0]]?: E[1] | null };
-    contentPresent?: readonly ContentPathOf<C>[];
+    contentPresent?: ContentPathOf<C>[];
   };
   sort?:
     | { field: NativeSortField; contentField?: never; direction?: 'asc' | 'desc' }
@@ -204,15 +204,18 @@ export type CollectionChange<C> = Omit<RecordChange, 'record'> & {
 export interface Collection<C> {
   /** `null` for a missing record, a tombstone, or a record of another family. */
   get(id: RecordId): Promise<CollectionRecord<C> | null>;
-  query(query?: CollectionQuery<C>): Promise<CollectionPage<C>>;
+  query(query?: DeepReadonly<CollectionQuery<C>>): Promise<CollectionPage<C>>;
   subscribe(
     handler: (change: CollectionChange<C>) => void,
     opts?: CollectionSubscribeOptions,
   ): Promise<Unsubscribe>;
-  create(content: C, opts?: CreateRecordOptions): Promise<CollectionRecord<C>>;
+  create(
+    content: DeepReadonly<C>,
+    opts?: DeepReadonly<CreateRecordOptions>,
+  ): Promise<CollectionRecord<C>>;
   patchContent(
     id: RecordId,
-    patch: ContentPatch<C>,
+    patch: DeepReadonly<ContentPatch<C>>,
     opts?: IfVersionOptions,
   ): Promise<CollectionRecord<C>>;
   setParent(
@@ -227,22 +230,22 @@ export interface Collection<C> {
   ): Promise<CollectionRecord<C>>;
   editAssociations(
     id: RecordId,
-    edits: readonly AssociationEdit[],
+    edits: DeepReadonly<AssociationEdit[]>,
     opts?: IfVersionOptions,
   ): Promise<CollectionRecord<C>>;
   setAssociations(
     id: RecordId,
-    associations: readonly DataAssociation[],
+    associations: DeepReadonly<DataAssociation[]>,
     opts?: IfVersionOptions,
   ): Promise<CollectionRecord<C>>;
   editAccess(
     id: RecordId,
-    edits: readonly AssociationEdit[],
+    edits: DeepReadonly<AssociationEdit[]>,
     opts?: IfVersionOptions,
   ): Promise<CollectionRecord<C>>;
   setAccess(
     id: RecordId,
-    permissions: readonly AuthorityAssociation[],
+    permissions: DeepReadonly<AuthorityAssociation[]>,
     opts?: IfVersionOptions,
   ): Promise<CollectionRecord<C>>;
   delete(id: RecordId, opts?: DeleteRecordOptions): Promise<DeleteResult>;
@@ -292,7 +295,9 @@ const withoutTypeId = <F extends object>(filter: F | undefined): Omit<F, 'typeId
  * records stored at the handle's version are guaranteed to hold content in
  * the handle's shape, so a predicate is what has to be translated.
  */
-const contentPredicate = (filter: RecordFilter): ContentArm | undefined => {
+const contentPredicate = (
+  filter: DeepReadonly<RecordFilter>,
+): DeepReadonly<ContentArm> | undefined => {
   const content = Object.keys(filter.content ?? {}).length > 0 ? filter.content : undefined;
   const present = filter.contentPresent?.length ? filter.contentPresent : undefined;
   if (!content && !present) return undefined;
@@ -300,7 +305,7 @@ const contentPredicate = (filter: RecordFilter): ContentArm | undefined => {
 };
 
 /** `filter` without its content predicate, for a query that asks about the rest. */
-const withoutContent = (filter: RecordFilter): RecordFilter => {
+const withoutContent = (filter: DeepReadonly<RecordFilter>): DeepReadonly<RecordFilter> => {
   const { content: _content, contentPresent: _present, ...rest } = filter;
   return rest;
 };
@@ -422,13 +427,13 @@ export const createCollection = <S extends DeepReadonly<TypeSchema>>(
    * be empty with a cursor set, and reading on is unbounded, so that page
    * counts as a match.
    */
-  const anyMatch = async (filter: RecordFilter): Promise<boolean> => {
+  const anyMatch = async (filter: DeepReadonly<RecordFilter>): Promise<boolean> => {
     const page = await client.query({ filter, limit: 1 });
     return page.records.length > 0 || page.cursor !== null;
   };
 
   /** Whether a record stored at one of `typeIds` matches `filter` without its content keys. */
-  const anyAt = async (typeIds: TypeId[], filter: RecordFilter): Promise<boolean> => {
+  const anyAt = async (typeIds: TypeId[], filter: DeepReadonly<RecordFilter>): Promise<boolean> => {
     if (typeIds.length === 0) return false;
     return anyMatch({ ...withoutContent(filter), typeId: typeIds });
   };
@@ -437,7 +442,10 @@ export const createCollection = <S extends DeepReadonly<TypeSchema>>(
    * Whether records at an older version hold what its arm left out: each
    * residual is that arm with another source value in place, at its typeId.
    */
-  const anyResidual = async (residuals: RecordFilter[], filter: RecordFilter): Promise<boolean> => {
+  const anyResidual = async (
+    residuals: DeepReadonly<RecordFilter>[],
+    filter: DeepReadonly<RecordFilter>,
+  ): Promise<boolean> => {
     const rest = withoutContent(filter);
     const found = await Promise.all(
       residuals.map((residual) => anyMatch({ ...rest, ...residual })),
@@ -452,15 +460,15 @@ export const createCollection = <S extends DeepReadonly<TypeSchema>>(
    * queries across versions.
    */
   const planContentQuery = async (
-    filter: RecordFilter,
+    filter: DeepReadonly<RecordFilter>,
     sort: StackQuery['sort'],
     pinned?: TypeId[],
   ): Promise<{
-    query: Pick<StackQuery, 'filter' | 'sort'>;
+    query: DeepReadonly<Pick<StackQuery, 'filter' | 'sort'>>;
     versions: TypeId[];
     narrowed: TypeId[];
     newer: TypeId[];
-    residuals: RecordFilter[];
+    residuals: DeepReadonly<RecordFilter>[];
   }> => {
     const predicate = contentPredicate(filter);
     const sortField = sort?.contentField;
@@ -480,13 +488,13 @@ export const createCollection = <S extends DeepReadonly<TypeSchema>>(
         ? pinned.map((id) => ({ id, baseId: handle.baseId, version: versionOf(id) }))
         : await listTypes()
     ).filter((type) => type.baseId === handle.baseId && type.version !== handleVersion);
-    const arms: Record<TypeId, ContentArm> = { [handle.id]: predicate ?? {} };
+    const arms: Record<TypeId, DeepReadonly<ContentArm>> = { [handle.id]: predicate ?? {} };
     const keys: Record<TypeId, ContentSortKey> = sortField
       ? { [handle.id]: { field: sortField } }
       : {};
     const narrowed: TypeId[] = [];
     const newer: TypeId[] = [];
-    const residuals: RecordFilter[] = [];
+    const residuals: DeepReadonly<RecordFilter>[] = [];
     for (const type of family) {
       if (type.version > handleVersion) {
         newer.push(type.id);

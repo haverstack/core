@@ -68,7 +68,7 @@ const Everything = typeHandle({
 });
 
 describe('ContentOf', () => {
-  test('maps every field kind, a list readonly as a write takes it', () => {
+  test('maps every field kind', () => {
     expect(Everything.baseId).toBe('com.example/everything');
     expectTypeOf<ContentOf<typeof Everything.schema>>().toEqualTypeOf<{
       s: string;
@@ -79,9 +79,9 @@ describe('ContentOf', () => {
       d: string;
       r: string;
       f: string;
-      tags: readonly string[];
-      grid: readonly (readonly number[])[];
-      bag: readonly unknown[];
+      tags: string[];
+      grid: number[][];
+      bag: unknown[];
       nested: { inner: boolean; note?: string };
       free: Record<string, unknown>;
       maybe?: string;

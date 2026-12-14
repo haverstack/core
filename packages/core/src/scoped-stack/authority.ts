@@ -52,7 +52,7 @@ import type {
 import type { Stack } from '../stack/stack.js';
 
 /** What a fence or reshare decision reads: reach, plus a `_group`'s roster. */
-export type GatedRecord = ReachedRecord & DeepReadonly<Pick<StackRecord, 'associations'>>;
+export type GatedRecord = ReachedRecord & Pick<StackRecord, 'associations'>;
 
 /**
  * How each side of a request reads a grant. The subject is the entity a
@@ -88,7 +88,10 @@ export class ScopeAuthority {
     /** Reads the session's delegation chain, or null when it carries none. */
     private readonly delegation: (() => Promise<VerifiedDelegation>) | null,
     /** Stack.query() within a reach — see ScopedStack.query(). */
-    private readonly queryReadable: (split: SplitQuery, reach: Reach) => Promise<QueryResult>,
+    private readonly queryReadable: (
+      split: DeepReadonly<SplitQuery>,
+      reach: DeepReadonly<Reach>,
+    ) => Promise<QueryResult>,
   ) {}
 
   /**
@@ -272,7 +275,7 @@ export class ScopeAuthority {
   /** Whether this request may `verb` the Record: its reach, asked of one Record. */
   async may(
     verb: RecordVerb,
-    record: ReachedRecord,
+    record: DeepReadonly<ReachedRecord>,
     snapshot: AuthoritySnapshot,
   ): Promise<boolean> {
     return inReach(record, await snapshot.reach(verb));
@@ -284,14 +287,14 @@ export class ScopeAuthority {
    */
   async subjectMay(
     verb: RecordVerb,
-    record: ReachedRecord,
+    record: DeepReadonly<ReachedRecord>,
     snapshot: AuthoritySnapshot,
   ): Promise<boolean> {
     const { within } = await snapshot.reach(verb);
     return inReach(record, within ? { within } : {});
   }
 
-  canRead(record: ReachedRecord, snapshot: AuthoritySnapshot): Promise<boolean> {
+  canRead(record: DeepReadonly<ReachedRecord>, snapshot: AuthoritySnapshot): Promise<boolean> {
     return this.may('read', record, snapshot);
   }
 
@@ -323,7 +326,7 @@ export class ScopeAuthority {
    * grant, never counts on the principal's side.
    * See docs/spec/access-control.md § Delegation: principal and subject.
    */
-  isGroupManager(record: Pick<GatedRecord, 'associations'>): boolean {
+  isGroupManager(record: DeepReadonly<Pick<GatedRecord, 'associations'>>): boolean {
     if (!this.delegated) return this.managesGroup(this.principalId, record);
     return this.principalUnbounded && this.managesGroup(this.subjectId, record);
   }
@@ -334,7 +337,7 @@ export class ScopeAuthority {
    * Group's managers for `_group`. Asked of the Record a create would make
    * as of a stored one. See docs/spec/access-control.md § Per-verb gates.
    */
-  passesWriterFence(record: GatedRecord): boolean {
+  passesWriterFence(record: DeepReadonly<GatedRecord>): boolean {
     switch (familyPolicy(record.typeId).writers) {
       case 'owner-alone':
         return this.ownerActingAlone;
@@ -348,7 +351,7 @@ export class ScopeAuthority {
   /** Whether one identity, on its own, manages `record` — see isGroupManager(). */
   private managesGroup(
     entityId: EntityId | null,
-    record: Pick<GatedRecord, 'associations'>,
+    record: DeepReadonly<Pick<GatedRecord, 'associations'>>,
   ): boolean {
     if (!entityId) return false;
     if (entityId === this.stack.ownerEntityId) return true;
@@ -492,7 +495,7 @@ export class ScopeAuthority {
    * side at a time. See
    * docs/spec/access-control.md § Delegation: principal and subject.
    */
-  private mayReshare(entityId: EntityId | null, record: ReachedRecord): boolean {
+  private mayReshare(entityId: EntityId | null, record: DeepReadonly<ReachedRecord>): boolean {
     if (!entityId) return false;
     return entityId === this.stack.ownerEntityId || entityId === record.createdBy?.subjectId;
   }
@@ -504,7 +507,10 @@ export class ScopeAuthority {
    * the request can read. Asked of a create's Record before it exists too.
    * See docs/spec/access-control.md § Write implies read.
    */
-  async canReshare(record: GatedRecord, snapshot: AuthoritySnapshot): Promise<boolean> {
+  async canReshare(
+    record: DeepReadonly<GatedRecord>,
+    snapshot: AuthoritySnapshot,
+  ): Promise<boolean> {
     if (familyPolicy(record.typeId).writers === 'group-managers') {
       return this.isGroupManager(record);
     }

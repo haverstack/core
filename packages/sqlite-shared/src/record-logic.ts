@@ -34,9 +34,9 @@ import type {
   ActorOptions,
   IfVersionOptions,
 } from '@haverstack/core';
+import { own } from '@haverstack/core';
 import {
   ElementSetMovedError,
-  own,
   sameAssociationSet,
   softDeletedRefusal,
 } from '@haverstack/core/adapter';
@@ -73,7 +73,7 @@ import { makeCursor } from './cursor.js';
  * fully repair. Any other clause is built from parameters, so a parse
  * error there is this module's bug and is rethrown untouched.
  */
-const asStackBadRequestError = <T>(query: AdapterQuery, run: () => T): T => {
+const asStackBadRequestError = <T>(query: DeepReadonly<AdapterQuery>, run: () => T): T => {
   try {
     return run();
   } catch (err) {
@@ -294,7 +294,7 @@ export class SharedSqlRecordLogic {
    */
   async createRecord(
     record: DeepReadonly<StackRecord>,
-    opts: JournalOptions = {},
+    opts: DeepReadonly<JournalOptions> = {},
   ): Promise<StackRecord> {
     this.exec.transaction(() => {
       this.insertRecord(record);
@@ -412,7 +412,7 @@ export class SharedSqlRecordLogic {
   async patchContent(
     id: string,
     patch: Record<string, unknown | null>,
-    opts: MutateOptions = {},
+    opts: DeepReadonly<MutateOptions> = {},
   ): Promise<StackRecord> {
     this.exec.transaction(() => {
       const current = this.readForWrite(id, opts.ifVersion);
@@ -427,13 +427,13 @@ export class SharedSqlRecordLogic {
   async setParent(
     id: string,
     parentId: string | null,
-    opts: AspectWriteOptions = {},
+    opts: DeepReadonly<AspectWriteOptions> = {},
   ): Promise<StackRecord> {
     return this.aspectUpdate(id, 'parent_id = ?', parentId, opts, 'setParent');
   }
 
   /** Stamped fresh: `Stack` hands this only a transition. */
-  async setUnlisted(id: string, unlisted: boolean, opts: AspectWriteOptions = {}) {
+  async setUnlisted(id: string, unlisted: boolean, opts: DeepReadonly<AspectWriteOptions> = {}) {
     return this.aspectUpdate(
       id,
       'unlisted_at = ?',
@@ -451,7 +451,7 @@ export class SharedSqlRecordLogic {
     id: string,
     set: string,
     value: unknown,
-    opts: AspectWriteOptions,
+    opts: DeepReadonly<AspectWriteOptions>,
     verb: string,
   ): StackRecord {
     const guarded = opts.ifVersion !== undefined;
@@ -471,7 +471,7 @@ export class SharedSqlRecordLogic {
 
   async deleteRecord(
     id: string,
-    opts: { purge?: boolean } & MutateOptions = {},
+    opts: DeepReadonly<{ purge?: boolean } & MutateOptions> = {},
   ): Promise<StackRecord | null> {
     if (opts.purge) {
       return this.exec.transaction(() => this.purgeRecord(id, opts.ifVersion));
@@ -518,7 +518,7 @@ export class SharedSqlRecordLogic {
     return purged;
   }
 
-  async undeleteRecord(id: string, opts: MutateOptions = {}): Promise<StackRecord> {
+  async undeleteRecord(id: string, opts: DeepReadonly<MutateOptions> = {}): Promise<StackRecord> {
     this.exec.transaction(() => {
       if (opts.snapshot) this.snapshotBeforeMutation(id, opts.snapshot);
       this.versionedUpdate(id, ['deleted_at = NULL'], [], opts);
@@ -531,7 +531,7 @@ export class SharedSqlRecordLogic {
   async restoreVersion(
     id: string,
     version: number,
-    opts: MutateOptions = {},
+    opts: DeepReadonly<MutateOptions> = {},
   ): Promise<StackRecord> {
     // Only content and its type are restored — a snapshot carries nothing
     // else, so there is nothing here to roll containment, listing or the
@@ -552,7 +552,7 @@ export class SharedSqlRecordLogic {
     id: string,
     toTypeId: TypeId,
     content: Record<string, unknown>,
-    opts: MutateOptions = {},
+    opts: DeepReadonly<MutateOptions> = {},
   ): Promise<StackRecord> {
     this.exec.transaction(() => {
       this.readForWrite(id, opts.ifVersion);
@@ -582,16 +582,22 @@ export class SharedSqlRecordLogic {
     this.contentIndex.sync(id, typeId, content);
   }
 
-  queryRecords(query: AdapterQuery): Promise<QueryResult> {
+  queryRecords(query: DeepReadonly<AdapterQuery>): Promise<QueryResult> {
     return this.page(query);
   }
 
-  queryReadable(query: AdapterQuery, reach: Reach): Promise<QueryResult> {
+  queryReadable(
+    query: DeepReadonly<AdapterQuery>,
+    reach: DeepReadonly<Reach>,
+  ): Promise<QueryResult> {
     return this.page(query, reach);
   }
 
   /** `reach`, when given, is one more condition of every statement in the plan. */
-  private async page(query: AdapterQuery, reach?: Reach): Promise<QueryResult> {
+  private async page(
+    query: DeepReadonly<AdapterQuery>,
+    reach?: DeepReadonly<Reach>,
+  ): Promise<QueryResult> {
     const { limit } = query;
     // One extra row, to learn whether a further page follows.
     const fetch = limit + 1;
@@ -768,7 +774,10 @@ export class SharedSqlRecordLogic {
    * from the log's maximum in that same transaction, so no caller ever holds
    * one it expects to be free. See docs/spec/journal.md § Ordering.
    */
-  private appendJournal(recordId: string, entry: JournalEntryInput | undefined): void {
+  private appendJournal(
+    recordId: string,
+    entry: DeepReadonly<JournalEntryInput> | undefined,
+  ): void {
     if (!entry) return;
     // Not readRecord(): this runs on every write and needs three columns,
     // not the row plus its associations. parent_id stays raw so its
@@ -876,7 +885,7 @@ export class SharedSqlRecordLogic {
   private elementWrite(
     id: string,
     table: 'associations' | 'permissions',
-    opts: ElementWriteOptions<Association>,
+    opts: DeepReadonly<ElementWriteOptions<Association>>,
     write: () => void,
     verb: string,
   ): StackRecord {
@@ -895,8 +904,8 @@ export class SharedSqlRecordLogic {
 
   async editAssociations(
     id: string,
-    edits: readonly AssociationEdit[],
-    opts: ElementWriteOptions<DataAssociation> = {},
+    edits: DeepReadonly<AssociationEdit[]>,
+    opts: DeepReadonly<ElementWriteOptions<DataAssociation>> = {},
   ): Promise<StackRecord> {
     return this.elementWrite(
       id,
@@ -922,8 +931,8 @@ export class SharedSqlRecordLogic {
 
   async setAssociations(
     id: string,
-    associations: readonly DataAssociation[],
-    opts: ElementWriteOptions<DataAssociation> = {},
+    associations: DeepReadonly<DataAssociation[]>,
+    opts: DeepReadonly<ElementWriteOptions<DataAssociation>> = {},
   ): Promise<StackRecord> {
     return this.elementWrite(
       id,
@@ -940,8 +949,8 @@ export class SharedSqlRecordLogic {
   /** editAssociations() over the permissions table. */
   async editAccess(
     id: string,
-    edits: readonly AssociationEdit[],
-    opts: ElementWriteOptions<AuthorityAssociation> = {},
+    edits: DeepReadonly<AssociationEdit[]>,
+    opts: DeepReadonly<ElementWriteOptions<AuthorityAssociation>> = {},
   ): Promise<StackRecord> {
     return this.elementWrite(
       id,
@@ -966,8 +975,8 @@ export class SharedSqlRecordLogic {
 
   async setAccess(
     id: string,
-    permissions: readonly AuthorityAssociation[],
-    opts: ElementWriteOptions<AuthorityAssociation> = {},
+    permissions: DeepReadonly<AuthorityAssociation[]>,
+    opts: DeepReadonly<ElementWriteOptions<AuthorityAssociation>> = {},
   ): Promise<StackRecord> {
     return this.elementWrite(
       id,
@@ -986,7 +995,10 @@ export class SharedSqlRecordLogic {
    * (outside the key) costs no second row. A missing record trips the
    * foreign key, reported as StackNotFoundError rather than an orphan row.
    */
-  private insertAssociations(recordId: string, associations: readonly DataAssociation[]): void {
+  private insertAssociations(
+    recordId: string,
+    associations: DeepReadonly<DataAssociation[]>,
+  ): void {
     for (const assoc of associations) {
       this.insertRow(recordId, () =>
         this.exec.run(
@@ -1008,7 +1020,10 @@ export class SharedSqlRecordLogic {
   }
 
   /** Every column is in the key, so a repeated element is the same row. */
-  private insertPermissions(recordId: string, permissions: readonly AuthorityAssociation[]): void {
+  private insertPermissions(
+    recordId: string,
+    permissions: DeepReadonly<AuthorityAssociation[]>,
+  ): void {
     for (const p of permissions) {
       this.insertRow(recordId, () =>
         this.exec.run(
@@ -1061,5 +1076,5 @@ const ASSOCIATION_KEY =
   'record_id, kind, label, file_id, related_scope, related_id, related_ns, related_stack';
 const PERMISSION_KEY = 'record_id, kind, label, grantee_kind, grantee_id, role';
 
-const addsOf = (edits: readonly AssociationEdit[]) =>
+const addsOf = (edits: DeepReadonly<AssociationEdit[]>) =>
   edits.flatMap((e) => (e.op === 'add' ? [e.association] : []));

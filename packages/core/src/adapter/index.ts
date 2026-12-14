@@ -49,7 +49,6 @@ export type { CreateStore } from './copy.js';
 export { newStoreSeed } from './seed.js';
 export { inReach } from './reach.js';
 export { filterValues } from '../filter-values.js';
-export { own } from '../own.js';
 export type { ReachedRecord } from './reach.js';
 export {
   assertQueryCapabilities,

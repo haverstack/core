@@ -98,7 +98,10 @@ export abstract class SharedSqlRecordAdapter implements StackRecordAdapter {
   // Records
   // -------------------------------------------------------
 
-  createRecord(record: DeepReadonly<StackRecord>, opts?: JournalOptions): Promise<StackRecord> {
+  createRecord(
+    record: DeepReadonly<StackRecord>,
+    opts?: DeepReadonly<JournalOptions>,
+  ): Promise<StackRecord> {
     return this.record.createRecord(record, opts);
   }
 
@@ -116,31 +119,43 @@ export abstract class SharedSqlRecordAdapter implements StackRecordAdapter {
   patchContent(
     id: string,
     patch: Record<string, unknown | null>,
-    opts?: MutateOptions,
+    opts?: DeepReadonly<MutateOptions>,
   ): Promise<StackRecord> {
     return this.record.patchContent(id, patch, opts);
   }
 
-  setParent(id: string, parentId: string | null, opts?: AspectWriteOptions): Promise<StackRecord> {
+  setParent(
+    id: string,
+    parentId: string | null,
+    opts?: DeepReadonly<AspectWriteOptions>,
+  ): Promise<StackRecord> {
     return this.record.setParent(id, parentId, opts);
   }
 
-  setUnlisted(id: string, unlisted: boolean, opts?: AspectWriteOptions): Promise<StackRecord> {
+  setUnlisted(
+    id: string,
+    unlisted: boolean,
+    opts?: DeepReadonly<AspectWriteOptions>,
+  ): Promise<StackRecord> {
     return this.record.setUnlisted(id, unlisted, opts);
   }
 
   deleteRecord(
     id: string,
-    opts?: { purge?: boolean } & MutateOptions,
+    opts?: DeepReadonly<{ purge?: boolean } & MutateOptions>,
   ): Promise<StackRecord | null> {
     return this.record.deleteRecord(id, opts);
   }
 
-  undeleteRecord(id: string, opts?: MutateOptions): Promise<StackRecord> {
+  undeleteRecord(id: string, opts?: DeepReadonly<MutateOptions>): Promise<StackRecord> {
     return this.record.undeleteRecord(id, opts);
   }
 
-  restoreVersion(id: string, version: number, opts?: MutateOptions): Promise<StackRecord> {
+  restoreVersion(
+    id: string,
+    version: number,
+    opts?: DeepReadonly<MutateOptions>,
+  ): Promise<StackRecord> {
     return this.record.restoreVersion(id, version, opts);
   }
 
@@ -148,16 +163,19 @@ export abstract class SharedSqlRecordAdapter implements StackRecordAdapter {
     id: string,
     toTypeId: TypeId,
     content: Record<string, unknown>,
-    opts?: MutateOptions,
+    opts?: DeepReadonly<MutateOptions>,
   ): Promise<StackRecord> {
     return this.record.commitMigration(id, toTypeId, content, opts);
   }
 
-  queryRecords(query: AdapterQuery): Promise<QueryResult> {
+  queryRecords(query: DeepReadonly<AdapterQuery>): Promise<QueryResult> {
     return this.record.queryRecords(query);
   }
 
-  queryReadable(query: AdapterQuery, reach: Reach): Promise<QueryResult> {
+  queryReadable(
+    query: DeepReadonly<AdapterQuery>,
+    reach: DeepReadonly<Reach>,
+  ): Promise<QueryResult> {
     return this.record.queryReadable(query, reach);
   }
 
@@ -210,32 +228,32 @@ export abstract class SharedSqlRecordAdapter implements StackRecordAdapter {
 
   editAssociations(
     id: string,
-    edits: readonly AssociationEdit[],
-    opts?: ElementWriteOptions<DataAssociation>,
+    edits: DeepReadonly<AssociationEdit[]>,
+    opts?: DeepReadonly<ElementWriteOptions<DataAssociation>>,
   ): Promise<StackRecord> {
     return this.record.editAssociations(id, edits, opts);
   }
 
   setAssociations(
     id: string,
-    associations: readonly DataAssociation[],
-    opts?: ElementWriteOptions<DataAssociation>,
+    associations: DeepReadonly<DataAssociation[]>,
+    opts?: DeepReadonly<ElementWriteOptions<DataAssociation>>,
   ): Promise<StackRecord> {
     return this.record.setAssociations(id, associations, opts);
   }
 
   editAccess(
     id: string,
-    edits: readonly AssociationEdit[],
-    opts?: ElementWriteOptions<AuthorityAssociation>,
+    edits: DeepReadonly<AssociationEdit[]>,
+    opts?: DeepReadonly<ElementWriteOptions<AuthorityAssociation>>,
   ): Promise<StackRecord> {
     return this.record.editAccess(id, edits, opts);
   }
 
   setAccess(
     id: string,
-    permissions: readonly AuthorityAssociation[],
-    opts?: ElementWriteOptions<AuthorityAssociation>,
+    permissions: DeepReadonly<AuthorityAssociation[]>,
+    opts?: DeepReadonly<ElementWriteOptions<AuthorityAssociation>>,
   ): Promise<StackRecord> {
     return this.record.setAccess(id, permissions, opts);
   }

@@ -4,7 +4,6 @@
 
 import type { Grantee } from './associations.js';
 import type { TypeId, BaseId, FileId, AppId, EntityId } from './ids.js';
-import type { DeepReadonly } from './deep-readonly.js';
 
 /**
  * Content for _entity records: a stack-local profile card *about* a DID,
@@ -108,16 +107,14 @@ export type GrantContent = {
  * they act on — the type-level counterpart of the `AuthorityAssociation`
  * `editAccess()` takes beside a record id.
  */
-export type TypeGrant = DeepReadonly<Omit<GrantContent, 'baseId'>>;
+export type TypeGrant = Omit<GrantContent, 'baseId'>;
 
 /**
- * A type-level grant an install holds for each of its app's keys, as stored.
- * No grantee: the app's own keys are who it reaches. See docs/spec/apps.md.
+ * One type-level grant an app's manifest asks for, and its install holds for
+ * each of the app's keys. No grantee: the app's own keys are who it reaches.
+ * See docs/spec/apps.md.
  */
-export type RequestedGrant = Omit<GrantContent, 'grantee'>;
-
-/** One type-level grant an app's manifest asks for. See docs/spec/apps.md. */
-export type InstallRequest = DeepReadonly<RequestedGrant>;
+export type InstallRequest = Omit<GrantContent, 'grantee'>;
 
 /**
  * Content for _install records: what the owner approved of an app's
@@ -137,7 +134,7 @@ export type InstallContent = {
    */
   defines: TypeId[];
   /** The grants each of the app's keys holds: the approved `InstallRequest`s. */
-  requests: RequestedGrant[];
+  requests: InstallRequest[];
 };
 
 /** Content for _attachment records — one per upload, tracks file metadata. */

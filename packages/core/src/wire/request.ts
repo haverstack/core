@@ -30,6 +30,7 @@ import { assertFileId } from '../adapter/blobs.js';
 import { TARGET_KEYS } from '../associations/validation.js';
 import { NATIVE_SORT_FIELDS } from '../types/index.js';
 import type {
+  DeepReadonly,
   BlobsQuery,
   DataAssociation,
   ChangeFilter,
@@ -318,7 +319,7 @@ function assertNoPresentAt(hasPresentAt: boolean): void {
  * are one here; the parsers test presence, since over the wire a written
  * key is one the client meant to send.
  */
-export function assertQueryTravels(query: StackQuery): void {
+export function assertQueryTravels(query: DeepReadonly<StackQuery>): void {
   assertNoPresentAt(query.presentAt !== undefined);
 }
 

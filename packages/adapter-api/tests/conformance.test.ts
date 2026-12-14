@@ -59,7 +59,7 @@ import {
   AUTH_FIXTURE_DELEGATION,
   AUTH_FIXTURE_SUBJECT_DID,
 } from '@haverstack/conformance-fixtures';
-import type { AssociationEdit, StackType } from '@haverstack/core';
+import type { DeepReadonly, AssociationEdit, StackType } from '@haverstack/core';
 import type { WireAuthError, WireVersionsResponse } from '@haverstack/wire-types';
 import {
   StackPermissionError,
@@ -351,7 +351,7 @@ describe('createRecord fixtures', () => {
 describe('queryRecords fixtures', () => {
   // A fixture's request is one any client may send; APIAdapter sends the
   // same query with Stack's defaults resolved.
-  const fixtureQuery = (path: string): PlainQuery =>
+  const fixtureQuery = (path: string): DeepReadonly<PlainQuery> =>
     resolveQuery(parseQueryParams(new URL(`${BASE_URL}${path}`)));
   const sentQuery = (url: string): PlainQuery => {
     expect(new URL(url).pathname).toBe('/records');

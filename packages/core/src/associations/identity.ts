@@ -9,6 +9,7 @@
  */
 
 import type {
+  DeepReadonly,
   Association,
   AssociationChange,
   AssociationEdit,
@@ -125,8 +126,8 @@ export function isAuthorityAssociation(a: Association): a is AuthorityAssociatio
  * See docs/spec/journal.md § The entry.
  */
 export function associationDelta(
-  before: readonly Association[],
-  after: readonly Association[],
+  before: DeepReadonly<Association[]>,
+  after: DeepReadonly<Association[]>,
 ): AssociationChange[] {
   const changes: AssociationChange[] = after
     .filter((a) => !before.some((b) => associationIdentical(a, b)))
@@ -147,7 +148,10 @@ export function associationDelta(
  * Whether two sets hold the same elements, annotations included, in any
  * order — what an element-set write's `expectSet` is compared by.
  */
-export function sameAssociationSet(a: readonly Association[], b: readonly Association[]): boolean {
+export function sameAssociationSet(
+  a: DeepReadonly<Association[]>,
+  b: DeepReadonly<Association[]>,
+): boolean {
   return associationDelta(a, b).length === 0;
 }
 
@@ -176,7 +180,7 @@ export function feedAssociationDelta(changes: AssociationChange[]): {
 }
 
 /** The elements an edit list adds. */
-export function addsOf(edits: readonly AssociationEdit[]): Association[] {
+export function addsOf(edits: DeepReadonly<AssociationEdit[]>): Association[] {
   return edits.flatMap((e) => (e.op === 'add' ? [e.association] : []));
 }
 
@@ -185,9 +189,9 @@ export function addsOf(edits: readonly AssociationEdit[]): Association[] {
  * already held in place. See docs/spec/adapters.md § Editing associations.
  */
 export function applyAssociationEdits(
-  current: Association[],
-  changes: readonly AssociationEdit[],
-): Association[] {
+  current: DeepReadonly<Association[]>,
+  changes: DeepReadonly<AssociationEdit[]>,
+): DeepReadonly<Association[]> {
   let next = current.filter(
     (a) => !changes.some((c) => c.op === 'remove' && associationEqual(c.association, a)),
   );

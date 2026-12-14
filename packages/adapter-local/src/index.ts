@@ -138,7 +138,7 @@ export class LocalAdapter implements StackAdapter {
 
   async createRecord(
     record: DeepReadonly<StackRecord>,
-    opts?: JournalOptions,
+    opts?: DeepReadonly<JournalOptions>,
   ): Promise<StackRecord> {
     return this.record.createRecord(record, opts);
   }
@@ -157,7 +157,7 @@ export class LocalAdapter implements StackAdapter {
   async patchContent(
     id: RecordId,
     patch: Record<string, unknown | null>,
-    opts?: MutateOptions,
+    opts?: DeepReadonly<MutateOptions>,
   ): Promise<StackRecord> {
     return this.record.patchContent(id, patch, opts);
   }
@@ -165,7 +165,7 @@ export class LocalAdapter implements StackAdapter {
   async setParent(
     id: RecordId,
     parentId: RecordId | null,
-    opts?: AspectWriteOptions,
+    opts?: DeepReadonly<AspectWriteOptions>,
   ): Promise<StackRecord> {
     return this.record.setParent(id, parentId, opts);
   }
@@ -173,27 +173,30 @@ export class LocalAdapter implements StackAdapter {
   async setUnlisted(
     id: RecordId,
     unlisted: boolean,
-    opts?: AspectWriteOptions,
+    opts?: DeepReadonly<AspectWriteOptions>,
   ): Promise<StackRecord> {
     return this.record.setUnlisted(id, unlisted, opts);
   }
 
   async deleteRecord(
     id: RecordId,
-    opts?: { purge?: boolean } & MutateOptions,
+    opts?: DeepReadonly<{ purge?: boolean } & MutateOptions>,
   ): Promise<StackRecord | null> {
     return this.record.deleteRecord(id, opts);
   }
 
-  async undeleteRecord(id: RecordId, opts?: MutateOptions): Promise<StackRecord> {
+  async undeleteRecord(id: RecordId, opts?: DeepReadonly<MutateOptions>): Promise<StackRecord> {
     return this.record.undeleteRecord(id, opts);
   }
 
-  async queryRecords(query: AdapterQuery): Promise<QueryResult> {
+  async queryRecords(query: DeepReadonly<AdapterQuery>): Promise<QueryResult> {
     return this.record.queryRecords(query);
   }
 
-  async queryReadable(query: AdapterQuery, reach: Reach): Promise<QueryResult> {
+  async queryReadable(
+    query: DeepReadonly<AdapterQuery>,
+    reach: DeepReadonly<Reach>,
+  ): Promise<QueryResult> {
     return this.record.queryReadable(query, reach);
   }
 
@@ -206,32 +209,32 @@ export class LocalAdapter implements StackAdapter {
 
   async editAssociations(
     id: RecordId,
-    edits: readonly AssociationEdit[],
-    opts?: ElementWriteOptions<DataAssociation>,
+    edits: DeepReadonly<AssociationEdit[]>,
+    opts?: DeepReadonly<ElementWriteOptions<DataAssociation>>,
   ): Promise<StackRecord> {
     return this.record.editAssociations(id, edits, opts);
   }
 
   async setAssociations(
     id: RecordId,
-    associations: readonly DataAssociation[],
-    opts?: ElementWriteOptions<DataAssociation>,
+    associations: DeepReadonly<DataAssociation[]>,
+    opts?: DeepReadonly<ElementWriteOptions<DataAssociation>>,
   ): Promise<StackRecord> {
     return this.record.setAssociations(id, associations, opts);
   }
 
   async editAccess(
     id: RecordId,
-    edits: readonly AssociationEdit[],
-    opts?: ElementWriteOptions<AuthorityAssociation>,
+    edits: DeepReadonly<AssociationEdit[]>,
+    opts?: DeepReadonly<ElementWriteOptions<AuthorityAssociation>>,
   ): Promise<StackRecord> {
     return this.record.editAccess(id, edits, opts);
   }
 
   async setAccess(
     id: RecordId,
-    permissions: readonly AuthorityAssociation[],
-    opts?: ElementWriteOptions<AuthorityAssociation>,
+    permissions: DeepReadonly<AuthorityAssociation[]>,
+    opts?: DeepReadonly<ElementWriteOptions<AuthorityAssociation>>,
   ): Promise<StackRecord> {
     return this.record.setAccess(id, permissions, opts);
   }
@@ -248,7 +251,11 @@ export class LocalAdapter implements StackAdapter {
     return this.record.getVersion(id, version);
   }
 
-  async restoreVersion(id: RecordId, version: number, opts?: MutateOptions): Promise<StackRecord> {
+  async restoreVersion(
+    id: RecordId,
+    version: number,
+    opts?: DeepReadonly<MutateOptions>,
+  ): Promise<StackRecord> {
     return this.record.restoreVersion(id, version, opts);
   }
 
@@ -256,7 +263,7 @@ export class LocalAdapter implements StackAdapter {
     id: RecordId,
     toTypeId: TypeId,
     content: Record<string, unknown>,
-    opts?: MutateOptions,
+    opts?: DeepReadonly<MutateOptions>,
   ): Promise<StackRecord> {
     return this.record.commitMigration(id, toTypeId, content, opts);
   }

@@ -1,4 +1,5 @@
 import { ed25519 } from '@noble/curves/ed25519.js';
+import type { DeepReadonly } from '@haverstack/core';
 import { p256 } from '@noble/curves/nist.js';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import {
@@ -48,7 +49,10 @@ export const makeWebCryptoSigner = async (): Promise<TestSigner> => {
 export const NOW = 1_800_000_000;
 
 /** Issue with defaults: no expiry, the issuer as its own subject, `/` and no policy. */
-export const issue = (issuer: TestSigner, overrides: Partial<DelegationOptions> = {}) =>
+export const issue = (
+  issuer: TestSigner,
+  overrides: DeepReadonly<Partial<DelegationOptions>> = {},
+) =>
   issueDelegation({
     issuer,
     audience: makeSigner().did,

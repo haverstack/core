@@ -11,7 +11,7 @@ import { DelegationRefusedError } from '../errors.js';
 import { baseIdOf } from '../schema.js';
 import { Subscription, matchesFilter } from '../stack/changes.js';
 import type { EmittedChange } from '../stack/changes.js';
-import type { RecordChange, StackRecord, SubscribeOptions } from '../types/index.js';
+import type { DeepReadonly, RecordChange, StackRecord, SubscribeOptions } from '../types/index.js';
 import type { AuthoritySnapshot } from './authority-snapshot.js';
 
 /**
@@ -32,7 +32,7 @@ export class ScopedSubscription extends Subscription {
     ) => Promise<boolean>,
     private readonly present: (record: StackRecord) => StackRecord,
     handler: (change: RecordChange) => void,
-    opts: SubscribeOptions,
+    opts: DeepReadonly<SubscribeOptions>,
   ) {
     super(handler, opts);
   }

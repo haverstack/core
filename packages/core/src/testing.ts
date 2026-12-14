@@ -130,7 +130,7 @@ export class MemoryAdapter implements StackAdapter {
     return new MemoryAdapter(opts);
   }
 
-  async createRecord(record: DeepReadonly<StackRecord>, opts: JournalOptions = {}) {
+  async createRecord(record: DeepReadonly<StackRecord>, opts: DeepReadonly<JournalOptions> = {}) {
     if (this.records.has(record.id)) {
       throw new StackConflictError(`Record already exists: "${record.id}"`);
     }
@@ -214,7 +214,11 @@ export class MemoryAdapter implements StackAdapter {
     return fileRefFields(schema).some((field) => content[field] === fileId);
   }
 
-  async patchContent(id: string, patch: Record<string, unknown | null>, opts: MutateOptions = {}) {
+  async patchContent(
+    id: string,
+    patch: Record<string, unknown | null>,
+    opts: DeepReadonly<MutateOptions> = {},
+  ) {
     const existing = this.requireForWrite(id, opts.ifVersion);
     if (opts.snapshot) this.snapshotBeforeMutation(id, opts.snapshot);
     const content = withoutUndefined(applyMergePatch(existing.content, patch));
@@ -236,7 +240,11 @@ export class MemoryAdapter implements StackAdapter {
     return this.requireForWrite(id, ifVersion);
   }
 
-  private store(id: string, record: StackRecord, journal: JournalEntryInput | undefined) {
+  private store(
+    id: string,
+    record: StackRecord,
+    journal: DeepReadonly<JournalEntryInput> | undefined,
+  ) {
     this.records.set(id, record);
     this.appendJournal(id, journal, record);
     return record;
@@ -246,20 +254,24 @@ export class MemoryAdapter implements StackAdapter {
   // set: assigning `undefined` would leave the key present, which is how a
   // record grows a `parentId: undefined` every `in` check reads as a container.
 
-  async setParent(id: string, parentId: string | null, opts: AspectWriteOptions = {}) {
+  async setParent(
+    id: string,
+    parentId: string | null,
+    opts: DeepReadonly<AspectWriteOptions> = {},
+  ) {
     const { parentId: _p, ...rest } = this.requireLiveForWrite(id, opts.ifVersion);
     return this.store(id, { ...rest, ...(parentId !== null && { parentId }) }, opts.journal);
   }
 
-  async setUnlisted(id: string, unlisted: boolean, opts: AspectWriteOptions = {}) {
+  async setUnlisted(id: string, unlisted: boolean, opts: DeepReadonly<AspectWriteOptions> = {}) {
     const { unlistedAt: _u, ...rest } = this.requireLiveForWrite(id, opts.ifVersion);
     return this.store(id, { ...rest, ...(unlisted && { unlistedAt: new Date() }) }, opts.journal);
   }
 
   async editAssociations(
     id: string,
-    edits: readonly AssociationEdit[],
-    opts: ElementWriteOptions<DataAssociation> = {},
+    edits: DeepReadonly<AssociationEdit[]>,
+    opts: DeepReadonly<ElementWriteOptions<DataAssociation>> = {},
   ) {
     const existing = this.requireSetForWrite(id, 'associations', opts);
     const next = applyAssociationEdits(existing.associations ?? [], edits);
@@ -268,8 +280,8 @@ export class MemoryAdapter implements StackAdapter {
 
   async setAssociations(
     id: string,
-    associations: readonly DataAssociation[],
-    opts: ElementWriteOptions<DataAssociation> = {},
+    associations: DeepReadonly<DataAssociation[]>,
+    opts: DeepReadonly<ElementWriteOptions<DataAssociation>> = {},
   ) {
     const existing = this.requireSetForWrite(id, 'associations', opts);
     return this.store(id, withHalf(existing, 'associations', associations), opts.journal);
@@ -277,8 +289,8 @@ export class MemoryAdapter implements StackAdapter {
 
   async editAccess(
     id: string,
-    edits: readonly AssociationEdit[],
-    opts: ElementWriteOptions<AuthorityAssociation> = {},
+    edits: DeepReadonly<AssociationEdit[]>,
+    opts: DeepReadonly<ElementWriteOptions<AuthorityAssociation>> = {},
   ) {
     const existing = this.requireSetForWrite(id, 'permissions', opts);
     const next = applyAssociationEdits(existing.permissions ?? [], edits);
@@ -287,8 +299,8 @@ export class MemoryAdapter implements StackAdapter {
 
   async setAccess(
     id: string,
-    permissions: readonly AuthorityAssociation[],
-    opts: ElementWriteOptions<AuthorityAssociation> = {},
+    permissions: DeepReadonly<AuthorityAssociation[]>,
+    opts: DeepReadonly<ElementWriteOptions<AuthorityAssociation>> = {},
   ) {
     const existing = this.requireSetForWrite(id, 'permissions', opts);
     return this.store(id, withHalf(existing, 'permissions', permissions), opts.journal);
@@ -298,7 +310,7 @@ export class MemoryAdapter implements StackAdapter {
   private requireSetForWrite(
     id: string,
     half: 'associations' | 'permissions',
-    opts: ElementWriteOptions<Association>,
+    opts: DeepReadonly<ElementWriteOptions<Association>>,
   ): StackRecord {
     const existing = this.requireLiveForWrite(id, opts.ifVersion);
     if (opts.expectSet && !sameAssociationSet(existing[half] ?? [], opts.expectSet)) {
@@ -307,7 +319,7 @@ export class MemoryAdapter implements StackAdapter {
     return existing;
   }
 
-  async deleteRecord(id: string, opts: { purge?: boolean } & MutateOptions = {}) {
+  async deleteRecord(id: string, opts: DeepReadonly<{ purge?: boolean } & MutateOptions> = {}) {
     const record = this.records.get(id);
     if (!record) {
       // A purge with nothing to fence is the one case the SQL
@@ -335,7 +347,7 @@ export class MemoryAdapter implements StackAdapter {
     return deleted;
   }
 
-  async undeleteRecord(id: string, opts: MutateOptions = {}) {
+  async undeleteRecord(id: string, opts: DeepReadonly<MutateOptions> = {}) {
     const record = this.records.get(id);
     if (!record) throw new StackNotFoundError(`Record not found: "${id}"`);
     this.checkExpectedVersion(record, opts.ifVersion);
@@ -348,15 +360,18 @@ export class MemoryAdapter implements StackAdapter {
   }
 
   /** The cursor names the last record a page held, by its place in the order. */
-  async queryRecords(query: AdapterQuery): Promise<QueryResult> {
+  async queryRecords(query: DeepReadonly<AdapterQuery>): Promise<QueryResult> {
     return this.select(query);
   }
 
-  async queryReadable(query: AdapterQuery, reach: Reach): Promise<QueryResult> {
+  async queryReadable(
+    query: DeepReadonly<AdapterQuery>,
+    reach: DeepReadonly<Reach>,
+  ): Promise<QueryResult> {
     return this.select(query, reach);
   }
 
-  private select(query: AdapterQuery, reach?: Reach): QueryResult {
+  private select(query: DeepReadonly<AdapterQuery>, reach?: DeepReadonly<Reach>): QueryResult {
     const f = query.filter ?? {};
     let results = this.order.map((id) => this.records.get(id)!);
     if (reach) results = results.filter((r) => inReach(r, reach));
@@ -613,7 +628,7 @@ export class MemoryAdapter implements StackAdapter {
     );
   }
 
-  async restoreVersion(id: string, version: number, opts: MutateOptions = {}) {
+  async restoreVersion(id: string, version: number, opts: DeepReadonly<MutateOptions> = {}) {
     const record = this.records.get(id);
     if (!record) throw new StackNotFoundError(`Record not found: "${id}"`);
     this.checkExpectedVersion(record, opts.ifVersion);
@@ -633,7 +648,7 @@ export class MemoryAdapter implements StackAdapter {
     id: string,
     toTypeId: TypeId,
     content: Record<string, unknown>,
-    opts: MutateOptions = {},
+    opts: DeepReadonly<MutateOptions> = {},
   ) {
     const record = this.records.get(id);
     if (!record) throw new StackNotFoundError(`Record not found: "${id}"`);
@@ -656,13 +671,13 @@ export class MemoryAdapter implements StackAdapter {
    */
   private appendJournal(
     id: string,
-    entry: JournalEntryInput | undefined,
+    entry: DeepReadonly<JournalEntryInput> | undefined,
     record: StackRecord,
   ): void {
     if (!entry) return;
     const log = this.journals.get(id) ?? [];
     log.push({
-      ...entry,
+      ...own<JournalEntryInput>(entry),
       // From the log's maximum, as every adapter allocates it.
       // See docs/spec/journal.md § Ordering.
       seq: (log.at(-1)?.seq ?? 0) + 1,
@@ -780,10 +795,13 @@ function isOrderKey(k: unknown, native: boolean): k is OrderKey {
 function withHalf(
   record: StackRecord,
   half: 'associations' | 'permissions',
-  elements: readonly Association[],
+  elements: DeepReadonly<Association[]>,
 ): StackRecord {
   const { [half]: _dropped, ...rest } = record;
-  return { ...(rest as StackRecord), ...(elements.length && { [half]: [...elements] }) };
+  return {
+    ...(rest as StackRecord),
+    ...(elements.length && { [half]: own<Association[]>(elements) }),
+  };
 }
 
 /**

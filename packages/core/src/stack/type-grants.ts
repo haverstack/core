@@ -20,21 +20,20 @@ import { loadGrantRecords, loadRosterRoles } from './reads.js';
 import { Lazy } from '../lazy.js';
 import { SYSTEM_TYPES } from '../types/index.js';
 import type { GrantQuery } from '../grants.js';
-import type { BaseId, GrantAction, GrantContent, StackRecord, TypeGrant } from '../types/index.js';
-import { own } from '../own.js';
+import type { DeepReadonly, BaseId, GrantContent, StackRecord, TypeGrant } from '../types/index.js';
 import type { Stack } from './stack.js';
 
 export async function grantType(
   stack: Stack,
   baseId: BaseId,
-  grant: TypeGrant,
+  grant: DeepReadonly<TypeGrant>,
 ): Promise<StackRecord & { content: GrantContent }> {
   validateGrantTarget(grant.grantee);
   const errors = validateGrant(baseId, grant.actions);
   if (errors.length > 0) throw new StackValidationError(errors, ARGUMENTS_INVALID);
   return stack.create<GrantContent>(`${SYSTEM_TYPES.GRANT}@1`, {
     baseId,
-    actions: own<GrantAction[]>(grant.actions),
+    actions: grant.actions,
     grantee: grant.grantee,
   });
 }
@@ -70,7 +69,7 @@ export async function listTypeGrants(
 export async function revokeType(
   stack: Stack,
   baseId: BaseId,
-  grant: TypeGrant,
+  grant: DeepReadonly<TypeGrant>,
 ): Promise<(StackRecord & { content: GrantContent })[]> {
   validateGrantTarget(grant.grantee);
   assertFamilyId(baseId, 'revokeType');

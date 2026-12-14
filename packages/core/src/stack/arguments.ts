@@ -15,7 +15,7 @@ import {
   assertDataAssociations,
   validateAssociations,
 } from '../associations/validation.js';
-import type { Association } from '../types/index.js';
+import type { DeepReadonly, Association } from '../types/index.js';
 
 /**
  * The split the wire parsers make: a patch that is not an object is not a
@@ -46,7 +46,7 @@ export function assertUnlistedArgument(unlisted: unknown): asserts unlisted is b
 export function assertAssociationSet(
   list: unknown,
   param: 'associations' | 'permissions',
-): asserts list is readonly Association[] {
+): asserts list is DeepReadonly<Association[]> {
   if (!Array.isArray(list)) argumentError(param, `${param} must be an array.`);
   if (param === 'associations') assertDataAssociations(list, param);
   else assertAuthorityAssociations(list, param);

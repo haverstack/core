@@ -20,6 +20,7 @@ import { StackNotFoundError } from '../errors.js';
 import { baseIdOf } from '../schema.js';
 import type { DeleteRecordOptions, DeleteResult, StackClient } from './client.js';
 import type {
+  DeepReadonly,
   AssociationEdit,
   AuthorityAssociation,
   BaseId,
@@ -134,22 +135,22 @@ export type ExpectingClient = Omit<
   setUnlisted(id: RecordId, unlisted: boolean, opts?: Expecting): Promise<StackRecord>;
   editAssociations(
     id: RecordId,
-    edits: readonly AssociationEdit[],
+    edits: DeepReadonly<AssociationEdit[]>,
     opts?: Expecting,
   ): Promise<StackRecord>;
   setAssociations(
     id: RecordId,
-    associations: readonly DataAssociation[],
+    associations: DeepReadonly<DataAssociation[]>,
     opts?: Expecting,
   ): Promise<StackRecord>;
   editAccess(
     id: RecordId,
-    edits: readonly AssociationEdit[],
+    edits: DeepReadonly<AssociationEdit[]>,
     opts?: Expecting,
   ): Promise<StackRecord>;
   setAccess(
     id: RecordId,
-    permissions: readonly AuthorityAssociation[],
+    permissions: DeepReadonly<AuthorityAssociation[]>,
     opts?: Expecting,
   ): Promise<StackRecord>;
   delete(id: RecordId, opts?: DeleteRecordOptions & ExpectationOptions): Promise<DeleteResult>;

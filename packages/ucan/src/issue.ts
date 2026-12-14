@@ -33,16 +33,18 @@ export type DelegationOptions = {
   subject: string;
   cmd: string;
   /** Defaults to no constraints. */
-  pol?: DeepReadonly<DelegationPayload['pol']>;
+  pol?: DelegationPayload['pol'];
   /** Unix seconds, or null for a delegation that never expires. */
   exp: number | null;
   nbf?: number;
-  meta?: DeepReadonly<DelegationPayload['meta']>;
+  meta?: DelegationPayload['meta'];
   /** Defaults to 16 random bytes. */
   nonce?: Uint8Array;
 };
 
-export const issueDelegation = async (options: DelegationOptions): Promise<Delegation> => {
+export const issueDelegation = async (
+  options: DeepReadonly<DelegationOptions>,
+): Promise<Delegation> => {
   const key = parseDidKey(options.issuer.did);
   if (!key) throw new UcanError('unsupported', 'A delegation issuer must be a did:key.');
 

@@ -14,6 +14,7 @@
 import { env } from 'cloudflare:test';
 import { describe, test, expect } from 'vitest';
 import type {
+  DeepReadonly,
   StackRecord,
   QueryResult,
   AssociationEdit,
@@ -55,7 +56,7 @@ type TestStub = {
   reopen(
     owner: string,
   ): Promise<{ owner: string } | { error: string; expected?: string; actual?: string }>;
-  createRecord(record: StackRecord): Promise<StackRecord>;
+  createRecord(record: DeepReadonly<StackRecord>): Promise<StackRecord>;
   getRecord(id: string): Promise<StackRecord | null>;
   patchContent(
     id: string,
@@ -66,11 +67,17 @@ type TestStub = {
     id: string,
     opts?: { purge?: boolean } & Record<string, unknown>,
   ): Promise<StackRecord | null>;
-  queryRecords(query: AdapterQuery): Promise<QueryResult>;
-  queryReadable(query: AdapterQuery, reach: Reach): Promise<QueryResult>;
+  queryRecords(query: DeepReadonly<AdapterQuery>): Promise<QueryResult>;
+  queryReadable(
+    query: DeepReadonly<AdapterQuery>,
+    reach: DeepReadonly<Reach>,
+  ): Promise<QueryResult>;
   getVersions(id: string): Promise<RecordVersion[]>;
   getJournal(id: string): Promise<RecordJournalEntry[]>;
-  importRecord(record: StackRecord, history: RecordHistory): Promise<StackRecord>;
+  importRecord(
+    record: DeepReadonly<StackRecord>,
+    history: DeepReadonly<RecordHistory>,
+  ): Promise<StackRecord>;
   editAssociations(
     id: string,
     edits: AssociationEdit[],

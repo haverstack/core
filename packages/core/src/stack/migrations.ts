@@ -12,7 +12,7 @@
 import { parseTypeId } from '../schema.js';
 import { StackMigrationError, locatedError, newerThan, unbridgedRefusal } from '../errors.js';
 import type { Migrating } from '../errors.js';
-import type { BaseId, StackRecord, TypeId } from '../types/index.js';
+import type { DeepReadonly, BaseId, StackRecord, TypeId } from '../types/index.js';
 import type { Migration } from '../type-handle.js';
 import { composeOrigins, originsOf } from '../migration-fields.js';
 import type { FieldOrigins } from '../migration-fields.js';
@@ -58,7 +58,7 @@ export class MigrationRegistry {
    * most one step out, so the graph is a set of chains, and a walk that
    * comes back to a TypeId it already passed is a cycle.
    */
-  constructor(migrations: readonly Migration[]) {
+  constructor(migrations: DeepReadonly<Migration[]>) {
     for (const m of migrations) {
       const from = parseTypeId(m.from);
       const to = parseTypeId(m.to);

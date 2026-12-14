@@ -133,7 +133,7 @@ export type ChangeFilter = Pick<
   RecordFilter,
   'typeId' | 'baseId' | 'parentId' | 'createdBy' | 'includeUnlisted'
 > & {
-  kinds?: readonly ChangeKind[];
+  kinds?: ChangeKind[];
 };
 
 /** Ends a subscription. Safe to call more than once. */
