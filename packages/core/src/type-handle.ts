@@ -13,52 +13,9 @@
 
 import { StackBadRequestError, StackMigrationError } from './errors.js';
 import { lineageProblem, parseTypeId } from './schema.js';
-import type { BaseId, ScalarFieldKind, TypeId } from './types/index.js';
+import type { BaseId, DeepReadonly, TypeId, TypeSchema } from './types/index.js';
 import { applyFields, fieldOrigins, migrationBuilder, recordOrigins } from './migration-fields.js';
 import type { DeclaredFields, MigrationBuilder } from './migration-fields.js';
-
-// -------------------------------------------------------
-// Schema literal types
-// -------------------------------------------------------
-
-/**
- * `FieldDef` with readonly members, which is what a `const` type parameter
- * infers for a literal (`values` becomes a readonly tuple). Every mutable
- * `TypeSchema` is assignable to it, so it is also what `defineType()` takes.
- */
-export type ReadonlyFieldDef =
-  | {
-      readonly kind: 'enum';
-      readonly values: readonly string[];
-      readonly required?: boolean;
-    }
-  | { readonly kind: Exclude<ScalarFieldKind, 'enum'>; readonly required?: boolean }
-  | {
-      readonly kind: 'array';
-      readonly items: ReadonlyFieldDef;
-      readonly open?: false;
-      readonly required?: boolean;
-    }
-  | {
-      readonly kind: 'array';
-      readonly open: true;
-      readonly items?: undefined;
-      readonly required?: boolean;
-    }
-  | {
-      readonly kind: 'object';
-      readonly properties: ReadonlyTypeSchema;
-      readonly open?: false;
-      readonly required?: boolean;
-    }
-  | {
-      readonly kind: 'object';
-      readonly open: true;
-      readonly properties?: undefined;
-      readonly required?: boolean;
-    };
-
-export type ReadonlyTypeSchema = { readonly [fieldName: string]: ReadonlyFieldDef };
 
 // -------------------------------------------------------
 // Derived types
@@ -98,12 +55,12 @@ type ValueOf<D, M extends Direction> = D extends {
             : D extends { readonly kind: 'object'; readonly open: true }
               ? Record<string, unknown>
               : D extends { readonly kind: 'object'; readonly properties: infer P }
-                ? P extends ReadonlyTypeSchema
+                ? P extends DeepReadonly<TypeSchema>
                   ? ContentAs<P, M>
                   : never
                 : never;
 
-type ContentAs<S extends ReadonlyTypeSchema, M extends Direction> = Simplify<
+type ContentAs<S extends DeepReadonly<TypeSchema>, M extends Direction> = Simplify<
   {
     -readonly [K in keyof S as IsRequired<S[K]> extends true ? K : never]: ValueOf<S[K], M>;
   } & {
@@ -116,10 +73,10 @@ type ContentAs<S extends ReadonlyTypeSchema, M extends Direction> = Simplify<
  * is present, any other may be absent. See docs/spec/data-model.md § Type
  * handles.
  */
-export type ContentOf<S extends ReadonlyTypeSchema> = ContentAs<S, 'write'>;
+export type ContentOf<S extends DeepReadonly<TypeSchema>> = ContentAs<S, 'write'>;
 
 /** `ContentOf`, as a read returns it: an enum may hold an unlisted value. */
-export type StoredContentOf<S extends ReadonlyTypeSchema> = ContentAs<S, 'read'>;
+export type StoredContentOf<S extends DeepReadonly<TypeSchema>> = ContentAs<S, 'read'>;
 
 // -------------------------------------------------------
 // The handle
@@ -130,7 +87,7 @@ export type StoredContentOf<S extends ReadonlyTypeSchema> = ContentAs<S, 'read'>
  * data, so a manifest can carry it as written. See docs/spec/data-model.md
  * § Type handles.
  */
-export type TypeHandle<S extends ReadonlyTypeSchema = ReadonlyTypeSchema> = {
+export type TypeHandle<S extends DeepReadonly<TypeSchema> = DeepReadonly<TypeSchema>> = {
   readonly id: TypeId;
   readonly baseId: BaseId;
   readonly name: string;
@@ -145,7 +102,7 @@ export type TypeHandle<S extends ReadonlyTypeSchema = ReadonlyTypeSchema> = {
  * one version: `Book.baseId` is the argument a call about the whole family
  * takes.
  */
-export const typeHandle = <const S extends ReadonlyTypeSchema>({
+export const typeHandle = <const S extends DeepReadonly<TypeSchema>>({
   id,
   name,
   schema,
@@ -198,7 +155,7 @@ export type Migration<From = Record<string, unknown>, To = Record<string, unknow
  * before any record is written. Within a family, `to` must name `from` as
  * its `migratesFrom`. See docs/spec/data-model.md § Migration fields.
  */
-export const migration = <F extends ReadonlyTypeSchema, T extends ReadonlyTypeSchema>(
+export const migration = <F extends DeepReadonly<TypeSchema>, T extends DeepReadonly<TypeSchema>>(
   from: TypeHandle<F>,
   to: TypeHandle<T>,
   declare: (

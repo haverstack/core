@@ -25,6 +25,7 @@ import type { AdapterQuery, Reach, SortEntry } from '@haverstack/core/adapter';
 import { byTypeDescriptor, decodeCursor, getSortColumn, type DecodedCursor } from './cursor.js';
 import { sanitizeFts5Query } from './fts5.js';
 import { permissionKeyColumns } from './mappers.js';
+import type { DeepReadonly } from '@haverstack/core';
 
 /** One statement plus the parameters it binds, in textual order. */
 export type QueryStatement = { sql: string; params: unknown[] };
@@ -46,7 +47,7 @@ export const atBudget = (page: QueryStatement, rows: number): QueryStatement => 
  * interpolated, as getSortColumn() maps the field, so no value reaches
  * the statement but `ASC` or `DESC`.
  */
-const sqlDirection = (query: AdapterQuery): 'ASC' | 'DESC' =>
+const sqlDirection = (query: DeepReadonly<AdapterQuery>): 'ASC' | 'DESC' =>
   query.sort.direction === 'asc' ? 'ASC' : 'DESC';
 
 /**
@@ -179,7 +180,7 @@ const valueKind = (value: unknown): string | null => {
  * valueKind(). A `null` value means "no value at the path, or a value that
  * is null" (docs/spec/data-model.md § Filter).
  */
-const contentRows = (scope: string | null, predicate: ContentArm): unknown[][] => {
+const contentRows = (scope: string | null, predicate: DeepReadonly<ContentArm>): unknown[][] => {
   const row = (key: string, op: string, value: unknown = null) => {
     const path = parseContentFilterKey(key);
     return [scope, path, op, value, valueKind(value)];
@@ -253,7 +254,7 @@ const inFamilies = (s: Statement, record: string, baseIds: readonly string[]): s
  * idx_permissions_element. Each element is a row naming its set and that
  * set's size; an empty set matches nothing.
  */
-const carriesPermissions = (s: Statement, sets: AuthorityAssociation[][]): string => {
+const carriesPermissions = (s: Statement, sets: DeepReadonly<AuthorityAssociation[][]>): string => {
   const elements = rows(
     s,
     ['set_index', 'set_size', 'kind', 'label', 'grantee_kind', 'grantee_id', 'role'],
@@ -273,7 +274,7 @@ const carriesPermissions = (s: Statement, sets: AuthorityAssociation[][]): strin
  * The reach as conditions on `r`: inside the fence, and inside `within` by
  * one of its arms. See docs/spec/access-control.md § Reach.
  */
-const reachConditions = (s: Statement, reach: Reach): void => {
+const reachConditions = (s: Statement, reach: DeepReadonly<Reach>): void => {
   if (reach.fence) s.conditions.push(inFamilies(s, 'r', reach.fence));
   const within = reach.within;
   if (within) {
@@ -292,7 +293,10 @@ const reachConditions = (s: Statement, reach: Reach): void => {
  * except where in the ordering to resume, which is per-partition and gets
  * appended by the caller.
  */
-const recordConditions = (query: AdapterQuery, reach: Reach | undefined): Statement => {
+const recordConditions = (
+  query: DeepReadonly<AdapterQuery>,
+  reach: DeepReadonly<Reach> | undefined,
+): Statement => {
   const s = emptyStatement();
   const { conditions, params } = s;
   const f = query.filter ?? {};
@@ -514,7 +518,10 @@ const statement = (s: Statement, from: string, tail: string): QueryStatement => 
  * so the second is never run for a page that doesn't reach it. Each still
  * needs the row budget its `LIMIT ?` binds — see atBudget.
  */
-export const buildQueryPlan = (query: AdapterQuery, reach?: Reach): QueryStatement[] => {
+export const buildQueryPlan = (
+  query: DeepReadonly<AdapterQuery>,
+  reach?: DeepReadonly<Reach>,
+): QueryStatement[] => {
   const dir = sqlDirection(query);
   const op = dir === 'ASC' ? '>' : '<';
   const decoded = query.cursor ? decodeCursor(query.cursor) : null;
@@ -580,8 +587,8 @@ export const buildQueryPlan = (query: AdapterQuery, reach?: Reach): QueryStateme
  * constants are each rows(). See docs/spec/data-model.md § Sorting by a content field.
  */
 const byTypePlan = (
-  query: AdapterQuery,
-  reach: Reach | undefined,
+  query: DeepReadonly<AdapterQuery>,
+  reach: DeepReadonly<Reach> | undefined,
   byType: Record<string, ContentSortKey>,
   dir: 'ASC' | 'DESC',
   op: '>' | '<',

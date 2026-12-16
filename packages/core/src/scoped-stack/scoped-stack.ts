@@ -32,11 +32,9 @@ import { validatePatchValues } from '../validate.js';
 import { ChangeEmitter, assertSinceUsable } from '../stack/changes.js';
 import { SYSTEM_TYPES } from '../types/index.js';
 import type {
-  VerifiedDelegation,
   ActorOptions,
   AppContent,
   AppId,
-  PutAttachmentOptions,
   Association,
   AssociationEdit,
   AttachmentContent,
@@ -44,20 +42,21 @@ import type {
   BlobInfo,
   BlobsQuery,
   DataAssociation,
+  DeepReadonly,
   EntityId,
   FileId,
+  IfVersionOptions,
+  JournalQuery,
+  PutAttachmentOptions,
   QueryResult,
   Reach,
-  RecordVerb,
   RecordChange,
   RecordId,
-  RecordVersion,
   RecordJournalEntry,
-  JournalQuery,
-  VersionsQuery,
+  RecordVerb,
+  RecordVersion,
   StackAdapter,
   StackCapabilities,
-  IfVersionOptions,
   StackQuery,
   StackRecord,
   StackType,
@@ -65,6 +64,8 @@ import type {
   TypeId,
   TypeSchema,
   Unsubscribe,
+  VerifiedDelegation,
+  VersionsQuery,
 } from '../types/index.js';
 import {
   StackNotFoundError,
@@ -91,7 +92,7 @@ import { assertAttachmentSize } from '../stack/limits.js';
 import { validateIdTimestampSkew, validateRecordId } from '../stack/record-id.js';
 import { findAppCardByDid, lookupEntityByDid } from '../stack/reads.js';
 import { presentDeleted, withoutAuthorityChanges } from '../record-changes.js';
-import type { ContentOf, ReadonlyTypeSchema, TypeHandle } from '../type-handle.js';
+import type { ContentOf, TypeHandle } from '../type-handle.js';
 import { createCollection } from '../collection.js';
 import type { Collection } from '../collection.js';
 import type { MigrationRegistry } from '../stack/migrations.js';
@@ -149,7 +150,10 @@ export type ScopedStackInit = {
   /** The app's migrations, which collection() migrates records through. */
   migrations: MigrationRegistry;
   /** Stack.query() within a reach over type families — see query(). */
-  queryReadable: (split: SplitQuery, reach: Reach) => Promise<QueryResult>;
+  queryReadable: (
+    split: DeepReadonly<SplitQuery>,
+    reach: DeepReadonly<Reach>,
+  ) => Promise<QueryResult>;
 };
 
 /**
@@ -207,7 +211,7 @@ export class ScopedStack implements StackClient {
     }
   }
 
-  collection<S extends ReadonlyTypeSchema>(handle: TypeHandle<S>): Collection<ContentOf<S>> {
+  collection<S extends DeepReadonly<TypeSchema>>(handle: TypeHandle<S>): Collection<ContentOf<S>> {
     this.assertStackOpen();
     return createCollection(this, this.migrations, handle, () => this.stack.listTypes());
   }
@@ -427,8 +431,8 @@ export class ScopedStack implements StackClient {
    */
   async create<T extends Record<string, unknown> = Record<string, unknown>>(
     typeId: TypeId,
-    content: T,
-    opts: BackdatableCreateRecordOptions = {},
+    content: DeepReadonly<T>,
+    opts: DeepReadonly<BackdatableCreateRecordOptions> = {},
   ): Promise<StackRecord & { content: T }> {
     const snapshot = await this.#begin();
     const principal = this.#authority.principalId;
@@ -543,7 +547,7 @@ export class ScopedStack implements StackClient {
    * its cursor and whether one comes back are decided among readable
    * Records alone. See docs/spec/disclosure.md § What a query reveals.
    */
-  async query(query: StackQuery = {}): Promise<QueryResult> {
+  async query(query: DeepReadonly<StackQuery> = {}): Promise<QueryResult> {
     const snapshot = await this.#begin();
     const split = splitQuery(query);
     assertQueryCapabilities(split.query, this.stack.capabilities);
@@ -565,7 +569,7 @@ export class ScopedStack implements StackClient {
    */
   async patchContent(
     id: RecordId,
-    patch: Record<string, unknown | null>,
+    patch: DeepReadonly<Record<string, unknown | null>>,
     opts: IfVersionOptions & ExpectationOptions = {},
   ): Promise<StackRecord> {
     const snapshot = await this.#begin();
@@ -641,7 +645,7 @@ export class ScopedStack implements StackClient {
    */
   async editAssociations(
     id: RecordId,
-    edits: AssociationEdit[],
+    edits: DeepReadonly<AssociationEdit[]>,
     opts: IfVersionOptions & ExpectationOptions = {},
   ): Promise<StackRecord> {
     const snapshot = await this.#begin();
@@ -656,7 +660,7 @@ export class ScopedStack implements StackClient {
   /** editAssociations()'s gates, with every element new to the set an add. */
   async setAssociations(
     id: RecordId,
-    associations: DataAssociation[],
+    associations: DeepReadonly<DataAssociation[]>,
     opts: IfVersionOptions & ExpectationOptions = {},
   ): Promise<StackRecord> {
     const snapshot = await this.#begin();
@@ -676,7 +680,7 @@ export class ScopedStack implements StackClient {
    */
   private async gateAssociationWrite(
     record: StackRecord,
-    added: Association[],
+    added: DeepReadonly<Association[]>,
     snapshot: AuthoritySnapshot,
   ): Promise<void> {
     await this.gateVerb(record, 'update', true, snapshot);
@@ -693,7 +697,7 @@ export class ScopedStack implements StackClient {
    */
   async editAccess(
     id: RecordId,
-    edits: AssociationEdit[],
+    edits: DeepReadonly<AssociationEdit[]>,
     opts: IfVersionOptions & ExpectationOptions = {},
   ): Promise<StackRecord> {
     const snapshot = await this.#begin();
@@ -708,7 +712,7 @@ export class ScopedStack implements StackClient {
   /** See editAccess() — the same gate. */
   async setAccess(
     id: RecordId,
-    permissions: AuthorityAssociation[],
+    permissions: DeepReadonly<AuthorityAssociation[]>,
     opts: IfVersionOptions & ExpectationOptions = {},
   ): Promise<StackRecord> {
     const snapshot = await this.#begin();
@@ -747,7 +751,7 @@ export class ScopedStack implements StackClient {
    */
   private async requireAuthorityAtCreate(
     typeId: TypeId,
-    opts: Pick<BackdatableCreateRecordOptions, 'permissions' | 'unlisted'>,
+    opts: DeepReadonly<Pick<BackdatableCreateRecordOptions, 'permissions' | 'unlisted'>>,
     snapshot: AuthoritySnapshot,
   ): Promise<void> {
     const createdBy = this.#authority.requester;
@@ -948,7 +952,7 @@ export class ScopedStack implements StackClient {
   async commitMigration(
     id: RecordId,
     toTypeId: TypeId,
-    content: Record<string, unknown>,
+    content: DeepReadonly<Record<string, unknown>>,
     opts: IfVersionOptions = {},
   ): Promise<StackRecord> {
     const snapshot = await this.#begin();
@@ -1074,7 +1078,10 @@ export class ScopedStack implements StackClient {
   }
 
   /** Open to every requester, as getType() is. */
-  async typeIsCompatible(typeId: TypeId, requiredSchema: TypeSchema): Promise<boolean> {
+  async typeIsCompatible(
+    typeId: TypeId,
+    requiredSchema: DeepReadonly<TypeSchema>,
+  ): Promise<boolean> {
     await this.#begin();
     return this.stack.typeIsCompatible(typeId, requiredSchema);
   }
@@ -1084,7 +1091,7 @@ export class ScopedStack implements StackClient {
    * once applying it would change nothing, `pending` for the server to queue
    * for the owner. Writes nothing. See docs/spec/wire-format.md § Installs.
    */
-  async answerInstall(manifest: AppManifest): Promise<InstallRequestResult> {
+  async answerInstall(manifest: DeepReadonly<AppManifest>): Promise<InstallRequestResult> {
     await this.#begin();
     const did = this.requireActingAlone('An install is requested by the key acting as itself');
     const plan = await this.stack.planInstall(manifest, { did });
@@ -1101,7 +1108,7 @@ export class ScopedStack implements StackClient {
    */
   async subscribe(
     handler: (change: RecordChange) => void,
-    opts: SubscribeOptions = {},
+    opts: DeepReadonly<SubscribeOptions> = {},
   ): Promise<Unsubscribe> {
     const snapshot = await this.#begin();
     // A scoped view exists only over a stack that relays nothing, so

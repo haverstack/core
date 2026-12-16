@@ -10,12 +10,13 @@ import type {
   Actor,
   AppId,
   AssociationEdit,
-  DelegationVerifier,
   AttachmentContent,
   AuthorityAssociation,
   BlobInfo,
   BlobsQuery,
   DataAssociation,
+  DeepReadonly,
+  DelegationVerifier,
   EntityId,
   FileId,
   IfVersionOptions,
@@ -36,7 +37,7 @@ import type {
   Unsubscribe,
   VersionsQuery,
 } from '../types/index.js';
-import type { ContentOf, Migration, ReadonlyTypeSchema, TypeHandle } from '../type-handle.js';
+import type { ContentOf, Migration, TypeHandle } from '../type-handle.js';
 import type { Collection } from '../collection.js';
 
 export type CreateRecordOptions = {
@@ -196,7 +197,7 @@ export type DefineTypeOptions = {
   id: TypeId;
   name: string;
   /** A handle's `schema` is accepted as written, readonly members and all. */
-  schema: ReadonlyTypeSchema;
+  schema: DeepReadonly<TypeSchema>;
   migratesFrom?: TypeId;
 };
 
@@ -217,14 +218,14 @@ export interface StackClient {
    * handle's `migratesFrom` has no migration passed to `Stack.open()`.
    * See docs/spec/data-model.md § Type handles.
    */
-  collection<S extends ReadonlyTypeSchema>(handle: TypeHandle<S>): Collection<ContentOf<S>>;
+  collection<S extends DeepReadonly<TypeSchema>>(handle: TypeHandle<S>): Collection<ContentOf<S>>;
   create<T extends Record<string, unknown> = Record<string, unknown>>(
     typeId: TypeId,
-    content: T,
-    opts?: CreateRecordOptions,
+    content: DeepReadonly<T>,
+    opts?: DeepReadonly<CreateRecordOptions>,
   ): Promise<StackRecord & { content: T }>;
   get(id: RecordId, opts?: GetRecordOptions): Promise<StackRecord | null>;
-  query(query?: StackQuery): Promise<QueryResult>;
+  query(query?: DeepReadonly<StackQuery>): Promise<QueryResult>;
   /**
    * Resolve a DID to its `_entity` card — family-wide and soft-deleted
    * inclusive, per docs/spec/identity.md § DID bindings. No caching.
@@ -242,7 +243,7 @@ export interface StackClient {
    */
   patchContent(
     id: RecordId,
-    patch: Record<string, unknown | null>,
+    patch: DeepReadonly<Record<string, unknown | null>>,
     opts?: IfVersionOptions,
   ): Promise<StackRecord>;
   /**
@@ -259,13 +260,13 @@ export interface StackClient {
    */
   editAssociations(
     id: RecordId,
-    edits: AssociationEdit[],
+    edits: DeepReadonly<AssociationEdit[]>,
     opts?: IfVersionOptions,
   ): Promise<StackRecord>;
   /** Make a record's data associations exactly `associations`. */
   setAssociations(
     id: RecordId,
-    associations: DataAssociation[],
+    associations: DeepReadonly<DataAssociation[]>,
     opts?: IfVersionOptions,
   ): Promise<StackRecord>;
   /**
@@ -273,11 +274,15 @@ export interface StackClient {
    * `write`, keep `read`) is one change. `write` never implies `read`:
    * grant both. See docs/spec/access-control.md § Record-level permissions.
    */
-  editAccess(id: RecordId, edits: AssociationEdit[], opts?: IfVersionOptions): Promise<StackRecord>;
+  editAccess(
+    id: RecordId,
+    edits: DeepReadonly<AssociationEdit[]>,
+    opts?: IfVersionOptions,
+  ): Promise<StackRecord>;
   /** Make who reaches a record exactly `permissions`; `[]` is private. */
   setAccess(
     id: RecordId,
-    permissions: AuthorityAssociation[],
+    permissions: DeepReadonly<AuthorityAssociation[]>,
     opts?: IfVersionOptions,
   ): Promise<StackRecord>;
   /**
@@ -303,7 +308,7 @@ export interface StackClient {
   commitMigration(
     id: RecordId,
     toTypeId: TypeId,
-    content: Record<string, unknown>,
+    content: DeepReadonly<Record<string, unknown>>,
     opts?: IfVersionOptions,
   ): Promise<StackRecord>;
   getAttachment(fileId: FileId): Promise<Uint8Array>;
@@ -315,7 +320,10 @@ export interface StackClient {
   collectAttachmentGarbage(
     opts?: CollectAttachmentGarbageOptions,
   ): Promise<CollectAttachmentGarbageResult>;
-  subscribe(handler: (change: RecordChange) => void, opts?: SubscribeOptions): Promise<Unsubscribe>;
+  subscribe(
+    handler: (change: RecordChange) => void,
+    opts?: DeepReadonly<SubscribeOptions>,
+  ): Promise<Unsubscribe>;
   /**
    * Define and persist a Type, held to the schema drift check. Under
    * `ScopedStack`, the owner acting alone only.
@@ -324,7 +332,7 @@ export interface StackClient {
   getType(id: TypeId): Promise<StackType | null>;
   listTypes(): Promise<StackType[]>;
   /** Whether `typeId`'s schema satisfies `requiredSchema`, for duck-typed reads across types. */
-  typeIsCompatible(typeId: TypeId, requiredSchema: TypeSchema): Promise<boolean>;
+  typeIsCompatible(typeId: TypeId, requiredSchema: DeepReadonly<TypeSchema>): Promise<boolean>;
   /**
    * Every blob the store holds, `fileId` ascending — present when it can
    * be answered. Under `ScopedStack`, the owner acting alone only.

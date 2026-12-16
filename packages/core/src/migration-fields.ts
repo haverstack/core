@@ -17,7 +17,7 @@
  */
 
 import type { FieldDef, TypeSchema } from './types/index.js';
-import type { ReadonlyTypeSchema } from './type-handle.js';
+import type { DeepReadonly } from './types/index.js';
 import { validateContent } from './validate.js';
 
 // -------------------------------------------------------
@@ -359,8 +359,8 @@ const carryProblem = (
  */
 export const fieldOrigins = (
   fields: DeclaredFields,
-  from: ReadonlyTypeSchema,
-  to: ReadonlyTypeSchema,
+  from: DeepReadonly<TypeSchema>,
+  to: DeepReadonly<TypeSchema>,
 ): ResolvedOrigins | string => {
   for (const [field, origin] of Object.entries(fields)) {
     const at = `"${field}": ${describe(origin)}`;

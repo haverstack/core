@@ -20,7 +20,12 @@
  * See docs/spec/access-control.md § Signed delegations.
  */
 
-import type { DelegationVerifier, RecordVerb, VerifiedDelegation } from '@haverstack/core';
+import type {
+  DeepReadonly,
+  DelegationVerifier,
+  RecordVerb,
+  VerifiedDelegation,
+} from '@haverstack/core';
 import { commandCovers } from './command.js';
 import type { Delegation } from './delegation.js';
 import { UcanError } from './errors.js';
@@ -36,7 +41,7 @@ export const recordCommand = (verb: RecordVerb): string => `${RECORD_COMMAND}/${
 const RECORD_VERBS: readonly RecordVerb[] = ['create', 'read', 'update', 'delete'];
 
 /** The one family `==` names, or null for any other statement. */
-const namedFamily = (statement: Statement): string | null =>
+const namedFamily = (statement: DeepReadonly<Statement>): string | null =>
   statement.op === '==' &&
   statement.selector.source === '.baseId' &&
   typeof statement.value === 'string'
@@ -47,7 +52,7 @@ const notAList = (why: string): UcanError =>
   new UcanError('unsupported', `The delegation chain does not list its families: ${why}.`);
 
 /** The families a link's policy names, or null when it constrains none. */
-const linkFamilies = (link: Delegation): Set<string> | null => {
+const linkFamilies = (link: DeepReadonly<Delegation>): Set<string> | null => {
   if (link.policy.length === 0) return null;
   const statement = link.policy[0]!;
   const named =
@@ -63,7 +68,7 @@ const linkFamilies = (link: Delegation): Set<string> | null => {
 };
 
 /** What a chain names: the families every constraining link lists, and the verbs every link covers. */
-const named = (chain: readonly Delegation[]): { families: string[]; verbs: RecordVerb[] } => {
+const named = (chain: DeepReadonly<Delegation[]>): { families: string[]; verbs: RecordVerb[] } => {
   const lists = chain.map(linkFamilies).filter((set): set is Set<string> => set !== null);
   if (lists.length === 0) throw notAList('no link names a family');
   return {

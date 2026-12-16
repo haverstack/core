@@ -1,0 +1,15 @@
+---
+'@haverstack/core': minor
+'@haverstack/adapter-api': minor
+'@haverstack/adapter-local': minor
+'@haverstack/adapter-conformance': minor
+'@haverstack/record-adapter-sqlite': minor
+'@haverstack/record-adapter-do-sqlite': minor
+'@haverstack/ucan': minor
+---
+
+Every parameter of the app-facing API (`StackClient`, `Stack`, `ScopedStack`, `Collection`) and of the adapter contract now accepts its readonly form, at every depth, so a list written `as const` is accepted without a cast: a manifest's `types` and `requests`, a grant's `actions`, association and access edits, `create()`'s `associations` and `permissions`, typed content, query filters and a subscription's `kinds`. `issueDelegation()` and `validateChain()` in `@haverstack/ucan` do the same for a policy, its `meta` and a chain.
+
+The readonly form is the new exported `DeepReadonly<T>`. `ReadonlyTypeSchema` and `ReadonlyFieldDef` are removed; write `DeepReadonly<TypeSchema>`. `@haverstack/core/testing` exports `ReadonlyRejecters<T>`, which names the methods of `T` that refuse a readonly argument, for pinning an adapter class in a type test.
+
+A record adapter now shares no object with its caller. `MemoryAdapter` kept the arrays it was handed and returned its stored objects, so a caller's later change reached the store; the SQLite adapters returned the caller's own record from `createRecord()` and `importRecord()`. Each now copies what it keeps and what it returns, and the conformance suite tests both directions.

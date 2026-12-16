@@ -17,10 +17,11 @@
 import type {
   AssociationChange,
   ChangeActor,
-  JournalEntryInput,
   ChangeFilter,
   ChangeKind,
   ChangeOp,
+  DeepReadonly,
+  JournalEntryInput,
   RecordChange,
   StackRecord,
   SubscribeOptions,
@@ -147,8 +148,14 @@ export abstract class Subscription {
 
   constructor(
     protected readonly handler: (change: RecordChange) => void,
-    protected readonly opts: SubscribeOptions,
-  ) {}
+    opts: DeepReadonly<SubscribeOptions>,
+  ) {
+    // Matched against for the subscription's life, so the filter is its own.
+    const { filter, ...rest } = opts;
+    this.opts = { ...rest, ...(filter && { filter: structuredClone(filter) as ChangeFilter }) };
+  }
+
+  protected readonly opts: SubscribeOptions;
 
   /** Called by the emitter for every change, filtered or not. */
   abstract accept(emission: EmittedChange): void;
@@ -183,7 +190,7 @@ export abstract class Subscription {
  * surfacing as an unhandled error rather than vanishing.
  * See docs/spec/events.md § Handlers.
  */
-function reportError(err: unknown, opts: SubscribeOptions): void {
+function reportError(err: unknown, opts: DeepReadonly<SubscribeOptions>): void {
   if (opts.onError) {
     try {
       opts.onError(err);
@@ -208,7 +215,7 @@ export class RelayDelivery {
 
   constructor(
     private readonly handler: (change: RecordChange) => void,
-    private readonly opts: SubscribeOptions,
+    private readonly opts: DeepReadonly<SubscribeOptions>,
   ) {}
 
   deliver(change: RecordChange): void {
@@ -393,7 +400,10 @@ export class ChangeEmitter {
     };
   }
 
-  subscribe(handler: (change: RecordChange) => void, opts: SubscribeOptions): Unsubscribe {
+  subscribe(
+    handler: (change: RecordChange) => void,
+    opts: DeepReadonly<SubscribeOptions>,
+  ): Unsubscribe {
     return this.add(new UnscopedSubscription(handler, opts));
   }
 

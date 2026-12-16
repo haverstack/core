@@ -28,13 +28,14 @@ import {
 import { NATIVE_SORT_FIELDS } from './types/index.js';
 import type {
   AdapterQuery,
-  PlainQuery,
   AdapterSort,
-  StackQuery,
+  DeepReadonly,
   JournalQuery,
+  PlainQuery,
   QuerySort,
   RecordFilter,
   StackCapabilities,
+  StackQuery,
   VersionsQuery,
 } from './types/index.js';
 
@@ -47,7 +48,7 @@ import type {
  * docs/spec/data-model.md § Capability-gated filters.
  */
 export function assertQueryCapabilities(
-  query: AdapterQuery,
+  query: DeepReadonly<AdapterQuery>,
   capabilities: Pick<StackCapabilities, 'filter' | 'sort'>,
 ): void {
   assertFilterCapability(query.filter, capabilities);
@@ -55,7 +56,7 @@ export function assertQueryCapabilities(
 }
 
 function assertFilterCapability(
-  filter: RecordFilter | undefined,
+  filter: DeepReadonly<RecordFilter> | undefined,
   capabilities: Pick<StackCapabilities, 'filter'>,
 ): void {
   const { content: reach, contentPresent, contentByType, search } = capabilities.filter;
@@ -117,7 +118,7 @@ function assertFilterCapability(
  * could arrive empty would match everything once it crossed the wire. See
  * docs/spec/data-model.md § Content by type.
  */
-export function assertValidContentByType(filter: RecordFilter | undefined): void {
+export function assertValidContentByType(filter: DeepReadonly<RecordFilter> | undefined): void {
   const arms: unknown = filter?.contentByType;
   if (arms === undefined) return;
   if (!isPlainObject(arms) || Object.keys(arms).length === 0) {
@@ -322,7 +323,7 @@ export const MAX_QUERY_LIMIT = 1000;
  * assertQueryCapabilities() for those that do. See docs/spec/data-model.md
  * § Sorting and pagination.
  */
-export function resolveQuery(query: PlainQuery): AdapterQuery {
+export function resolveQuery(query: DeepReadonly<PlainQuery>): DeepReadonly<AdapterQuery> {
   const { sort, limit, ...rest } = query;
   assertValidBaseIdFilter(query.filter);
   assertValidContentByType(query.filter);
@@ -350,7 +351,7 @@ export type SplitQuery = {
  * here, before the adapter is asked. See docs/spec/data-model.md
  * § Sorting and pagination.
  */
-export function splitQuery(query: StackQuery): SplitQuery {
+export function splitQuery(query: DeepReadonly<StackQuery>): DeepReadonly<SplitQuery> {
   const { presentAt, ...plain } = query;
   return {
     query: resolveQuery(plain),
@@ -413,7 +414,9 @@ function assertSortCapability(
  * decoded from a request could arrive empty and match every record carrying
  * any association of that kind. See docs/spec/data-model.md § Filter.
  */
-export function assertValidAssociationFilters(filter: RecordFilter | undefined): void {
+export function assertValidAssociationFilters(
+  filter: DeepReadonly<RecordFilter> | undefined,
+): void {
   const attachment = filter?.attachment;
   if (attachment && attachment.label === undefined && attachment.fileId === undefined) {
     throw new StackBadRequestError(
@@ -451,7 +454,9 @@ export function assertFamilyId(baseId: unknown, surface: string): void {
  * against registered families, so a TypeId there would match nothing and
  * say nothing. See docs/spec/data-model.md § Filter.
  */
-export function assertValidBaseIdFilter(filter: { baseId?: string | string[] } | undefined): void {
+export function assertValidBaseIdFilter(
+  filter: DeepReadonly<{ baseId?: string | string[] }> | undefined,
+): void {
   if (filter?.baseId === undefined) return;
   const errors = (Array.isArray(filter.baseId) ? filter.baseId : [filter.baseId])
     .map((b) => familyIdProblem(b, 'filter.baseId'))

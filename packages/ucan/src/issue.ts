@@ -9,6 +9,7 @@
  */
 
 import * as dagCbor from '@ipld/dag-cbor';
+import type { DeepReadonly } from '@haverstack/core';
 import { parseDidKey } from './did-key.js';
 import {
   DELEGATION_TAG,
@@ -42,11 +43,13 @@ export type DelegationOptions = {
   nonce?: Uint8Array;
 };
 
-export const issueDelegation = async (options: DelegationOptions): Promise<Delegation> => {
+export const issueDelegation = async (
+  options: DeepReadonly<DelegationOptions>,
+): Promise<Delegation> => {
   const key = parseDidKey(options.issuer.did);
   if (!key) throw new UcanError('unsupported', 'A delegation issuer must be a did:key.');
 
-  const payload: DelegationPayload = {
+  const payload: DeepReadonly<DelegationPayload> = {
     iss: options.issuer.did,
     aud: options.audience,
     sub: options.subject,

@@ -22,6 +22,7 @@ import type {
   RecordJournalEntry,
   StackType,
   StackCapabilities,
+  DeepReadonly,
 } from '@haverstack/core';
 import type { AdapterQuery, Reach, RecordHistory } from '@haverstack/core/adapter';
 import { resolveQuery } from '@haverstack/core/adapter';
@@ -66,8 +67,8 @@ type TestStub = {
     id: string,
     opts?: { purge?: boolean } & Record<string, unknown>,
   ): Promise<StackRecord | null>;
-  queryRecords(query: AdapterQuery): Promise<QueryResult>;
-  queryReadable(query: AdapterQuery, reach: Reach): Promise<QueryResult>;
+  queryRecords(query: DeepReadonly<AdapterQuery>): Promise<QueryResult>;
+  queryReadable(query: DeepReadonly<AdapterQuery>, reach: Reach): Promise<QueryResult>;
   getVersions(id: string): Promise<RecordVersion[]>;
   getJournal(id: string): Promise<RecordJournalEntry[]>;
   importRecord(record: StackRecord, history: RecordHistory): Promise<StackRecord>;

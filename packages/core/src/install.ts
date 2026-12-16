@@ -27,6 +27,7 @@ import type {
   AppId,
   AuthorityAssociation,
   BaseId,
+  DeepReadonly,
   EntityId,
   GrantContent,
   InstallContent,
@@ -275,8 +276,8 @@ export function ownTypeIds(manifest: AppManifest): TypeId[] {
  * A deep-frozen copy of `manifest`, so the plan that holds it applies what
  * was reviewed even if the caller's object changes afterwards.
  */
-export function snapshotManifest(manifest: AppManifest): AppManifest {
-  return deepFreeze(structuredClone(manifest));
+export function snapshotManifest(manifest: DeepReadonly<AppManifest>): AppManifest {
+  return deepFreeze(structuredClone(manifest) as AppManifest);
 }
 
 function deepFreeze<T>(value: T): T {

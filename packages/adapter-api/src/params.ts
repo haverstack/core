@@ -6,7 +6,7 @@
  * content, and `GET /changes`. See docs/spec/wire-format.md § Records.
  */
 
-import type { ChangeFilter, RecordFilter, SubscribeOptions } from '@haverstack/core';
+import type { ChangeFilter, DeepReadonly, RecordFilter, SubscribeOptions } from '@haverstack/core';
 import type { AdapterQuery } from '@haverstack/core/adapter';
 
 /** A path with its search params attached, or the bare path when there are none. */
@@ -19,8 +19,8 @@ export const withParams = (path: string, params: URLSearchParams): string => {
  * A filter field naming one value or many travels as repeats of a single
  * parameter, so the server reads one shape either way.
  */
-const appendEach = (p: URLSearchParams, name: string, value: string | string[]): void => {
-  for (const v of Array.isArray(value) ? value : [value]) p.append(name, v);
+const appendEach = (p: URLSearchParams, name: string, value: string | readonly string[]): void => {
+  for (const v of typeof value === 'string' ? [value] : value) p.append(name, v);
 };
 
 /**
@@ -32,13 +32,16 @@ const setParentId = (p: URLSearchParams, parentId: string | null): void => {
 };
 
 /** The author filter, spelled the same on `GET /records` and `GET /changes`. */
-const appendCreatedBy = (p: URLSearchParams, createdBy: RecordFilter['createdBy']): void => {
+const appendCreatedBy = (
+  p: URLSearchParams,
+  createdBy: DeepReadonly<RecordFilter['createdBy']>,
+): void => {
   if (createdBy?.subjectId !== undefined) appendEach(p, 'createdBySubject', createdBy.subjectId);
   if (createdBy?.principalId !== undefined)
     appendEach(p, 'createdByPrincipal', createdBy.principalId);
 };
 
-export const buildQueryParams = (query: AdapterQuery): URLSearchParams => {
+export const buildQueryParams = (query: DeepReadonly<AdapterQuery>): URLSearchParams => {
   const p = new URLSearchParams();
   const f = query.filter ?? {};
 
@@ -87,9 +90,9 @@ export const buildQueryParams = (query: AdapterQuery): URLSearchParams => {
   return p;
 };
 
-export const buildChangeParams = (opts: SubscribeOptions): URLSearchParams => {
+export const buildChangeParams = (opts: DeepReadonly<SubscribeOptions>): URLSearchParams => {
   const p = new URLSearchParams();
-  const f: ChangeFilter = opts.filter ?? {};
+  const f: DeepReadonly<ChangeFilter> = opts.filter ?? {};
 
   if (f.typeId !== undefined) appendEach(p, 'typeId', f.typeId);
   if (f.baseId !== undefined) appendEach(p, 'baseId', f.baseId);

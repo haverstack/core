@@ -100,6 +100,16 @@ A plain-string `ownerEntityId` is also checked against the owner of an existing 
 - **`ownerEntityId` is [immutable](./spec/data-model.md#immutable-fields).** Changing it would silently re-anchor stack ownership out from under a running system, and identity is a DID: the field isn't a label, it's the key the whole stack answers to. Ownership transfer, if ever added, is a deliberate future API with key-custody semantics — not a field write.
 - **Never deletable**, soft or purged. `delete('_config')` always throws `StackConflictError`: a soft-deleted config is unreadable through normal paths, and a purged one leaves nothing to reopen the stack against.
 
+## Readonly inputs
+
+**A call that only reads a value accepts it readonly, at every depth.** Every parameter of the app-facing API — `StackClient`, `Stack`, `ScopedStack`, `Collection` — and of the adapter contract takes `DeepReadonly<T>` of what it reads, so a list written `as const` or held in a readonly variable is accepted as it is. `DeepReadonly<T>` keeps a tuple's positions and leaves functions, dates and byte arrays as they are.
+
+**A shape is named once.** `TypeSchema`, `StackRecord`, `AppManifest` and the rest describe data as it is stored and read back; their readonly form is always `DeepReadonly<T>`, never a second named type. A return that may hand back part of its argument returns `DeepReadonly` too, since the caller does not own it.
+
+**What a call keeps, it copies.** Accepting a readonly argument promises not to change it, not that the caller won't: a store copies what it keeps and what it returns ([Adapters § A store copies what crosses it](./spec/adapters.md#a-store-copies-what-crosses-it)), and a subscription copies its filter.
+
+A type test per package holds implementations to this: `ReadonlyRejecters<T>`, from `@haverstack/core/testing`, names the methods of `T` that refuse an argument's readonly form, and is `never` for every interface and adapter class above. An implementation needs its own test because TypeScript checks method parameters bivariantly, so implementing a readonly interface does not make a mutable parameter an error.
+
 ## Open questions
 
 - **Multi-stack patterns** — apps managing multiple stacks (personal + group stacks) will likely repeat common fan-out and merge patterns; a `StackWorkspace` abstraction is a likely future addition once real usage patterns emerge.

@@ -235,6 +235,8 @@ Note that this is about _our_ history, not about inputs we genuinely receive. Ha
 
 **Validate where data enters; trust it inside.** Input is checked once, at the boundary it crosses: a public API call such as `defineType()` or `create()`, or a wire request a server decodes. Past that point the types are true, and code reads a stored Type or Record as its type says. Data an adapter returns is inside: a store that holds something core never wrote was edited by hand, and guarding for that in every reader costs more than it buys. Each guard for malformed stored data also forces a policy choice (does a missing list allow nothing? does an unknown kind sort as text?), and those choices drift apart between call sites. That holds for `adapter-api` too: the server behind it is held to the wire contract, which `@haverstack/conformance-fixtures` pins, the way a storage engine is held to the adapter contract.
 
+**A call that only reads a value takes it readonly.** Parameters of the app-facing API and the adapter contract take `DeepReadonly<T>`, so an `as const` literal fits without a cast, and a store copies whatever it keeps or returns, so accepting a readonly value never means sharing it. Each package pins its classes with a `ReadonlyRejecters` type test. See [`docs/spec.md` § Readonly inputs](./docs/spec.md#readonly-inputs).
+
 **Package naming declares the adapter contract**, per [`docs/spec/adapters.md`](./docs/spec/adapters.md):
 
 | Prefix             | Implements           |

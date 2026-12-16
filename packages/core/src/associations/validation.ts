@@ -20,10 +20,11 @@ import type {
   AttachmentAssociation,
   AuthorityAssociation,
   DataAssociation,
+  DeepReadonly,
   EntityTarget,
   ExternalTarget,
-  GrantGrantee,
   Grantee,
+  GrantGrantee,
   PermissionAssociation,
   RecordTarget,
   RelationshipAssociation,
@@ -310,7 +311,7 @@ export function assertAuthorityAssociations(
  * refused rather than collapsed. See docs/spec/data-model.md § Associations.
  */
 export function validateAssociations(
-  associations: Association[] | undefined,
+  associations: DeepReadonly<Association[]> | undefined,
   path = 'associations',
 ): ValidationError[] {
   const list = associations ?? [];
@@ -321,7 +322,10 @@ export function validateAssociations(
 }
 
 /** Each element naming an identity an earlier element already named. */
-function duplicateIdentityErrors(list: Association[], path: string): ValidationError[] {
+function duplicateIdentityErrors(
+  list: DeepReadonly<Association[]>,
+  path: string,
+): ValidationError[] {
   return list.flatMap((a, i) =>
     list.slice(0, i).some((b) => associationEqual(a, b))
       ? [

@@ -164,6 +164,54 @@ export function runRecordAdapterConformance(options: RecordAdapterConformanceOpt
     });
 
     // -----------------------------------------------------------------
+    // Copies (docs/spec/adapters.md § A store copies what crosses it)
+    // -----------------------------------------------------------------
+    describe('a store copies what crosses it', () => {
+      test('it keeps its own copy of a record it is handed', async () => {
+        const shelves = ['a'];
+        const associations: DataAssociation[] = [{ kind: 'tag', label: 'read' }];
+        const record = makeRecord({ content: { shelves }, associations });
+        await adapter.createRecord(record);
+        shelves.push('b');
+        associations.push({ kind: 'tag', label: 'later' });
+        const kept = await adapter.getRecord(record.id);
+        expect(kept?.content).toEqual({ shelves: ['a'] });
+        expect(kept?.associations).toEqual([{ kind: 'tag', label: 'read' }]);
+      });
+
+      test("it keeps its own copy of a patch's content", async () => {
+        const record = makeRecord();
+        await adapter.createRecord(record);
+        const shelves = ['to-read'];
+        await adapter.patchContent(record.id, { shelves });
+        shelves.push('changed');
+        expect((await adapter.getRecord(record.id))?.content.shelves).toEqual(['to-read']);
+      });
+
+      test('it keeps its own copy of an association it is handed', async () => {
+        const record = makeRecord();
+        await adapter.createRecord(record);
+        const tag: DataAssociation = { kind: 'tag', label: 'scifi' };
+        await adapter.editAssociations(record.id, [{ op: 'add', association: tag }]);
+        tag.label = 'changed';
+        expect((await adapter.getRecord(record.id))?.associations).toContainEqual({
+          kind: 'tag',
+          label: 'scifi',
+        });
+      });
+
+      test('what it returns is a copy', async () => {
+        const record = makeRecord({ content: { title: 'Dune' } });
+        const created = await adapter.createRecord(record);
+        expect(created).not.toBe(record);
+        created.content.title = 'changed';
+        const read = await adapter.getRecord(record.id);
+        read!.content.title = 'changed';
+        expect((await adapter.getRecord(record.id))?.content.title).toBe('Dune');
+      });
+    });
+
+    // -----------------------------------------------------------------
     // CRUD
     // -----------------------------------------------------------------
     describe('records — CRUD', () => {

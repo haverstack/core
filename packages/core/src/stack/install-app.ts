@@ -53,6 +53,7 @@ import type {
   AssociationEdit,
   AuthorityAssociation,
   BaseId,
+  DeepReadonly,
   EntityId,
   GrantContent,
   InstallContent,
@@ -65,7 +66,7 @@ import type { Stack } from './stack.js';
 
 export async function planInstall(
   stack: Stack,
-  submitted: AppManifest,
+  submitted: DeepReadonly<AppManifest>,
   opts: { did: EntityId },
 ): Promise<InstallPlan> {
   const { did } = opts;
@@ -142,7 +143,7 @@ export async function planInstall(
 
 export async function installApp(
   stack: Stack,
-  submitted: AppManifest,
+  submitted: DeepReadonly<AppManifest>,
   opts: InstallAppOptions,
 ): Promise<StackRecord & { content: InstallContent }> {
   const fresh = await planInstall(stack, submitted, { did: opts.did });

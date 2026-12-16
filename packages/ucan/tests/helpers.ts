@@ -8,6 +8,7 @@ import {
   type DelegationSigner,
   type SignatureAlgorithm,
 } from '../src/index.js';
+import type { DeepReadonly } from '@haverstack/core';
 
 export type TestSigner = DelegationSigner & { alg: SignatureAlgorithm };
 
@@ -48,7 +49,10 @@ export const makeWebCryptoSigner = async (): Promise<TestSigner> => {
 export const NOW = 1_800_000_000;
 
 /** Issue with defaults: no expiry, the issuer as its own subject, `/` and no policy. */
-export const issue = (issuer: TestSigner, overrides: Partial<DelegationOptions> = {}) =>
+export const issue = (
+  issuer: TestSigner,
+  overrides: DeepReadonly<Partial<DelegationOptions>> = {},
+) =>
   issueDelegation({
     issuer,
     audience: makeSigner().did,

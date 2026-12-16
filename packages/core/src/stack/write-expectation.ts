@@ -24,6 +24,7 @@ import type {
   AuthorityAssociation,
   BaseId,
   DataAssociation,
+  DeepReadonly,
   IfVersionOptions,
   RecordId,
   RecordVersion,
@@ -127,21 +128,29 @@ export type ExpectingClient = Omit<
 > & {
   patchContent(
     id: RecordId,
-    patch: Record<string, unknown | null>,
+    patch: DeepReadonly<Record<string, unknown | null>>,
     opts?: Expecting,
   ): Promise<StackRecord>;
   setParent(id: RecordId, parentId: RecordId | null, opts?: Expecting): Promise<StackRecord>;
   setUnlisted(id: RecordId, unlisted: boolean, opts?: Expecting): Promise<StackRecord>;
-  editAssociations(id: RecordId, edits: AssociationEdit[], opts?: Expecting): Promise<StackRecord>;
-  setAssociations(
+  editAssociations(
     id: RecordId,
-    associations: DataAssociation[],
+    edits: DeepReadonly<AssociationEdit[]>,
     opts?: Expecting,
   ): Promise<StackRecord>;
-  editAccess(id: RecordId, edits: AssociationEdit[], opts?: Expecting): Promise<StackRecord>;
+  setAssociations(
+    id: RecordId,
+    associations: DeepReadonly<DataAssociation[]>,
+    opts?: Expecting,
+  ): Promise<StackRecord>;
+  editAccess(
+    id: RecordId,
+    edits: DeepReadonly<AssociationEdit[]>,
+    opts?: Expecting,
+  ): Promise<StackRecord>;
   setAccess(
     id: RecordId,
-    permissions: AuthorityAssociation[],
+    permissions: DeepReadonly<AuthorityAssociation[]>,
     opts?: Expecting,
   ): Promise<StackRecord>;
   delete(id: RecordId, opts?: DeleteRecordOptions & ExpectationOptions): Promise<DeleteResult>;

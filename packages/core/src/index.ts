@@ -58,8 +58,6 @@ export type {
   ContentOf,
   StoredContentOf,
   UnlistedValue,
-  ReadonlyFieldDef,
-  ReadonlyTypeSchema,
 } from './type-handle.js';
 
 // Collections
@@ -180,6 +178,7 @@ export type {
   TypeGrant,
   PutAttachmentOptions,
   ConfigContent,
+  DeepReadonly,
 } from './types/index.js';
 
 export type { GrantQuery } from './grants.js';

@@ -13,7 +13,7 @@
  */
 
 import type { TypeSchema, FieldDef, ScalarFieldKind } from './types/index.js';
-import type { ReadonlyTypeSchema } from './type-handle.js';
+import type { DeepReadonly } from './types/index.js';
 import { formatEnumValues } from './validate.js';
 import { sha256Hex } from './hash.js';
 
@@ -25,7 +25,7 @@ import { sha256Hex } from './hash.js';
  * Recursively sort all object keys alphabetically so that two schemas
  * with the same fields in different orders produce the same hash.
  */
-const canonicalizeFieldDef = (def: FieldDef): unknown => {
+const canonicalizeFieldDef = (def: DeepReadonly<FieldDef>): unknown => {
   if (def.kind === 'array') {
     // `open` carries into the hash and `items` drops out of it, for the
     // reason an object's `properties` does below: an open array accepts
@@ -71,7 +71,7 @@ const canonicalizeFieldDef = (def: FieldDef): unknown => {
   };
 };
 
-const canonicalizeSchema = (schema: TypeSchema): unknown => {
+const canonicalizeSchema = (schema: DeepReadonly<TypeSchema>): unknown => {
   return Object.fromEntries(
     Object.keys(schema)
       .sort()
@@ -88,7 +88,7 @@ const canonicalizeSchema = (schema: TypeSchema): unknown => {
  * Used for drift detection — if two records share a typeId but their
  * schemas hash differently, the schema was mutated without a version bump.
  */
-export const hashSchema = async (schema: TypeSchema): Promise<string> => {
+export const hashSchema = async (schema: DeepReadonly<TypeSchema>): Promise<string> => {
   return sha256Hex(JSON.stringify(canonicalizeSchema(schema)));
 };
 
@@ -181,8 +181,8 @@ const isCompatibleAtDepth = (
  * docs/spec/data-model.md § Type compatibility.
  */
 export const isCompatible = (
-  candidateSchema: ReadonlyTypeSchema,
-  requiredSchema: ReadonlyTypeSchema,
+  candidateSchema: DeepReadonly<TypeSchema>,
+  requiredSchema: DeepReadonly<TypeSchema>,
 ): boolean => isCompatibleAtDepth(candidateSchema as TypeSchema, requiredSchema as TypeSchema, 0);
 
 // -------------------------------------------------------
@@ -312,7 +312,7 @@ export const diffSchemas = (stored: TypeSchema, candidate: TypeSchema): SchemaDr
  * record references, beside its attachment associations. A nested one is
  * validated but is not a reference. See docs/spec/data-model.md § Types.
  */
-export const fileRefFields = (schema: ReadonlyTypeSchema): string[] =>
+export const fileRefFields = (schema: DeepReadonly<TypeSchema>): string[] =>
   Object.entries(schema)
     .filter(([, def]) => def.kind === 'file-ref')
     .map(([field]) => field);

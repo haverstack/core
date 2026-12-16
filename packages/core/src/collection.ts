@@ -32,7 +32,7 @@ import type {
   DeleteResult,
   StackClient,
 } from './stack/client.js';
-import type { ContentOf, ReadonlyTypeSchema, TypeHandle, UnlistedValue } from './type-handle.js';
+import type { ContentOf, TypeHandle, UnlistedValue } from './type-handle.js';
 import {
   translateArm,
   translateSortKey,
@@ -46,16 +46,18 @@ import type {
   ContentArm,
   ContentSortKey,
   DataAssociation,
+  DeepReadonly,
   IfVersionOptions,
   NativeSortField,
   RecordChange,
   RecordFilter,
   RecordId,
   StackQuery,
-  StackType,
-  TypeId,
   StackRecord,
+  StackType,
   SubscribeOptions,
+  TypeId,
+  TypeSchema,
   Unsubscribe,
 } from './types/index.js';
 
@@ -217,15 +219,18 @@ export type CollectionChange<C> = Omit<RecordChange, 'record'> & {
 export interface Collection<C> {
   /** `null` for a missing record, a tombstone, or a record of another family. */
   get(id: RecordId): Promise<CollectionRecord<C> | null>;
-  query(query?: CollectionQuery<C>): Promise<CollectionPage<C>>;
+  query(query?: DeepReadonly<CollectionQuery<C>>): Promise<CollectionPage<C>>;
   subscribe(
     handler: (change: CollectionChange<C>) => void,
-    opts?: CollectionSubscribeOptions,
+    opts?: DeepReadonly<CollectionSubscribeOptions>,
   ): Promise<Unsubscribe>;
-  create(content: C, opts?: CreateRecordOptions): Promise<CollectionRecord<C>>;
+  create(
+    content: DeepReadonly<C>,
+    opts?: DeepReadonly<CreateRecordOptions>,
+  ): Promise<CollectionRecord<C>>;
   patchContent(
     id: RecordId,
-    patch: ContentPatch<C>,
+    patch: DeepReadonly<ContentPatch<C>>,
     opts?: IfVersionOptions,
   ): Promise<CollectionRecord<C>>;
   setParent(
@@ -240,22 +245,22 @@ export interface Collection<C> {
   ): Promise<CollectionRecord<C>>;
   editAssociations(
     id: RecordId,
-    edits: AssociationEdit[],
+    edits: DeepReadonly<AssociationEdit[]>,
     opts?: IfVersionOptions,
   ): Promise<CollectionRecord<C>>;
   setAssociations(
     id: RecordId,
-    associations: DataAssociation[],
+    associations: DeepReadonly<DataAssociation[]>,
     opts?: IfVersionOptions,
   ): Promise<CollectionRecord<C>>;
   editAccess(
     id: RecordId,
-    edits: AssociationEdit[],
+    edits: DeepReadonly<AssociationEdit[]>,
     opts?: IfVersionOptions,
   ): Promise<CollectionRecord<C>>;
   setAccess(
     id: RecordId,
-    permissions: AuthorityAssociation[],
+    permissions: DeepReadonly<AuthorityAssociation[]>,
     opts?: IfVersionOptions,
   ): Promise<CollectionRecord<C>>;
   delete(id: RecordId, opts?: DeleteRecordOptions): Promise<DeleteResult>;
@@ -360,7 +365,7 @@ const decodeContentCursor = (
  * the app's own process filled. `listTypes` names the family's versions,
  * which `StackClient` does not offer.
  */
-export const createCollection = <S extends ReadonlyTypeSchema>(
+export const createCollection = <S extends DeepReadonly<TypeSchema>>(
   client: StackClient,
   registry: MigrationRegistry,
   handle: TypeHandle<S>,
