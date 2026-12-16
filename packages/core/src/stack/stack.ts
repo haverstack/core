@@ -282,7 +282,7 @@ export class Stack implements StackClient {
    * `verifyDelegation`. See docs/spec/access-control.md § Signed delegations.
    */
   declare readonly verifyDelegationChain?: (
-    chain: readonly Uint8Array[],
+    chain: DeepReadonly<Uint8Array[]>,
     expect: { principalId: EntityId; subjectId?: EntityId },
   ) => Promise<VerifiedDelegation>;
 
@@ -346,7 +346,7 @@ export class Stack implements StackClient {
   /**
    * Open a Stack over an adapter. Reads ownerEntityId from the adapter.
    */
-  static async open(adapter: StackAdapter, opts: StackOptions = {}): Promise<Stack> {
+  static async open(adapter: StackAdapter, opts: DeepReadonly<StackOptions> = {}): Promise<Stack> {
     if (!adapter.ownerEntityId) {
       throw new InvalidAdapterError(
         'Invalid adapter: adapter has no ownerEntityId. ' +
@@ -435,7 +435,7 @@ export class Stack implements StackClient {
    * first operation, like any chain that can't be read.
    */
   private async readDelegationChain(
-    chain: readonly Uint8Array[],
+    chain: DeepReadonly<Uint8Array[]>,
     expect: { principalId: EntityId; subjectId?: EntityId },
   ): Promise<VerifiedDelegation> {
     this.assertOpen();
@@ -1577,7 +1577,7 @@ export class Stack implements StackClient {
    * gap-free. See docs/spec/events.md § Subscribing.
    */
   async subscribe(
-    handler: (change: RecordChange) => void,
+    handler: (change: DeepReadonly<RecordChange>) => void,
     opts: DeepReadonly<SubscribeOptions> = {},
   ): Promise<Unsubscribe> {
     this.assertOpen();
@@ -1614,7 +1614,7 @@ export class Stack implements StackClient {
    * from.
    */
   private async openRelay(
-    handler: (change: RecordChange) => void,
+    handler: (change: DeepReadonly<RecordChange>) => void,
     opts: DeepReadonly<SubscribeOptions>,
   ): Promise<Unsubscribe | undefined> {
     if (!this.adapter.subscribeChanges) return undefined;
@@ -1816,6 +1816,9 @@ export class Stack implements StackClient {
 }
 
 /** Every registered version of the named families, as concrete TypeIds. */
-function typeIdsOfFamilies(types: DeepReadonly<StackType[]>, baseIds: readonly string[]): TypeId[] {
+function typeIdsOfFamilies(
+  types: DeepReadonly<StackType[]>,
+  baseIds: DeepReadonly<string[]>,
+): TypeId[] {
   return types.filter((t) => baseIds.includes(t.baseId)).map((t) => t.id);
 }

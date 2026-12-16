@@ -36,7 +36,7 @@ import {
   type OwnerEntityIdInput,
   type StoreCreateMode,
 } from '@haverstack/sqlite-shared';
-import type { ConfigContent } from '@haverstack/core';
+import type { ConfigContent, DeepReadonly } from '@haverstack/core';
 import type { StoreSeed } from '@haverstack/core/adapter';
 import { NativeSqliteExecutor } from './executor.js';
 
@@ -104,7 +104,7 @@ export class NativeSQLiteRecordAdapter extends SharedSqlRecordAdapter {
    * See docs/spec/adapters.md § Construction.
    */
   static async open(
-    opts: NativeSQLiteRecordAdapterOpenOptions,
+    opts: DeepReadonly<NativeSQLiteRecordAdapterOpenOptions>,
   ): Promise<NativeSQLiteRecordAdapter> {
     const mode: StoreCreateMode = opts.seed ? 'exclusive' : (opts.create ?? 'never');
     const where = `"${opts.path}"`;

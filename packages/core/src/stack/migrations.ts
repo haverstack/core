@@ -13,6 +13,7 @@ import { parseTypeId } from '../schema.js';
 import { StackMigrationError, locatedError, newerThan, unbridgedRefusal } from '../errors.js';
 import type { Migrating } from '../errors.js';
 import type { DeepReadonly, BaseId, StackRecord, TypeId } from '../types/index.js';
+import { own } from '../own.js';
 import type { Migration } from '../type-handle.js';
 import { composeOrigins, originsOf } from '../migration-fields.js';
 import type { FieldOrigins } from '../migration-fields.js';
@@ -75,7 +76,7 @@ export class MigrationRegistry {
       if (this.steps.has(m.from)) {
         throw new StackMigrationError(`More than one migration from "${m.from}" was passed.`);
       }
-      this.steps.set(m.from, m);
+      this.steps.set(m.from, own<Migration>(m));
       for (const { baseId, version } of [from, to]) {
         if (version > (this.stepTop.get(baseId) ?? 0)) this.stepTop.set(baseId, version);
       }
@@ -133,7 +134,7 @@ export class MigrationRegistry {
     let composed: FieldOrigins | null = null;
     for (let current = fromId; current !== toId; ) {
       const step = this.steps.get(current);
-      const origins = step && originsOf(step);
+      const origins = step && originsOf(step.migrate);
       if (!origins) return null;
       composed = composed ? composeOrigins(composed, origins) : origins;
       current = step.to;

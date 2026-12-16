@@ -2,7 +2,9 @@ import { describe, test, expect, expectTypeOf, beforeEach } from 'vitest';
 import { Stack } from '../src/stack/stack.js';
 import { MemoryAdapter } from '../src/testing.js';
 import { typeHandle } from '../src/type-handle.js';
-import type { ContentOf, StoredContentOf } from '../src/type-handle.js';
+import type { ContentOf, StoredContentOf, TypeHandle } from '../src/type-handle.js';
+import { own } from '../src/own.js';
+import type { StackClient } from '../src/stack/client.js';
 import type { AppManifest, InstallPlan } from '../src/install.js';
 import type {
   GrantAction,
@@ -11,6 +13,7 @@ import type {
   ChangeKind,
   DataAssociation,
   DeepReadonly,
+  RecordChange,
   StackRecord,
   TypeGrant,
 } from '../src/types/index.js';
@@ -181,7 +184,10 @@ describe('taking ownership', () => {
   test('a subscription matches against its own copy of the filter', async () => {
     const kinds: ChangeKind[] = ['removed'];
     const seen: string[] = [];
-    const unsubscribe = await stack.subscribe((c) => seen.push(c.kind), { filter: { kinds } });
+    const unsubscribe = await stack.subscribe((c) => seen.push(c.kind), {
+      filter: { kinds },
+      onError: () => {},
+    });
     kinds.push('changed');
     await stack.patchContent(book.id, { title: 'Dune Messiah' });
     await stack.delete(book.id);
@@ -221,8 +227,40 @@ describe('taking ownership', () => {
     expect(kept!.associations).toEqual([{ kind: 'tag', label: 'read' }]);
   });
 
+  test('own() copies arrays and plain objects and keeps every other value as it is', () => {
+    const onError = () => {};
+    const at = new Date(0);
+    const bytes = new Uint8Array([1]);
+    const lists = { ids: ['a'], nested: [{ ids: ['b'] }] };
+    const kept = own<{ onError: () => void; at: Date; bytes: Uint8Array; lists: typeof lists }>({
+      onError,
+      at,
+      bytes,
+      lists,
+    });
+    expect(kept.onError).toBe(onError);
+    expect(kept.at).toBe(at);
+    expect(kept.bytes).toBe(bytes);
+    expect(kept.lists).toEqual(lists);
+    expect(kept.lists).not.toBe(lists);
+    expect(kept.lists.nested[0]).not.toBe(lists.nested[0]);
+  });
+
+  test('a subscription handler borrows the change it is handed', () => {
+    type Handler = Parameters<StackClient['subscribe']>[0];
+    expectTypeOf<Parameters<Handler>[0]>().toEqualTypeOf<DeepReadonly<RecordChange>>();
+  });
+
+  test('a type handle is borrowed: it holds the schema it was given', () => {
+    const schema = { title: { kind: 'string', required: true } } as const;
+    const handle = typeHandle({ id: 'com.example.reading/note@1', name: 'Note', schema });
+    expect(handle.schema).toBe(schema);
+    expectTypeOf(handle).toEqualTypeOf<DeepReadonly<TypeHandle<typeof schema>>>();
+  });
+
   test('DeepReadonly keeps tuples, dates and byte arrays as they are', () => {
     expectTypeOf<DeepReadonly<[string, number[]]>>().toEqualTypeOf<
+      // eslint-disable-next-line no-restricted-syntax -- pins what DeepReadonly gives
       readonly [string, readonly number[]]
     >();
     expectTypeOf<DeepReadonly<{ at: Date; bytes: Uint8Array }>>().toEqualTypeOf<{

@@ -21,7 +21,6 @@
 
 import { baseIdOf, hashSchema, parseTypeId } from './schema.js';
 import { sha256Hex } from './hash.js';
-import { own } from './own.js';
 import { sameActions, validateGrant } from './grants.js';
 import { SYSTEM_TYPES } from './types/index.js';
 import type {
@@ -220,7 +219,10 @@ export function claimedFamilies(content: unknown): Set<BaseId> {
  * and an `_install`'s alike: each a grant validateGrant() accepts, and each
  * family requested once, as a type is listed once.
  */
-export function validateRequests(requests: readonly unknown[], path: string): ValidationError[] {
+export function validateRequests(
+  requests: DeepReadonly<unknown[]>,
+  path: string,
+): ValidationError[] {
   const errors: ValidationError[] = [];
   const families = new Set<unknown>();
   requests.forEach((r, i) => {
@@ -273,14 +275,6 @@ export function ownTypeIds(manifest: DeepReadonly<AppManifest>): TypeId[] {
     .map((t) => t.id)
     .filter((id) => familyStanding(baseIdOf(id), manifest.appId) === 'own');
   return [...new Set(ids)];
-}
-
-/**
- * The install's own copy of `manifest`, so it applies what it planned even
- * if the caller's object changes mid-apply.
- */
-export function snapshotManifest(manifest: DeepReadonly<AppManifest>): AppManifest {
-  return own<AppManifest>(manifest);
 }
 
 /** Whether two requests ask for the same family and exactly the same actions. */

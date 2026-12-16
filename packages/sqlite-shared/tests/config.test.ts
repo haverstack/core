@@ -1,6 +1,7 @@
 import { describe, test, expect } from 'vitest';
 import { DatabaseSync } from 'node:sqlite';
 import { FormatMismatchError, newStoreSeed } from '@haverstack/core/adapter';
+import type { DeepReadonly } from '@haverstack/core';
 import { openStore, writeNewStore, readStoredConfig } from '../src/config.js';
 import type { SqlExecutor } from '../src/executor.js';
 import { FORMAT_VERSION } from '../src/schema.js';
@@ -8,9 +9,9 @@ import { FORMAT_VERSION } from '../src/schema.js';
 const executor = (db: DatabaseSync): SqlExecutor => ({
   exec: (sql) => db.exec(sql),
   run: (sql, params = []) => Number(db.prepare(sql).run(...(params as never[])).changes),
-  get: <T>(sql: string, params: readonly unknown[] = []) =>
+  get: <T>(sql: string, params: DeepReadonly<unknown[]> = []) =>
     db.prepare(sql).get(...(params as never[])) as T | undefined,
-  all: <T>(sql: string, params: readonly unknown[] = []) =>
+  all: <T>(sql: string, params: DeepReadonly<unknown[]> = []) =>
     db.prepare(sql).all(...(params as never[])) as T[],
   transaction<T>(fn: () => T): T {
     db.exec('BEGIN');

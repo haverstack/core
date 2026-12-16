@@ -22,7 +22,7 @@ import {
 } from './helpers.js';
 import type { WireRecordChange } from '@haverstack/wire-types';
 import { StackBadRequestError, StackTimeoutError } from '@haverstack/core';
-import type { RecordChange } from '@haverstack/core';
+import type { DeepReadonly, RecordChange } from '@haverstack/core';
 import { changeFeedFixtures, discoveryFixtures } from '@haverstack/conformance-fixtures';
 import type { ChangeFeedFrame } from '@haverstack/conformance-fixtures';
 
@@ -246,13 +246,13 @@ describe('frames', () => {
   ): Promise<{
     adapter: APIAdapter;
     stream: ReturnType<typeof feed>;
-    seen: RecordChange[];
+    seen: DeepReadonly<RecordChange>[];
     stop: () => void;
   }> => {
     const adapter = await openAdapter();
     const stream = feed();
     mockFetch.mockResolvedValueOnce(stream.response);
-    const seen: RecordChange[] = [];
+    const seen: DeepReadonly<RecordChange>[] = [];
     const subscription = adapter.subscribeChanges!(opts, (c) => void seen.push(c));
     stream.write(READY);
     return { adapter, stream, seen, stop: await subscription };
@@ -433,7 +433,7 @@ describe('reconnection', () => {
     const first = feed();
     mockFetch.mockResolvedValueOnce(first.response);
 
-    const seen: RecordChange[] = [];
+    const seen: DeepReadonly<RecordChange>[] = [];
     const subscription = adapter.subscribeChanges!({}, (c) => void seen.push(c));
     first.write(READY);
     const stop = await subscription;

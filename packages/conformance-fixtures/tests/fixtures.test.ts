@@ -20,9 +20,9 @@ const isNamed = (v: unknown): v is Named =>
   typeof (v as Named).name === 'string' &&
   typeof (v as Named).description === 'string';
 
-const exportedArrays: [string, readonly unknown[]][] = Object.entries(
+const exportedArrays: [string, unknown[]][] = Object.entries(
   fixtures as Record<string, unknown>,
-).filter((entry): entry is [string, readonly unknown[]] => Array.isArray(entry[1]));
+).filter((entry): entry is [string, unknown[]] => Array.isArray(entry[1]));
 
 /**
  * The only fields that nest a further fixture. Everything else a fixture

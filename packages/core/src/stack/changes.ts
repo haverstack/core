@@ -132,9 +132,12 @@ function passesUnlistedBoundary(emitted: EmittedChange, includeUnlisted?: boolea
  * The frame a subscriber receives. A `purged` frame never carries the
  * record, whatever was asked for — see docs/spec/events.md § Purged records
  * carry nothing. The record rides by reference, shared across every frame
- * from one emission: handlers are contractually read-only over it.
+ * from one emission, so a handler borrows it.
  */
-export function emitted(emission: EmittedChange, includeRecords: boolean): RecordChange {
+export function emitted(
+  emission: DeepReadonly<EmittedChange>,
+  includeRecords: boolean,
+): DeepReadonly<RecordChange> {
   const { change, record } = emission;
   if (change.kind === 'purged' || !includeRecords) return { ...change };
   return { ...change, record };
@@ -152,12 +155,11 @@ export abstract class Subscription {
   protected readonly opts: SubscribeOptions;
 
   constructor(
-    protected readonly handler: (change: RecordChange) => void,
+    protected readonly handler: (change: DeepReadonly<RecordChange>) => void,
     opts: DeepReadonly<SubscribeOptions>,
   ) {
     // Matched against for the subscription's life, so the filter is its own.
-    const { filter, ...rest } = opts;
-    this.opts = { ...rest, ...(filter && { filter: own<ChangeFilter>(filter) }) };
+    this.opts = own<SubscribeOptions>(opts);
   }
 
   /** Called by the emitter for every change, filtered or not. */
@@ -217,11 +219,11 @@ export class RelayDelivery {
   private closed = false;
 
   constructor(
-    private readonly handler: (change: RecordChange) => void,
+    private readonly handler: (change: DeepReadonly<RecordChange>) => void,
     private readonly onError: SubscribeOptions['onError'],
   ) {}
 
-  deliver(change: RecordChange): void {
+  deliver(change: DeepReadonly<RecordChange>): void {
     if (this.closed) return;
     try {
       this.handler(change);
@@ -404,7 +406,7 @@ export class ChangeEmitter {
   }
 
   subscribe(
-    handler: (change: RecordChange) => void,
+    handler: (change: DeepReadonly<RecordChange>) => void,
     opts: DeepReadonly<SubscribeOptions>,
   ): Unsubscribe {
     return this.add(new UnscopedSubscription(handler, opts));

@@ -104,7 +104,7 @@ export class LocalAdapter implements StackAdapter {
    * Opens or creates the local stack at `opts.path` according to `opts.create`;
    * see NativeSQLiteRecordAdapter.open() for the modes and owner checks.
    */
-  static async open(opts: LocalAdapterOpenOptions): Promise<LocalAdapter> {
+  static async open(opts: DeepReadonly<LocalAdapterOpenOptions>): Promise<LocalAdapter> {
     const record = await NativeSQLiteRecordAdapter.open(opts);
     const blob = new DiskBlobAdapter({ dir: join(dirname(opts.path), 'attachments') });
     return new LocalAdapter(record, blob, opts.path, opts.force);

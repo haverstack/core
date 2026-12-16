@@ -6,7 +6,12 @@ import {
   StackValidationError,
 } from '../src/errors.js';
 import { MemoryAdapter } from '../src/testing.js';
-import type { DelegationVerifier, RecordVerb, VerifiedDelegation } from '../src/types/index.js';
+import type {
+  DeepReadonly,
+  DelegationVerifier,
+  RecordVerb,
+  VerifiedDelegation,
+} from '../src/types/index.js';
 
 const OWNER = 'did:key:z6MkOwner';
 const MEMBER = 'did:key:z6MkMember';
@@ -21,7 +26,7 @@ const fam = (typeId: string): string => typeId.split('@')[0]!;
  * that chain answers with the delegation it stands for.
  */
 const registry = new Map<string, VerifiedDelegation>();
-const keyOf = (chain: readonly Uint8Array[]) => chain.map((link) => link.join('.')).join('|');
+const keyOf = (chain: DeepReadonly<Uint8Array[]>) => chain.map((link) => link.join('.')).join('|');
 const fakeVerifier: DelegationVerifier = async (chain) => {
   const delegation = registry.get(keyOf(chain));
   if (!delegation) throw new Error('not a chain this test issued');

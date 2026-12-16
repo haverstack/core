@@ -103,7 +103,7 @@ function stripAssociationAnnotation(association: Association): Association {
 }
 
 /** The association kinds that carry authority. Every other kind is data. */
-const AUTHORITY_ASSOCIATION_KINDS: readonly AuthorityAssociation['kind'][] = [
+const AUTHORITY_ASSOCIATION_KINDS: DeepReadonly<AuthorityAssociation['kind'][]> = [
   'permission',
   'anyone',
 ];
@@ -115,7 +115,7 @@ const AUTHORITY_ASSOCIATION_KINDS: readonly AuthorityAssociation['kind'][] = [
  * See docs/spec/access-control.md § Record-level permissions.
  */
 export function isAuthorityAssociation(a: Association): a is AuthorityAssociation {
-  return (AUTHORITY_ASSOCIATION_KINDS as readonly string[]).includes(a.kind);
+  return (AUTHORITY_ASSOCIATION_KINDS as DeepReadonly<string[]>).includes(a.kind);
 }
 
 /**

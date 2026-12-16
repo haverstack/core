@@ -12,6 +12,9 @@
  * Node (>=22.5, matching the rest of core's floor), browsers, and Deno.
  */
 
+import type { DeepReadonly } from '../types/index.js';
+import { own } from '../own.js';
+
 // -------------------------------------------------------
 // Errors
 // -------------------------------------------------------
@@ -204,5 +207,6 @@ export const verifyDidSignature = async (
 export const exportDidPrivateKeyJwk = async (privateKey: CryptoKey): Promise<JsonWebKey> =>
   crypto.subtle.exportKey('jwk', privateKey);
 
-export const importDidPrivateKeyJwk = async (jwk: JsonWebKey): Promise<CryptoKey> =>
-  crypto.subtle.importKey('jwk', jwk, 'Ed25519', true, ['sign']);
+export const importDidPrivateKeyJwk = async (jwk: DeepReadonly<JsonWebKey>): Promise<CryptoKey> =>
+  // WebCrypto types the key it reads as mutable, so it is handed a copy.
+  crypto.subtle.importKey('jwk', own<JsonWebKey>(jwk), 'Ed25519', true, ['sign']);

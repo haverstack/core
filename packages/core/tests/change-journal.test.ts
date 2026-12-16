@@ -6,6 +6,7 @@ import { StackNotFoundError, StackPermissionError, StackBadRequestError } from '
 import type {
   Association,
   AuthorityAssociation,
+  DeepReadonly,
   RecordChange,
   RecordJournalEntry,
 } from '../src/types/index.js';
@@ -424,7 +425,7 @@ describe('every entry names who made the change', () => {
 
 describe('the journal and the feed report the same change', () => {
   test('every emitting write appends an entry naming the same ops, kind and actor', async () => {
-    const seen: RecordChange[] = [];
+    const seen: DeepReadonly<RecordChange>[] = [];
     const unsubscribe = await stack.subscribe((change) => seen.push(change));
 
     const note = await stack.create(NOTE, { text: 'hello' }, { createdBy: { subjectId: OWNER } });
@@ -470,7 +471,7 @@ describe('the journal and the feed report the same change', () => {
 
   test('a no-op appends nothing, for the same reason it emits nothing', async () => {
     const note = await stack.create(NOTE, { text: 'hello' });
-    const seen: RecordChange[] = [];
+    const seen: DeepReadonly<RecordChange>[] = [];
     const unsubscribe = await stack.subscribe((change) => seen.push(change));
 
     await stack.patchContent(note.id, { text: 'hello' });
@@ -490,7 +491,7 @@ describe('the journal and the feed report the same change', () => {
 
   test('the association deltas on the frame are the ones the entry keeps', async () => {
     const note = await stack.create(NOTE, { text: 'hello' });
-    const seen: RecordChange[] = [];
+    const seen: DeepReadonly<RecordChange>[] = [];
     const unsubscribe = await stack.subscribe((change) => seen.push(change));
 
     await stack.setAssociations(note.id, [

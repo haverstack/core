@@ -124,7 +124,7 @@ export const typeHandle = <const S extends DeepReadonly<TypeSchema>>({
   name: string;
   schema: S;
   migratesFrom?: TypeHandle | TypeId;
-}): TypeHandle<S> => {
+}): DeepReadonly<TypeHandle<S>> => {
   const parsed = parseTypeId(id);
   if (!parsed) {
     throw new StackBadRequestError(
@@ -135,13 +135,14 @@ export const typeHandle = <const S extends DeepReadonly<TypeSchema>>({
     typeof migratesFrom === 'object' && migratesFrom !== null ? migratesFrom.id : migratesFrom;
   const problem = lineageProblem(id, from);
   if (problem) throw new StackBadRequestError(problem);
-  return Object.freeze({
+  return {
     id,
     baseId: parsed.baseId,
     name,
-    schema,
+    // `S` is readonly already; the compiler cannot see that of a generic.
+    schema: schema as DeepReadonly<S>,
     ...(from !== undefined && { migratesFrom: from }),
-  });
+  };
 };
 
 // -------------------------------------------------------
@@ -155,9 +156,9 @@ export const typeHandle = <const S extends DeepReadonly<TypeSchema>>({
  * § Type migrations.
  */
 export type Migration<From = Record<string, unknown>, To = Record<string, unknown>> = {
-  readonly from: TypeId;
-  readonly to: TypeId;
-  migrate(content: From): To;
+  from: TypeId;
+  to: TypeId;
+  migrate(content: DeepReadonly<From>): To;
 };
 
 /**
@@ -186,11 +187,10 @@ export const migration = <F extends DeepReadonly<TypeSchema>, T extends DeepRead
   );
   const origins = fieldOrigins(fields, from.schema, to.schema);
   if (typeof origins === 'string') throw refuse(origins);
-  const built = Object.freeze({
-    from: from.id,
-    to: to.id,
-    migrate: (content: Record<string, unknown>) => applyFields(origins, content),
-  }) as unknown as Migration<StoredContentOf<F>, StoredContentOf<T>>;
-  recordOrigins(built, origins);
-  return built;
+  const migrate = (content: DeepReadonly<Record<string, unknown>>) => applyFields(origins, content);
+  recordOrigins(migrate, origins);
+  return { from: from.id, to: to.id, migrate } as unknown as Migration<
+    StoredContentOf<F>,
+    StoredContentOf<T>
+  >;
 };

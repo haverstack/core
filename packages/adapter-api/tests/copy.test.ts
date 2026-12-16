@@ -9,6 +9,7 @@ import { describe, test, expect } from 'vitest';
 import { InvalidAdapterError, Stack, StackConflictError } from '@haverstack/core';
 import { copyStack, resolveQuery } from '@haverstack/core/adapter';
 import type { StoreSeed } from '@haverstack/core/adapter';
+import type { DeepReadonly } from '@haverstack/core';
 import { MemoryAdapter } from '@haverstack/core/testing';
 import { parseBlobsParams, parseQueryBody } from '@haverstack/core/wire';
 import {
@@ -24,7 +25,7 @@ import { BASE_URL, DISCOVERY, OWNER, jsonResponse, mockFetch, useFetchMock } fro
 useFetchMock();
 
 const NOTE = 'com.example.test/note@1';
-const create = (seed: StoreSeed) => MemoryAdapter.open({ seed });
+const create = (seed: DeepReadonly<StoreSeed>) => MemoryAdapter.open({ seed });
 
 /** A hosted stack holding a Type, Records and blobs, one blob named by no Record. */
 async function hostedStack(): Promise<MemoryAdapter> {
@@ -112,7 +113,7 @@ describe('a hosted stack copied out over the wire', () => {
   test('is refused when the host was written during the copy', async () => {
     const host = await hostedStack();
     serve(host);
-    const meanwhile = async (seed: StoreSeed) => {
+    const meanwhile = async (seed: DeepReadonly<StoreSeed>) => {
       await (await Stack.open(host)).create(NOTE, { text: 'a member, mid-copy' });
       return create(seed);
     };

@@ -29,7 +29,6 @@ import {
   ownTypeIds,
   planFingerprint,
   sameRequest,
-  snapshotManifest,
   validateRequests,
 } from '../install.js';
 import { baseIdOf, diffSchemas, hashSchema, parseTypeId } from '../schema.js';
@@ -69,11 +68,11 @@ export async function planInstall(
   submitted: DeepReadonly<AppManifest>,
   opts: { did: EntityId },
 ): Promise<InstallPlan> {
-  return planSnapshot(stack, snapshotManifest(submitted), opts.did);
+  return planFor(stack, submitted, opts.did);
 }
 
-/** planInstall() of a manifest already snapshotted, which installApp() then applies. */
-async function planSnapshot(
+/** The plan for `manifest`: planInstall()'s, and installApp()'s check of it. */
+async function planFor(
   stack: Stack,
   manifest: DeepReadonly<AppManifest>,
   did: EntityId,
@@ -157,8 +156,9 @@ export async function installApp(
   submitted: DeepReadonly<AppManifest>,
   opts: InstallAppOptions,
 ): Promise<StackRecord & { content: InstallContent }> {
-  const manifest = snapshotManifest(submitted);
-  const fresh = await planSnapshot(stack, manifest, opts.did);
+  // Its own copy, so it applies what it planned even if the caller's changes mid-apply.
+  const manifest = own<AppManifest>(submitted);
+  const fresh = await planFor(stack, manifest, opts.did);
   if (fresh.fingerprint !== opts.fingerprint) {
     throw new StackConflictError(
       `The install of "${manifest.appId}" no longer matches the approved plan; plan it again`,

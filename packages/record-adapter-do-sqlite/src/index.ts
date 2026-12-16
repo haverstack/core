@@ -23,9 +23,15 @@
  */
 
 import { openStore, SharedSqlRecordAdapter } from '@haverstack/sqlite-shared/record';
-import type { ConfigContent } from '@haverstack/core';
+import type { ConfigContent, DeepReadonly } from '@haverstack/core';
 import type { StoreSeed } from '@haverstack/core/adapter';
 import { DurableObjectSqliteExecutor } from './executor.js';
+
+declare module '@haverstack/core' {
+  interface Opaques {
+    durableObjectStorage: DurableObjectStorage;
+  }
+}
 
 // -------------------------------------------------------
 // Types
@@ -72,7 +78,7 @@ export class DoSQLiteRecordAdapter extends SharedSqlRecordAdapter {
    */
   static async open(
     storage: DurableObjectStorage,
-    opts: DoSQLiteRecordAdapterOpenOptions,
+    opts: DeepReadonly<DoSQLiteRecordAdapterOpenOptions>,
   ): Promise<DoSQLiteRecordAdapter> {
     const exec = new DurableObjectSqliteExecutor(storage);
     const config = await openStore(exec, {

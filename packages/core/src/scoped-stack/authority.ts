@@ -181,7 +181,7 @@ export class ScopeAuthority {
   private async familiesConveying(
     grantee: EntityId | null,
     side: GrantSide,
-    actions: readonly GrantAction[],
+    actions: DeepReadonly<GrantAction[]>,
     snapshot: AuthoritySnapshot,
   ): Promise<BaseId[]> {
     if (!grantee) return [];

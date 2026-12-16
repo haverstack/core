@@ -1107,7 +1107,7 @@ export class ScopedStack implements StackClient {
    * See docs/spec/events.md § Permission scoping.
    */
   async subscribe(
-    handler: (change: RecordChange) => void,
+    handler: (change: DeepReadonly<RecordChange>) => void,
     opts: DeepReadonly<SubscribeOptions> = {},
   ): Promise<Unsubscribe> {
     const snapshot = await this.#begin();

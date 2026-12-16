@@ -3,12 +3,12 @@ import { copyStack } from '../src/adapter/copy.js';
 import { Stack } from '../src/stack/stack.js';
 import { InvalidAdapterError, OwnerMismatchError, StackConflictError } from '../src/errors.js';
 import { MemoryAdapter } from '../src/testing.js';
-import type { StackAdapter, StoreSeed } from '../src/types/index.js';
+import type { DeepReadonly, StackAdapter, StoreSeed } from '../src/types/index.js';
 
 const OWNER = 'did:key:owner';
 const NOTE = 'com.example.test/note@1';
 
-const create = (seed: StoreSeed) => MemoryAdapter.open({ seed });
+const create = (seed: DeepReadonly<StoreSeed>) => MemoryAdapter.open({ seed });
 
 async function sourceWith(notes: number): Promise<MemoryAdapter> {
   const adapter = await MemoryAdapter.open({ ownerEntityId: OWNER });
@@ -23,11 +23,11 @@ async function sourceWith(notes: number): Promise<MemoryAdapter> {
 }
 
 /** A create() whose store fails the target rule in one way, and records whether it was closed. */
-function badStore(make: (seed: StoreSeed) => Promise<StackAdapter>) {
+function badStore(make: (seed: DeepReadonly<StoreSeed>) => Promise<StackAdapter>) {
   const made: { closed: boolean } = { closed: false };
   return {
     made,
-    create: async (seed: StoreSeed) => {
+    create: async (seed: DeepReadonly<StoreSeed>) => {
       const store = await make(seed);
       store.close = async () => void (made.closed = true);
       return store;
@@ -132,7 +132,7 @@ describe('copyStack', () => {
   // store with the source's identity. See docs/spec/portability.md
   // § Copying a stack.
   describe('refuses a store that is not a new, empty one with the source identity, and closes it', () => {
-    type Make = (seed: StoreSeed) => Promise<StackAdapter>;
+    type Make = (seed: DeepReadonly<StoreSeed>) => Promise<StackAdapter>;
     const without =
       (method: 'importRecord' | 'listBlobs' | 'head'): Make =>
       async (seed) => {

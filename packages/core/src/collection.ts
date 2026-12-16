@@ -21,6 +21,7 @@ import {
   newerThan,
   unbridgedRefusal,
 } from './errors.js';
+import { own } from './own.js';
 import { baseIdOf, parseTypeId } from './schema.js';
 import { StoredVersionError, WRITE_EXPECTATION } from './stack/write-expectation.js';
 import type { ExpectingClient, WriteExpectation } from './stack/write-expectation.js';
@@ -206,7 +207,7 @@ export interface Collection<C> {
   get(id: RecordId): Promise<CollectionRecord<C> | null>;
   query(query?: DeepReadonly<CollectionQuery<C>>): Promise<CollectionPage<C>>;
   subscribe(
-    handler: (change: CollectionChange<C>) => void,
+    handler: (change: DeepReadonly<CollectionChange<C>>) => void,
     opts?: DeepReadonly<CollectionSubscribeOptions>,
   ): Promise<Unsubscribe>;
   create(
@@ -267,11 +268,11 @@ export class MisfitError extends Error {
   readonly reason: Misfit['reason'];
   readonly record: StackRecord;
 
-  constructor(misfit: Misfit, handle: TypeHandle, written = false) {
+  constructor(misfit: DeepReadonly<Misfit>, handle: TypeHandle, written = false) {
     super(newerThan(misfit.record, handle.id) + (written ? '; the write landed.' : '.'));
     this.name = 'MisfitError';
     this.reason = misfit.reason;
-    this.record = misfit.record;
+    this.record = own<StackRecord>(misfit.record);
   }
 }
 
@@ -635,13 +636,15 @@ export const createCollection = <S extends DeepReadonly<TypeSchema>>(
           }
           let result: ReturnType<typeof classify>;
           try {
-            result = classify(record);
+            // classify() may hand back the record it is given, as an owned one.
+            result = classify(own<StackRecord>(record));
           } catch {
             // A missing or failing migration: delivered as wherever the
             // emitter cannot supply the record, and get() says why.
             return handler(rest);
           }
-          handler({ ...rest, ...result });
+          // An owned value is always its own borrowed form; a generic `C` hides that.
+          handler({ ...rest, ...result } as DeepReadonly<CollectionChange<C>>);
         },
         { ...opts, filter: { ...withoutTypeId(opts.filter), baseId: handle.baseId } },
       );

@@ -1,3 +1,4 @@
+import type { DeepReadonly } from '@haverstack/core';
 import type { SqlExecutor } from '@haverstack/sqlite-shared/record';
 
 /**
@@ -29,17 +30,20 @@ export class DurableObjectSqliteExecutor implements SqlExecutor {
     this.sql.exec(sql);
   }
 
-  run(sql: string, params: readonly unknown[] = []): number {
+  run(sql: string, params: DeepReadonly<unknown[]> = []): number {
     const cursor = this.sql.exec(sql, ...(params as SqlStorageValue[]));
     return cursor.rowsWritten;
   }
 
-  get<T = Record<string, unknown>>(sql: string, params: readonly unknown[] = []): T | undefined {
+  get<T = Record<string, unknown>>(
+    sql: string,
+    params: DeepReadonly<unknown[]> = [],
+  ): T | undefined {
     const rows = this.sql.exec(sql, ...(params as SqlStorageValue[])).toArray();
     return rows[0] as T | undefined;
   }
 
-  all<T = Record<string, unknown>>(sql: string, params: readonly unknown[] = []): T[] {
+  all<T = Record<string, unknown>>(sql: string, params: DeepReadonly<unknown[]> = []): T[] {
     return this.sql.exec(sql, ...(params as SqlStorageValue[])).toArray() as T[];
   }
 

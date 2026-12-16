@@ -599,7 +599,7 @@ describe.each([
   // -------------------------------------------------------
 
   test('subscribe() covers the family, migrating older records and reporting misfits', async () => {
-    const seen: CollectionChange<BookContent>[] = [];
+    const seen: DeepReadonly<CollectionChange<BookContent>>[] = [];
     const stop = await books.subscribe((change) => seen.push(change), { includeRecords: true });
     await stack.create(Shelf.id, { name: 'Fiction' });
     const old = await createV1();
@@ -619,7 +619,7 @@ describe.each([
 
   test('subscribe() never types a tombstone', async () => {
     const book = await books.create({ title: 'Dune', status: 'want' });
-    const seen: CollectionChange<BookContent>[] = [];
+    const seen: DeepReadonly<CollectionChange<BookContent>>[] = [];
     const stop = await books.subscribe((change) => seen.push(change), { includeRecords: true });
     await books.delete(book.id);
     await settle();
@@ -677,7 +677,7 @@ describe.each([
 
   test('subscribe() delivers the change that moves a record out without its record', async () => {
     const shelves = view(stack).collection(Shelf);
-    const seen: CollectionChange<ContentOf<typeof Shelf.schema>>[] = [];
+    const seen: DeepReadonly<CollectionChange<ContentOf<typeof Shelf.schema>>>[] = [];
     const stop = await shelves.subscribe((change) => seen.push(change), { includeRecords: true });
     const shelf = await shelves.create({ name: 'Fiction' });
     await stack.migrateAll(Shelf.baseId);
@@ -915,7 +915,7 @@ describe('a collection whose migration throws', () => {
     await stack.defineType(BookV1);
     await stack.defineType(Book);
     const books = stack.collection(Book);
-    const seen: CollectionChange<BookContent>[] = [];
+    const seen: DeepReadonly<CollectionChange<BookContent>>[] = [];
     const stop = await books.subscribe((change) => seen.push(change), { includeRecords: true });
     const old = await stack.create(BookV1.id, { title: 'Dune', status: 'want' });
     stop();

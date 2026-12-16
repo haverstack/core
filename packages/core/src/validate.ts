@@ -40,7 +40,7 @@ export type ValidationError = {
 // -------------------------------------------------------
 
 /** Shared by the 422 for a value outside the list and the 409 for removed values. */
-export const formatEnumValues = (values: readonly string[]): string =>
+export const formatEnumValues = (values: DeepReadonly<string[]>): string =>
   values.map((v) => JSON.stringify(v)).join(', ');
 
 const jsTypeForScalar = (kind: ScalarFieldKind): string => {
@@ -315,7 +315,11 @@ const dropAbsentValue = (value: unknown, def: DeepReadonly<FieldDef>, depth: num
  * three are refused at the write, and the caller finds out.
  * See docs/spec/data-model.md § Reserved content keys.
  */
-export const RESERVED_CONTENT_KEYS: readonly string[] = ['__proto__', 'constructor', 'prototype'];
+export const RESERVED_CONTENT_KEYS: DeepReadonly<string[]> = [
+  '__proto__',
+  'constructor',
+  'prototype',
+];
 
 /**
  * Top-level only: a nested occurrence round-trips inertly as an own data
@@ -520,7 +524,7 @@ export const CONTENT_SEGMENT_METACHARACTERS = CONTENT_KEY_PATH_METACHARACTERS.fi
 );
 
 /** Derived so the reserved set has one definition, not two that drift. */
-const characterClass = (chars: readonly string[]): RegExp =>
+const characterClass = (chars: DeepReadonly<string[]>): RegExp =>
   new RegExp(`[${chars.map((char) => char.replace(/[\\\]^-]/g, '\\$&')).join('')}]`);
 
 const PATH_METACHARACTER_RE = characterClass(CONTENT_KEY_PATH_METACHARACTERS);

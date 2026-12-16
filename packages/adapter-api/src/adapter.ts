@@ -24,7 +24,7 @@
  * adapter.
  */
 
-import { StackError } from '@haverstack/core';
+import { StackError, own } from '@haverstack/core';
 import type {
   DeepReadonly,
   JournalQuery,
@@ -222,7 +222,7 @@ export class APIAdapter implements StackAdapter {
    */
   readonly subscribeChanges?: (
     opts: DeepReadonly<SubscribeOptions>,
-    handler: (change: RecordChange) => void,
+    handler: (change: DeepReadonly<RecordChange>) => void,
   ) => Promise<() => void>;
 
   /**
@@ -293,7 +293,7 @@ export class APIAdapter implements StackAdapter {
    * when the server is unreachable, and OwnerMismatchError when
    * `ownerEntityId` disagrees with the owner discovery reports.
    */
-  static async open(opts: APIAdapterOpenOptions): Promise<APIAdapter> {
+  static async open(opts: DeepReadonly<APIAdapterOpenOptions>): Promise<APIAdapter> {
     const baseUrl = opts.url.replace(/\/$/, '');
     // Before the credential is spent and before anything is sent, for the
     // same reason the owner check comes early: a signature made over a
@@ -372,7 +372,7 @@ export class APIAdapter implements StackAdapter {
     return new APIAdapter(
       baseUrl,
       token,
-      opts.credential,
+      opts.credential && own<DidCredential>(opts.credential),
       discovery.ownerEntityId,
       // One rule for every entry, applied once: absent, malformed or
       // unrecognized reads as the least capable value it could stand for.
@@ -894,7 +894,7 @@ export class APIAdapter implements StackAdapter {
    */
   private async relayFeed(
     opts: DeepReadonly<SubscribeOptions>,
-    handler: (change: RecordChange) => void,
+    handler: (change: DeepReadonly<RecordChange>) => void,
   ): Promise<() => void> {
     // A resume cursor becomes a Last-Event-ID header, so it must stay
     // inside the framable charset for the same reason a frame's own id

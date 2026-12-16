@@ -1,3 +1,4 @@
+import type { DeepReadonly } from '@haverstack/core';
 import type { SqlExecutor } from '@haverstack/sqlite-shared';
 import { DatabaseSync } from './node-sqlite.js';
 
@@ -9,16 +10,19 @@ export class NativeSqliteExecutor implements SqlExecutor {
     this.db.exec(sql);
   }
 
-  run(sql: string, params: readonly unknown[] = []): number {
+  run(sql: string, params: DeepReadonly<unknown[]> = []): number {
     const result = this.db.prepare(sql).run(...(params as (string | number | null)[]));
     return Number(result.changes);
   }
 
-  get<T = Record<string, unknown>>(sql: string, params: readonly unknown[] = []): T | undefined {
+  get<T = Record<string, unknown>>(
+    sql: string,
+    params: DeepReadonly<unknown[]> = [],
+  ): T | undefined {
     return this.db.prepare(sql).get(...(params as (string | number | null)[])) as T | undefined;
   }
 
-  all<T = Record<string, unknown>>(sql: string, params: readonly unknown[] = []): T[] {
+  all<T = Record<string, unknown>>(sql: string, params: DeepReadonly<unknown[]> = []): T[] {
     return this.db.prepare(sql).all(...(params as (string | number | null)[])) as T[];
   }
 

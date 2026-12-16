@@ -20,6 +20,7 @@
 import { InvalidAdapterError, OwnerMismatchError, StackConflictError } from '../errors.js';
 import { resolveQuery } from '../query-validation.js';
 import type {
+  DeepReadonly,
   ConfigContent,
   FileId,
   PlainQuery,
@@ -30,7 +31,7 @@ import type {
 import { EVERY_RECORD, SYSTEM_TYPES } from '../types/index.js';
 
 /** Creates a new store from `seed`: `LocalAdapter.open({ path, seed })`, say. */
-export type CreateStore = (seed: StoreSeed) => Promise<StackAdapter> | StackAdapter;
+export type CreateStore = (seed: DeepReadonly<StoreSeed>) => Promise<StackAdapter> | StackAdapter;
 
 /** Records read per page; any size works, as each page is written before the next is read. */
 const PAGE_SIZE = 100;

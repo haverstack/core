@@ -31,7 +31,7 @@ export class ScopedSubscription extends Subscription {
       snapshot: AuthoritySnapshot,
     ) => Promise<boolean>,
     private readonly present: (record: StackRecord) => StackRecord,
-    handler: (change: RecordChange) => void,
+    handler: (change: DeepReadonly<RecordChange>) => void,
     opts: DeepReadonly<SubscribeOptions>,
   ) {
     super(handler, opts);

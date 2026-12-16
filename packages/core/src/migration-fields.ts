@@ -281,7 +281,7 @@ const isMappable = (def: FieldDef | undefined): boolean =>
   isStringKind(def) || (def?.kind === 'array' && !def.open && isStringKind(def.items));
 
 /** The values an enum, or an array of one, lists; null for free text. */
-const listedValues = (def: FieldDef): readonly string[] | null => {
+const listedValues = (def: FieldDef): DeepReadonly<string[]> | null => {
   const scalar = def.kind === 'array' && !def.open ? def.items : def;
   return scalar.kind === 'enum' ? scalar.values : null;
 };
@@ -417,14 +417,15 @@ export const fieldOrigins = (
 // -------------------------------------------------------
 
 /**
- * The origins `migration()` computed for each migration it built. A
- * migration assembled by hand has none, and a collection reads every field
- * across it as derived.
+ * The origins `migration()` computed for each migration it built, keyed by
+ * its `migrate` function, which a copy of the migration keeps. A migration
+ * assembled by hand has none, and a collection reads every field across it
+ * as derived.
  */
 const ORIGINS = new WeakMap<object, FieldOrigins>();
 
-export const recordOrigins = (migration: object, origins: FieldOrigins): void => {
-  ORIGINS.set(migration, origins);
+export const recordOrigins = (migrate: object, origins: FieldOrigins): void => {
+  ORIGINS.set(migrate, origins);
 };
 
-export const originsOf = (migration: object): FieldOrigins | undefined => ORIGINS.get(migration);
+export const originsOf = (migrate: object): FieldOrigins | undefined => ORIGINS.get(migrate);

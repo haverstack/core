@@ -11,12 +11,10 @@
 
 import { filterValues } from './filter-values.js';
 import { own } from './own.js';
-import type { StackClient } from './stack/client.js';
 import type {
   DeepReadonly,
+  Opaque,
   StackAdapter,
-  StackBlobAdapter,
-  StackRecordAdapter,
   StackRecord,
   StackType,
   TypeId,
@@ -121,7 +119,7 @@ export class MemoryAdapter implements StackAdapter {
   readonly blobs = new Map<string, { data: Uint8Array; modifiedAt: Date }>();
 
   // Protected only so IncapableMemoryAdapter can extend; callers go through open().
-  protected constructor(opts: MemoryAdapterOpenOptions) {
+  protected constructor(opts: DeepReadonly<MemoryAdapterOpenOptions>) {
     const seed = opts.seed ?? newStoreSeed({ ownerEntityId: opts.ownerEntityId });
     this.ownerEntityId = (seed.config.content as ConfigContent).ownerEntityId;
     this.writeImported(seed.config, seed.history);
@@ -131,7 +129,7 @@ export class MemoryAdapter implements StackAdapter {
    * Always a new store, holding only the `_config` record its seed carries;
    * `ownerEntityId` or `seed` is required so the mistake fails at compile time.
    */
-  static async open(opts: MemoryAdapterOpenOptions): Promise<MemoryAdapter> {
+  static async open(opts: DeepReadonly<MemoryAdapterOpenOptions>): Promise<MemoryAdapter> {
     return new MemoryAdapter(opts);
   }
 
@@ -785,7 +783,9 @@ export class IncapableMemoryAdapter extends MemoryAdapter {
     },
   };
 
-  static override async open(opts: MemoryAdapterOpenOptions): Promise<IncapableMemoryAdapter> {
+  static override async open(
+    opts: DeepReadonly<MemoryAdapterOpenOptions>,
+  ): Promise<IncapableMemoryAdapter> {
     return new IncapableMemoryAdapter(opts);
   }
 }
@@ -849,22 +849,59 @@ function matchesRelatedTo(
 
 // An object a call invokes rather than reads, passed as it is: borrowing
 // is about data. See docs/spec.md § Owned and borrowed lists.
-type Service = StackClient | StackRecordAdapter | StackBlobAdapter;
+type Depth = 0[];
 
-type Borrowed<A> = [A] extends [Service | Record<string, Service>] ? A : DeepReadonly<A>;
+/** The functions inside a value, found where `DeepReadonly` would reach. */
+type Callbacks<T, D extends Depth = []> = D['length'] extends 4
+  ? never
+  : T extends (...args: never) => unknown
+    ? T
+    : T extends Opaque
+      ? never
+      : T extends readonly (infer E)[]
+        ? Callbacks<E, [...D, 0]>
+        : T extends object
+          ? { [K in keyof T]-?: Callbacks<NonNullable<T[K]>, [...D, 0]> }[keyof T]
+          : never;
 
+type AllBorrow<U> = false extends (U extends unknown ? Borrows<U> : never) ? false : true;
+
+/**
+ * Whether `F` accepts each argument as `DeepReadonly` gives it, and
+ * every callback it is handed borrows in turn: the caller lends what it
+ * passes, and so does whatever calls the callback back.
+ */
 type Borrows<F> = F extends (...args: infer A) => unknown
-  ? { -readonly [I in keyof A]: Borrowed<A[I]> } extends A
-    ? true
+  ? { -readonly [I in keyof A]: DeepReadonly<A[I]> } extends A
+    ? AllBorrow<Callbacks<A[number]>>
     : false
   : true;
 
 /**
  * The members of `I` that take an argument they do not borrow: `never` when
- * every method of an interface, class or module accepts its arguments'
- * readonly forms. For a type test pinning a boundary to the rule in
- * docs/spec.md § Owned and borrowed lists.
+ * every method of an interface or object does. For a type test pinning a
+ * boundary to the rule in docs/spec.md § Owned and borrowed lists.
  */
 export type Lenders<I> = {
   [K in keyof I]-?: Borrows<NonNullable<I[K]>> extends true ? never : K;
 }[keyof I];
+
+/**
+ * Every export of module `M` that takes an argument it does not borrow:
+ * a function (`f`), a constructor (`new C`), a static or object member
+ * (`C.m`), or a method of a class's instances (`C#m`).
+ */
+export type ModuleLenders<M> = {
+  [K in keyof M & string]:
+    | (Borrows<M[K]> extends true ? never : K)
+    | (M[K] extends object
+        ? M[K] extends DeepReadonly<unknown[]>
+          ? never
+          : `${K}.${Lenders<Omit<M[K], keyof ErrorConstructor>> & string}`
+        : never)
+    | (M[K] extends abstract new (...args: infer A) => infer R
+        ?
+            | (Borrows<(...args: A) => void> extends true ? never : `new ${K}`)
+            | `${K}#${Lenders<R> & string}`
+        : never);
+}[keyof M & string];

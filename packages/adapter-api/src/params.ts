@@ -20,7 +20,11 @@ export const withParams = (path: string, params: URLSearchParams): string => {
  * A filter field naming one value or many travels as repeats of a single
  * parameter, so the server reads one shape either way.
  */
-const appendEach = (p: URLSearchParams, name: string, value: string | readonly string[]): void => {
+const appendEach = (
+  p: URLSearchParams,
+  name: string,
+  value: string | DeepReadonly<string[]>,
+): void => {
   for (const v of filterValues(value)) p.append(name, v);
 };
 

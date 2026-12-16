@@ -89,7 +89,7 @@ export function combineAdapters(parts: {
     ...(parts.record.subscribeChanges && {
       subscribeChanges: (
         opts: DeepReadonly<SubscribeOptions>,
-        handler: (change: RecordChange) => void,
+        handler: (change: DeepReadonly<RecordChange>) => void,
       ) => parts.record.subscribeChanges!(opts, handler),
     }),
 

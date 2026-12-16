@@ -44,6 +44,7 @@ import type {
   GrantContent,
   GrantGrantee,
   QueryResult,
+  DeepReadonly,
   RecordChange,
   RecordFilter,
   RelationshipTarget,
@@ -5342,7 +5343,7 @@ describe('Stack.setAccess', () => {
   });
 
   test('re-ordering the set is a no-op: no journal entry, no event', async () => {
-    const seen: RecordChange[] = [];
+    const seen: DeepReadonly<RecordChange>[] = [];
     const entity = { kind: 'entity', entityId: 'entity-abc' } as const;
     const record = await stack.create(
       NOTE_V1,
@@ -8613,7 +8614,7 @@ describe('Stack — each write verb moves one aspect', () => {
   });
 
   test('a write the record already satisfies writes nothing', async () => {
-    const seen: RecordChange[] = [];
+    const seen: DeepReadonly<RecordChange>[] = [];
     await stack.subscribe((c) => seen.push(c));
     for (const same of [
       await stack.patchContent(note.id, { text: 'hello' }),
@@ -8653,7 +8654,7 @@ describe('Stack — each write verb moves one aspect', () => {
     await stack.editAssociations(note.id, [
       { op: 'add', association: { kind: 'tag', label: 'old' } },
     ]);
-    const seen: RecordChange[] = [];
+    const seen: DeepReadonly<RecordChange>[] = [];
     await stack.subscribe((c) => seen.push(c));
 
     const swapped = await stack.setAssociations(note.id, [{ kind: 'tag', label: 'new' }]);
@@ -8663,7 +8664,7 @@ describe('Stack — each write verb moves one aspect', () => {
   });
 
   test('an unlist is kind removed', async () => {
-    const seen: RecordChange[] = [];
+    const seen: DeepReadonly<RecordChange>[] = [];
     await stack.subscribe((c) => seen.push(c), { filter: { includeUnlisted: true } });
     await stack.setUnlisted(note.id, true);
 
@@ -8673,7 +8674,7 @@ describe('Stack — each write verb moves one aspect', () => {
 
   test('a move to the root still reaches the origin container', async () => {
     await stack.setParent(note.id, box.id);
-    const seen: RecordChange[] = [];
+    const seen: DeepReadonly<RecordChange>[] = [];
     await stack.subscribe((c) => seen.push(c), { filter: { parentId: box.id } });
 
     await stack.setParent(note.id, null);

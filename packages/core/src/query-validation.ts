@@ -456,7 +456,7 @@ export function assertFamilyId(baseId: unknown, surface: string): void {
  * say nothing. See docs/spec/data-model.md § Filter.
  */
 export function assertValidBaseIdFilter(
-  filter: { baseId?: string | readonly string[] } | undefined,
+  filter: { baseId?: string | DeepReadonly<string[]> } | undefined,
 ): void {
   if (filter?.baseId === undefined) return;
   const errors = filterValues(filter.baseId)

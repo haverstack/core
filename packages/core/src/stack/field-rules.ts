@@ -51,7 +51,7 @@ export const bindingFieldsOf = (family: string): ('did' | 'appId')[] =>
   bindingsOf(family).map(({ field }) => field);
 
 /** The immutable fields that are not bindings. */
-const FIXED_FIELDS: ReadonlyMap<string, readonly string[]> = new Map([
+const FIXED_FIELDS: ReadonlyMap<string, DeepReadonly<string[]>> = new Map([
   [SYSTEM_TYPES.CONFIG, ['ownerEntityId']],
   [SYSTEM_TYPES.ATTACHMENT, ['fileId', 'mimeType', 'size']],
 ]);

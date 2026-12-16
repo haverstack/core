@@ -8,7 +8,12 @@ import { describe, test, expect, beforeEach, vi } from 'vitest';
 import { Stack } from '../src/stack/stack.js';
 import { StackBadRequestError, ScopeUnavailableError } from '../src/errors.js';
 import { MemoryAdapter, type MemoryAdapterOpenOptions } from '../src/testing.js';
-import type { RecordChange, StoreWriters, SubscribeOptions } from '../src/types/index.js';
+import type {
+  DeepReadonly,
+  RecordChange,
+  StoreWriters,
+  SubscribeOptions,
+} from '../src/types/index.js';
 
 const NOTE = 'com.example.test/note@1';
 const OWNER = 'owner-123';
@@ -28,7 +33,7 @@ class RelayingMemoryAdapter extends MemoryAdapter {
 
   readonly relays: {
     opts: SubscribeOptions;
-    push: (change: RecordChange) => void;
+    push: (change: DeepReadonly<RecordChange>) => void;
     stopped: boolean;
   }[] = [];
 
@@ -37,7 +42,7 @@ class RelayingMemoryAdapter extends MemoryAdapter {
 
   async subscribeChanges(
     opts: SubscribeOptions,
-    handler: (change: RecordChange) => void,
+    handler: (change: DeepReadonly<RecordChange>) => void,
   ): Promise<() => void> {
     if (this.refuseWith) throw this.refuseWith;
     const relay = { opts, push: handler, stopped: false };
@@ -87,7 +92,7 @@ describe('a stack whose adapter relays', () => {
   });
 
   test('delivers a relayed frame to the subscriber that opened it', async () => {
-    const seen: RecordChange[] = [];
+    const seen: DeepReadonly<RecordChange>[] = [];
     await stack.subscribe((c) => void seen.push(c));
 
     adapter.relays[0]!.push(remoteChange());
@@ -100,7 +105,7 @@ describe('a stack whose adapter relays', () => {
   // that here would need fields the envelope deliberately omits, and on a
   // purge there is nothing left to derive from at all.
   test('delivers a relayed frame without re-applying the filter locally', async () => {
-    const seen: RecordChange[] = [];
+    const seen: DeepReadonly<RecordChange>[] = [];
     await stack.subscribe((c) => void seen.push(c), { filter: { typeId: NOTE } });
 
     adapter.relays[0]!.push(remoteChange({ typeId: 'com.example.test/other@1' }));
@@ -109,7 +114,7 @@ describe('a stack whose adapter relays', () => {
   });
 
   test('delivers a relayed purge, which carries no record to check', async () => {
-    const seen: RecordChange[] = [];
+    const seen: DeepReadonly<RecordChange>[] = [];
     await stack.subscribe((c) => void seen.push(c), { filter: { typeId: NOTE } });
 
     adapter.relays[0]!.push(
@@ -145,7 +150,7 @@ describe('a stack whose adapter relays', () => {
   });
 
   test('still emits local writes, so a subscriber sees its own', async () => {
-    const seen: RecordChange[] = [];
+    const seen: DeepReadonly<RecordChange>[] = [];
     await stack.subscribe((c) => void seen.push(c), { filter: { typeId: NOTE } });
 
     await stack.create(NOTE, { text: 'written here' });
@@ -155,7 +160,7 @@ describe('a stack whose adapter relays', () => {
   });
 
   test('stops the relay and the local stream on unsubscribe', async () => {
-    const seen: RecordChange[] = [];
+    const seen: DeepReadonly<RecordChange>[] = [];
     const unsubscribe = await stack.subscribe((c) => void seen.push(c));
 
     unsubscribe();
@@ -170,7 +175,7 @@ describe('a stack whose adapter relays', () => {
   // holds no unsubscribe function to clean up with.
   test('registers nothing locally when the relay refuses to open', async () => {
     adapter.refuseWith = new Error('no feed here');
-    const seen: RecordChange[] = [];
+    const seen: DeepReadonly<RecordChange>[] = [];
 
     await expect(stack.subscribe((c) => void seen.push(c))).rejects.toThrow('no feed here');
     await stack.create(NOTE, { text: 'after the failure' });
@@ -201,7 +206,7 @@ describe('a stack whose adapter relays', () => {
   // The refusal precedes the local half, so a rejected subscribe() leaves
   // nothing registered — the caller holds no unsubscribe to clean up with.
   test('registers nothing locally when it refuses a cursor', async () => {
-    const seen: RecordChange[] = [];
+    const seen: DeepReadonly<RecordChange>[] = [];
 
     await expect(stack.subscribe((c) => void seen.push(c), { since: '' })).rejects.toBeInstanceOf(
       StackBadRequestError,

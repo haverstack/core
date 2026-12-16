@@ -2,7 +2,7 @@ import { describe, test, expect, beforeEach } from 'vitest';
 import { Stack } from '../src/stack/stack.js';
 import { MemoryAdapter } from '../src/testing.js';
 import { migration, typeHandle } from '../src/type-handle.js';
-import type { RecordChange, StackRecord } from '../src/types/index.js';
+import type { DeepReadonly, RecordChange, StackRecord } from '../src/types/index.js';
 
 const fam = (typeId: string): string => typeId.split('@')[0]!;
 const NOTE = 'com.example.test/note@1';
@@ -18,8 +18,8 @@ let stack: Stack;
 
 /** Collects everything a subscription receives, in delivery order. */
 const collector = () => {
-  const seen: RecordChange[] = [];
-  return { seen, handler: (change: RecordChange) => void seen.push(change) };
+  const seen: DeepReadonly<RecordChange>[] = [];
+  return { seen, handler: (change: DeepReadonly<RecordChange>) => void seen.push(change) };
 };
 
 beforeEach(async () => {

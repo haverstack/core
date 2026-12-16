@@ -30,6 +30,12 @@ import type { FileId } from '@haverstack/core';
 import { FILE_ID_RE, trackWrites, assertFileId } from '@haverstack/core/adapter';
 import type { StackBlobAdapter, BlobInfo, BlobsQuery } from '@haverstack/core/adapter';
 
+declare module '@haverstack/core' {
+  interface Opaques {
+    s3Client: S3Client;
+  }
+}
+
 export type S3BlobAdapterOptions = {
   /** Bucket to store blobs in. */
   bucket: string;

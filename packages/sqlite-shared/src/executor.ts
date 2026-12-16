@@ -10,15 +10,17 @@
  * in-process without yielding, and an async interface would force the
  * shared logic's transaction sequences to interleave.
  */
+
+import type { DeepReadonly } from '@haverstack/core';
 export interface SqlExecutor {
   /** Run DDL, pragmas, or any statement(s) with no bound params and no results needed. */
   exec(sql: string): void;
   /** Run a single parameterized statement. Returns the number of rows affected (INSERT/UPDATE/DELETE). */
-  run(sql: string, params?: readonly unknown[]): number;
+  run(sql: string, params?: DeepReadonly<unknown[]>): number;
   /** Run a parameterized statement and return the first result row, or undefined. */
-  get<T = Record<string, unknown>>(sql: string, params?: readonly unknown[]): T | undefined;
+  get<T = Record<string, unknown>>(sql: string, params?: DeepReadonly<unknown[]>): T | undefined;
   /** Run a parameterized statement and return all result rows. */
-  all<T = Record<string, unknown>>(sql: string, params?: readonly unknown[]): T[];
+  all<T = Record<string, unknown>>(sql: string, params?: DeepReadonly<unknown[]>): T[];
   /**
    * Run `fn` atomically: every statement it issues commits, or none do if it
    * throws. A callback rather than BEGIN/COMMIT text because some engines

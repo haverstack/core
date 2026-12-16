@@ -320,7 +320,7 @@ export interface StackClient {
     opts?: CollectAttachmentGarbageOptions,
   ): Promise<CollectAttachmentGarbageResult>;
   subscribe(
-    handler: (change: RecordChange) => void,
+    handler: (change: DeepReadonly<RecordChange>) => void,
     opts?: DeepReadonly<SubscribeOptions>,
   ): Promise<Unsubscribe>;
   /**

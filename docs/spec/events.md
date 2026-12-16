@@ -160,7 +160,7 @@ There is no `previous`. Prior state is already a first-class, addressable thing:
 - **A throwing handler cannot fail the write**, because there is nothing left to fail. The error goes to the subscription's `onError`; with no `onError` it is rethrown asynchronously so that it surfaces as an unhandled error rather than vanishing. It never reaches the caller of `create()`/`patchContent()`.
 - **Handlers are invoked after the adapter write resolves and before the mutating method's promise settles.** So `await stack.patchContent(...)` guarantees subscribers have been _notified_, and guarantees nothing about work they deferred.
 
-**An `async` handler is permitted; it is simply not awaited.** The handler type is `(change: RecordChange) => void`, and a `void` return means the value is ignored, not that the function must be synchronous. Passing an `async` function is the normal way to defer work: it runs to its first `await`, yields, and the emitter moves on. What it does not buy is ordering or completion.
+**An `async` handler is permitted; it is simply not awaited.** The handler type is `(change: DeepReadonly<RecordChange>) => void`, and a `void` return means the value is ignored, not that the function must be synchronous. Passing an `async` function is the normal way to defer work: it runs to its first `await`, yields, and the emitter moves on. What it does not buy is ordering or completion.
 
 **What "never delays a write" does and does not promise.** It is a guarantee about the emitter: no handler's returned promise is awaited, so a subscriber cannot extend a write by deferring work. It is not a guarantee against a handler's _synchronous_ body. Handlers run inline on the caller's thread, and a record adapter backed by `node:sqlite` has just run its write synchronously on that same thread ([Adapters § SQLite-backed adapters](./adapters.md#sqlite-backed-adapters)), so a handler doing heavy synchronous work extends that occupied window. Handlers should return promptly and defer anything substantial.
 
@@ -178,7 +178,7 @@ The one adapter-side hook is the inverse direction:
 // StackRecordAdapter, optional
 subscribeChanges?(
   opts: SubscribeOptions, // as below — Stack forwards every key
-  handler: (change: RecordChange) => void,
+  handler: (change: DeepReadonly<RecordChange>) => void,
 ): Promise<Unsubscribe>; // Unsubscribe = () => void, as below
 ```
 
@@ -222,7 +222,10 @@ type ChangeFilter = Pick<
 };
 
 interface StackClient {
-  subscribe(handler: (change: RecordChange) => void, opts?: SubscribeOptions): Promise<Unsubscribe>;
+  subscribe(
+    handler: (change: DeepReadonly<RecordChange>) => void,
+    opts?: SubscribeOptions,
+  ): Promise<Unsubscribe>;
 }
 ```
 

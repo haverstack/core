@@ -18,6 +18,31 @@
  * blob-adapter-disk and blob-adapter-s3, all under @haverstack/.
  */
 
+import type { StackClient } from './stack/client.js';
+import type { ChangeEmitter } from './stack/changes.js';
+import type { MigrationRegistry } from './stack/migrations.js';
+import type { StackBlobAdapter, StackRecordAdapter } from './types/index.js';
+
+/**
+ * The values that are not data: ones a holder calls or keeps whole rather
+ * than reads into. `DeepReadonly` passes them through and `own()` keeps
+ * them as they are. A package that takes another such type across its
+ * boundary adds it in a `declare module '@haverstack/core'` block, which
+ * merges only into a declaration in this file. See docs/spec.md § Owned
+ * and borrowed lists.
+ */
+export interface Opaques {
+  function: (...args: never) => unknown;
+  date: Date;
+  bytes: Uint8Array;
+  key: CryptoKey;
+  client: StackClient;
+  recordAdapter: StackRecordAdapter;
+  blobAdapter: StackBlobAdapter;
+  changeEmitter: ChangeEmitter;
+  migrationRegistry: MigrationRegistry;
+}
+
 // Core class and client interface
 export { Stack } from './stack/stack.js';
 export { ScopedStack } from './scoped-stack/scoped-stack.js';

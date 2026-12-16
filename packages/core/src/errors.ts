@@ -20,7 +20,14 @@
 import { baseIdOf, parseTypeId } from './schema.js';
 import type { SchemaDriftViolation } from './schema.js';
 import type { ValidationError } from './validate.js';
-import type { EntityId, MissingCapability, StackRecord, TypeId } from './types/index.js';
+import type {
+  DeepReadonly,
+  EntityId,
+  MissingCapability,
+  StackRecord,
+  TypeId,
+} from './types/index.js';
+import { own } from './own.js';
 
 /**
  * The wire-protocol discriminator vocabulary, one code per Stack-domain
@@ -63,12 +70,12 @@ export const SCHEMA_INVALID = 'Schema validation failed';
 export class StackValidationError extends StackError {
   static readonly code = 'validation' as const;
   override readonly code = StackValidationError.code;
-  constructor(
-    public readonly errors: ValidationError[],
-    header: string = CONTENT_INVALID,
-  ) {
+  readonly errors: ValidationError[];
+
+  constructor(errors: DeepReadonly<ValidationError[]>, header: string = CONTENT_INVALID) {
     super(`${header}:\n` + errors.map((e) => `  ${e.path}: ${e.message}`).join('\n'));
     this.name = 'StackValidationError';
+    this.errors = own<ValidationError[]>(errors);
   }
 }
 
@@ -273,9 +280,11 @@ export class StackTimeoutError extends StackError {
 export class StackSchemaDriftError extends StackError {
   static readonly code = 'schema_drift' as const;
   override readonly code = StackSchemaDriftError.code;
+  readonly violations: SchemaDriftViolation[];
+
   constructor(
     public readonly typeId: TypeId,
-    public readonly violations: SchemaDriftViolation[],
+    violations: DeepReadonly<SchemaDriftViolation[]>,
   ) {
     super(
       `Schema drift detected for type "${typeId}": the stored schema and the new definition ` +
@@ -284,6 +293,7 @@ export class StackSchemaDriftError extends StackError {
         violations.map((v) => `  ${v.path || '(root)'}: ${v.message}`).join('\n'),
     );
     this.name = 'StackSchemaDriftError';
+    this.violations = own<SchemaDriftViolation[]>(violations);
   }
 }
 

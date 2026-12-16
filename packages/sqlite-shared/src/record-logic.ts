@@ -1051,7 +1051,7 @@ export class SharedSqlRecordLogic {
    */
   private elementsByRecord<T>(
     table: 'associations' | 'permissions',
-    ids: readonly string[],
+    ids: DeepReadonly<string[]>,
     map: (row: Record<string, unknown>) => T,
   ): Map<string, T[]> {
     const byRecord = new Map<string, T[]>();

@@ -1,5 +1,5 @@
 import { FormatMismatchError, OwnerMismatchError, newStoreSeed } from '@haverstack/core/adapter';
-import type { ConfigContent } from '@haverstack/core';
+import type { ConfigContent, DeepReadonly } from '@haverstack/core';
 import type { StoreSeed } from '@haverstack/core/adapter';
 import type { SqlExecutor } from './executor.js';
 import { SharedSqlRecordLogic } from './record-logic.js';
@@ -33,7 +33,7 @@ export const missingStoreError = (where: string): Error =>
  * written as importRecord() writes any Record. Only valid on a database
  * readStoredConfig() found missing.
  */
-export const writeNewStore = (exec: SqlExecutor, seed: StoreSeed): ConfigContent => {
+export const writeNewStore = (exec: SqlExecutor, seed: DeepReadonly<StoreSeed>): ConfigContent => {
   exec.transaction(() => {
     exec.exec(RECORD_SCHEMA_SQL);
     exec.exec(FTS5_SCHEMA_SQL);
@@ -79,7 +79,7 @@ export type OpenStoreOptions = {
  */
 export const openStore = async (
   exec: SqlExecutor,
-  opts: OpenStoreOptions,
+  opts: DeepReadonly<OpenStoreOptions>,
 ): Promise<ConfigContent> => {
   const stored = readStoredConfig(exec, opts.where);
   if (!stored && opts.mode === 'never') throw missingStoreError(opts.where);

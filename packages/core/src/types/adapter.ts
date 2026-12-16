@@ -340,7 +340,7 @@ export interface StackRecordAdapter {
    */
   subscribeChanges?(
     opts: DeepReadonly<SubscribeOptions>,
-    handler: (change: RecordChange) => void,
+    handler: (change: DeepReadonly<RecordChange>) => void,
   ): Promise<Unsubscribe>;
 
   /**

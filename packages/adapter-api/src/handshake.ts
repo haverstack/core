@@ -7,6 +7,7 @@
 
 import { buildAuthChallengePayload, base64urlEncode } from '@haverstack/core/wire';
 import type { DidCredential } from '@haverstack/core/wire';
+import type { DeepReadonly } from '@haverstack/core';
 import { isWireAuthError, isRetryableAuthError } from '@haverstack/wire-types';
 import type { WireAuthChallengeResponse, WireAuthTokenResponse } from '@haverstack/wire-types';
 import { APIAdapterError, APIAdapterHandshakeError } from './errors.js';
@@ -36,7 +37,7 @@ const handshakeError = async (res: Response, path: string): Promise<Error> => {
  */
 export const performHandshake = async (
   baseUrl: string,
-  credential: DidCredential,
+  credential: DeepReadonly<DidCredential>,
   allowRetry = true,
 ): Promise<WireAuthTokenResponse> => {
   const post = (path: string, body: unknown): Promise<Response> =>

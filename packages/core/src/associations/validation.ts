@@ -41,17 +41,17 @@ const TARGET_KINDS = new Set(['record', 'entity', 'external']);
  * holds the list to the type: a field added to the arm fails to compile
  * here until it is listed.
  */
-const keysOf = <T>(keys: Record<keyof T, true>): readonly string[] => Object.keys(keys);
+const keysOf = <T>(keys: Record<keyof T, true>): DeepReadonly<string[]> => Object.keys(keys);
 
 /** Every key each relationship target arm defines. */
-export const TARGET_KEYS: Record<RelationshipTarget['kind'], readonly string[]> = {
+export const TARGET_KEYS: Record<RelationshipTarget['kind'], DeepReadonly<string[]>> = {
   record: keysOf<RecordTarget>({ kind: true, recordId: true, stackUrl: true }),
   entity: keysOf<EntityTarget>({ kind: true, entityId: true }),
   external: keysOf<ExternalTarget>({ kind: true, ns: true, id: true }),
 };
 
 /** Every key each association kind defines. */
-const ASSOCIATION_KEYS: Record<Association['kind'], readonly string[]> = {
+const ASSOCIATION_KEYS: Record<Association['kind'], DeepReadonly<string[]>> = {
   tag: keysOf<TagAssociation>({ kind: true, label: true }),
   attachment: keysOf<AttachmentAssociation>({
     kind: true,
@@ -65,7 +65,7 @@ const ASSOCIATION_KEYS: Record<Association['kind'], readonly string[]> = {
 };
 
 /** Every key each grantee arm defines, the default tier included. */
-export const GRANTEE_KEYS: Record<GrantGrantee['kind'], readonly string[]> = {
+export const GRANTEE_KEYS: Record<GrantGrantee['kind'], DeepReadonly<string[]>> = {
   entity: keysOf<Extract<Grantee, { kind: 'entity' }>>({ kind: true, entityId: true }),
   group: keysOf<Extract<Grantee, { kind: 'group' }>>({ kind: true, groupId: true, role: true }),
   authenticated: keysOf<Extract<GrantGrantee, { kind: 'authenticated' }>>({ kind: true }),
@@ -77,12 +77,12 @@ export const GRANTEE_KEYS: Record<GrantGrantee['kind'], readonly string[]> = {
  * columns for, so the rest would answer 200 and then vanish.
  * See docs/spec/data-model.md § Associations.
  */
-export function unknownKeys(value: object, keys: readonly string[]): string[] {
+export function unknownKeys(value: object, keys: DeepReadonly<string[]>): string[] {
   return Object.keys(value).filter((key) => !keys.includes(key));
 }
 
 /** unknownKeys() as a refusal. 400, not 422: the key addresses nothing. */
-export function assertKnownKeys(value: object, keys: readonly string[], path: string): void {
+export function assertKnownKeys(value: object, keys: DeepReadonly<string[]>, path: string): void {
   const unknown = unknownKeys(value, keys);
   if (unknown.length > 0)
     throw new StackBadRequestError(
