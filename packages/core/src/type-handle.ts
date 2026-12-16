@@ -100,11 +100,11 @@ export type StoredContentOf<S extends DeepReadonly<TypeSchema>> = StoredContent<
  * § Type handles.
  */
 export type TypeHandle<S extends DeepReadonly<TypeSchema> = DeepReadonly<TypeSchema>> = {
-  readonly id: TypeId;
-  readonly baseId: BaseId;
-  readonly name: string;
-  readonly schema: S;
-  readonly migratesFrom?: TypeId;
+  id: TypeId;
+  baseId: BaseId;
+  name: string;
+  schema: S;
+  migratesFrom?: TypeId;
 };
 
 /**

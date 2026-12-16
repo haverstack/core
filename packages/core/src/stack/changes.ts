@@ -182,7 +182,7 @@ export abstract class Subscription {
   }
 
   protected reportError(err: unknown): void {
-    reportError(err, this.opts);
+    reportError(err, this.opts.onError);
   }
 }
 
@@ -193,10 +193,10 @@ export abstract class Subscription {
  * surfacing as an unhandled error rather than vanishing.
  * See docs/spec/events.md § Handlers.
  */
-function reportError(err: unknown, opts: DeepReadonly<SubscribeOptions>): void {
-  if (opts.onError) {
+function reportError(err: unknown, onError: SubscribeOptions['onError']): void {
+  if (onError) {
     try {
-      opts.onError(err);
+      onError(err);
     } catch {
       // An onError that throws has nowhere left to report to.
     }
@@ -218,7 +218,7 @@ export class RelayDelivery {
 
   constructor(
     private readonly handler: (change: RecordChange) => void,
-    private readonly opts: DeepReadonly<SubscribeOptions>,
+    private readonly onError: SubscribeOptions['onError'],
   ) {}
 
   deliver(change: RecordChange): void {
@@ -226,7 +226,7 @@ export class RelayDelivery {
     try {
       this.handler(change);
     } catch (err) {
-      reportError(err, this.opts);
+      reportError(err, this.onError);
     }
   }
 

@@ -207,7 +207,7 @@ export interface Collection<C> {
   query(query?: DeepReadonly<CollectionQuery<C>>): Promise<CollectionPage<C>>;
   subscribe(
     handler: (change: CollectionChange<C>) => void,
-    opts?: CollectionSubscribeOptions,
+    opts?: DeepReadonly<CollectionSubscribeOptions>,
   ): Promise<Unsubscribe>;
   create(
     content: DeepReadonly<C>,

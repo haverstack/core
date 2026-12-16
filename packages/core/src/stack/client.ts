@@ -242,7 +242,7 @@ export interface StackClient {
    */
   patchContent(
     id: RecordId,
-    patch: Record<string, unknown | null>,
+    patch: DeepReadonly<Record<string, unknown | null>>,
     opts?: IfVersionOptions,
   ): Promise<StackRecord>;
   /**
@@ -307,7 +307,7 @@ export interface StackClient {
   commitMigration(
     id: RecordId,
     toTypeId: TypeId,
-    content: Record<string, unknown>,
+    content: DeepReadonly<Record<string, unknown>>,
     opts?: IfVersionOptions,
   ): Promise<StackRecord>;
   getAttachment(fileId: FileId): Promise<Uint8Array>;

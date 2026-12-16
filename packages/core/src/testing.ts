@@ -11,9 +11,12 @@
 
 import { filterValues } from './filter-values.js';
 import { own } from './own.js';
+import type { StackClient } from './stack/client.js';
 import type {
   DeepReadonly,
   StackAdapter,
+  StackBlobAdapter,
+  StackRecordAdapter,
   StackRecord,
   StackType,
   TypeId,
@@ -68,7 +71,9 @@ import { applyAssociationEdits, sameAssociationSet } from './associations/identi
 
 // An `undefined` field is a field the record does not have; storing the key
 // would make `'u' in content` differ from adapters that serialize to JSON.
-const withoutUndefined = (content: Record<string, unknown>): Record<string, unknown> =>
+const withoutUndefined = (
+  content: DeepReadonly<Record<string, unknown>>,
+): DeepReadonly<Record<string, unknown>> =>
   Object.fromEntries(Object.entries(content).filter(([, v]) => v !== undefined));
 
 /** A fresh store's `_config`, or the seed a copy creates it from — never both. */
@@ -139,7 +144,7 @@ export class MemoryAdapter implements StackAdapter {
     this.records.set(record.id, stored);
     this.order.push(record.id);
     this.appendJournal(record.id, opts.journal, stored);
-    return stored;
+    return own<StackRecord>(stored);
   }
 
   async importRecord(record: DeepReadonly<StackRecord>, history: DeepReadonly<RecordHistory>) {
@@ -167,11 +172,12 @@ export class MemoryAdapter implements StackAdapter {
       record.id,
       own<RecordJournalEntry[]>(history.journal).sort((a, b) => a.seq - b.seq),
     );
-    return stored;
+    return own<StackRecord>(stored);
   }
 
   async getRecord(id: string) {
-    return this.records.get(id) ?? null;
+    const record = this.records.get(id);
+    return record ? own<StackRecord>(record) : null;
   }
 
   /**
@@ -216,12 +222,14 @@ export class MemoryAdapter implements StackAdapter {
 
   async patchContent(
     id: string,
-    patch: Record<string, unknown | null>,
+    patch: DeepReadonly<Record<string, unknown | null>>,
     opts: DeepReadonly<MutateOptions> = {},
   ) {
     const existing = this.requireForWrite(id, opts.ifVersion);
     if (opts.snapshot) this.snapshotBeforeMutation(id, opts.snapshot);
-    const content = withoutUndefined(applyMergePatch(existing.content, patch));
+    const content = own<Record<string, unknown>>(
+      withoutUndefined(applyMergePatch(existing.content, patch)),
+    );
     return this.store(id, this.bump({ ...existing, content }, opts), opts.journal);
   }
 
@@ -247,7 +255,7 @@ export class MemoryAdapter implements StackAdapter {
   ) {
     this.records.set(id, record);
     this.appendJournal(id, journal, record);
-    return record;
+    return own<StackRecord>(record);
   }
 
   // An optional native field is destructured out and re-added only when
@@ -338,13 +346,13 @@ export class MemoryAdapter implements StackAdapter {
       // to leave nothing of.
       this.versions.delete(id);
       this.journals.delete(id);
-      return record;
+      return own<StackRecord>(record);
     }
     if (opts.snapshot) this.snapshotBeforeMutation(id, opts.snapshot);
     const deleted = this.bump({ ...record, deletedAt: new Date() }, opts);
     this.records.set(id, deleted);
     this.appendJournal(id, opts.journal, deleted);
-    return deleted;
+    return own<StackRecord>(deleted);
   }
 
   async undeleteRecord(id: string, opts: DeepReadonly<MutateOptions> = {}) {
@@ -356,7 +364,7 @@ export class MemoryAdapter implements StackAdapter {
     const updated = this.bump(rest as StackRecord, opts);
     this.records.set(id, updated);
     this.appendJournal(id, opts.journal, updated);
-    return updated;
+    return own<StackRecord>(updated);
   }
 
   /** The cursor names the last record a page held, by its place in the order. */
@@ -474,7 +482,7 @@ export class MemoryAdapter implements StackAdapter {
         ? this.encodeCursor(query.sort, this.orderKey(last, query.sort))
         : null;
 
-    return { records: page, cursor };
+    return { records: own<StackRecord[]>(page), cursor };
   }
 
   /** The sort a cursor was minted under, as an opaque comparable descriptor. */
@@ -593,10 +601,11 @@ export class MemoryAdapter implements StackAdapter {
       query.beforeVersion === undefined
         ? newestFirst
         : newestFirst.filter((v) => v.version < query.beforeVersion!);
-    return query.limit === undefined ? before : before.slice(0, query.limit);
+    return own<RecordVersion[]>(query.limit === undefined ? before : before.slice(0, query.limit));
   }
   async getVersion(id: string, version: number) {
-    return (this.versions.get(id) ?? []).find((v) => v.version === version) ?? null;
+    const found = (this.versions.get(id) ?? []).find((v) => v.version === version);
+    return found ? own<RecordVersion>(found) : null;
   }
 
   /**
@@ -606,11 +615,11 @@ export class MemoryAdapter implements StackAdapter {
    * rejected loudly, except an orphan row at the record's current version,
    * which is overwritten so the interrupted write can finally complete.
    */
-  private snapshotBeforeMutation(id: string, version: RecordVersion): void {
+  private snapshotBeforeMutation(id: string, version: DeepReadonly<RecordVersion>): void {
     const existing = this.versions.get(id) ?? [];
     const collision = existing.some((v) => v.version === version.version);
     if (!collision) {
-      this.versions.set(id, [...existing, version]);
+      this.versions.set(id, [...existing, own<RecordVersion>(version)]);
       return;
     }
 
@@ -624,7 +633,7 @@ export class MemoryAdapter implements StackAdapter {
 
     this.versions.set(
       id,
-      existing.map((v) => (v.version === version.version ? version : v)),
+      existing.map((v) => (v.version === version.version ? own<RecordVersion>(version) : v)),
     );
   }
 
@@ -641,13 +650,13 @@ export class MemoryAdapter implements StackAdapter {
     const updated = this.bump(merged, opts);
     this.records.set(id, updated);
     this.appendJournal(id, opts.journal, updated);
-    return updated;
+    return own<StackRecord>(updated);
   }
 
   async commitMigration(
     id: string,
     toTypeId: TypeId,
-    content: Record<string, unknown>,
+    content: DeepReadonly<Record<string, unknown>>,
     opts: DeepReadonly<MutateOptions> = {},
   ) {
     const record = this.records.get(id);
@@ -655,12 +664,16 @@ export class MemoryAdapter implements StackAdapter {
     this.checkExpectedVersion(record, opts.ifVersion);
     if (opts.snapshot) this.snapshotBeforeMutation(id, opts.snapshot);
     const updated = this.bump(
-      { ...record, typeId: toTypeId, content: withoutUndefined(content) },
+      {
+        ...record,
+        typeId: toTypeId,
+        content: own<Record<string, unknown>>(withoutUndefined(content)),
+      },
       opts,
     );
     this.records.set(id, updated);
     this.appendJournal(id, opts.journal, updated);
-    return updated;
+    return own<StackRecord>(updated);
   }
 
   /**
@@ -696,17 +709,20 @@ export class MemoryAdapter implements StackAdapter {
     if (!this.records.has(id)) throw new StackNotFoundError(`Record not found: "${id}"`);
     const log = this.journals.get(id) ?? [];
     const after = query.afterSeq === undefined ? log : log.filter((e) => e.seq > query.afterSeq!);
-    return query.limit === undefined ? after : after.slice(0, query.limit);
+    return own<RecordJournalEntry[]>(
+      query.limit === undefined ? after : after.slice(0, query.limit),
+    );
   }
 
   async saveType(type: DeepReadonly<StackType>) {
     this.types.set(type.id, own<StackType>(type));
   }
   async getType(id: TypeId) {
-    return this.types.get(id) ?? null;
+    const type = this.types.get(id);
+    return type ? own<StackType>(type) : null;
   }
   async listTypes() {
-    return [...this.types.values()];
+    return own<StackType[]>([...this.types.values()]);
   }
 
   /** Content-addressed, like the real adapters — needed so file-ref values (SHA-256 hex) validate. */
@@ -830,3 +846,25 @@ function matchesRelatedTo(
     return false;
   });
 }
+
+// An object a call invokes rather than reads, passed as it is: borrowing
+// is about data. See docs/spec.md § Owned and borrowed lists.
+type Service = StackClient | StackRecordAdapter | StackBlobAdapter;
+
+type Borrowed<A> = [A] extends [Service | Record<string, Service>] ? A : DeepReadonly<A>;
+
+type Borrows<F> = F extends (...args: infer A) => unknown
+  ? { -readonly [I in keyof A]: Borrowed<A[I]> } extends A
+    ? true
+    : false
+  : true;
+
+/**
+ * The members of `I` that take an argument they do not borrow: `never` when
+ * every method of an interface, class or module accepts its arguments'
+ * readonly forms. For a type test pinning a boundary to the rule in
+ * docs/spec.md § Owned and borrowed lists.
+ */
+export type Lenders<I> = {
+  [K in keyof I]-?: Borrows<NonNullable<I[K]>> extends true ? never : K;
+}[keyof I];

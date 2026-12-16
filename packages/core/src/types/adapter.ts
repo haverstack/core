@@ -198,7 +198,7 @@ export interface StackRecordAdapter {
    */
   patchContent(
     id: RecordId,
-    patch: Record<string, unknown | null>,
+    patch: DeepReadonly<Record<string, unknown | null>>,
     opts?: DeepReadonly<MutateOptions>,
   ): Promise<StackRecord>;
   /**
@@ -309,7 +309,7 @@ export interface StackRecordAdapter {
   commitMigration(
     id: RecordId,
     toTypeId: TypeId,
-    content: Record<string, unknown>,
+    content: DeepReadonly<Record<string, unknown>>,
     opts?: DeepReadonly<MutateOptions>,
   ): Promise<StackRecord>;
 

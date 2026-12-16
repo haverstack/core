@@ -411,7 +411,7 @@ export class SharedSqlRecordLogic {
    */
   async patchContent(
     id: string,
-    patch: Record<string, unknown | null>,
+    patch: DeepReadonly<Record<string, unknown | null>>,
     opts: DeepReadonly<MutateOptions> = {},
   ): Promise<StackRecord> {
     this.exec.transaction(() => {
@@ -551,7 +551,7 @@ export class SharedSqlRecordLogic {
   async commitMigration(
     id: string,
     toTypeId: TypeId,
-    content: Record<string, unknown>,
+    content: DeepReadonly<Record<string, unknown>>,
     opts: DeepReadonly<MutateOptions> = {},
   ): Promise<StackRecord> {
     this.exec.transaction(() => {

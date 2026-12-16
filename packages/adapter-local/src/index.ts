@@ -156,7 +156,7 @@ export class LocalAdapter implements StackAdapter {
 
   async patchContent(
     id: RecordId,
-    patch: Record<string, unknown | null>,
+    patch: DeepReadonly<Record<string, unknown | null>>,
     opts?: DeepReadonly<MutateOptions>,
   ): Promise<StackRecord> {
     return this.record.patchContent(id, patch, opts);
@@ -262,7 +262,7 @@ export class LocalAdapter implements StackAdapter {
   async commitMigration(
     id: RecordId,
     toTypeId: TypeId,
-    content: Record<string, unknown>,
+    content: DeepReadonly<Record<string, unknown>>,
     opts?: DeepReadonly<MutateOptions>,
   ): Promise<StackRecord> {
     return this.record.commitMigration(id, toTypeId, content, opts);

@@ -23,6 +23,7 @@
 import { describe, test, expect, beforeEach, afterEach } from 'vitest';
 import { SYSTEM_TYPES } from '@haverstack/core';
 import type {
+  DeepReadonly,
   AuthorityAssociation,
   DataAssociation,
   RecordFilter,
@@ -63,7 +64,9 @@ export interface RecordAdapterConformanceOptions {
   capabilities: StackCapabilities;
 }
 
-export function runRecordAdapterConformance(options: RecordAdapterConformanceOptions): void {
+export function runRecordAdapterConformance(
+  options: DeepReadonly<RecordAdapterConformanceOptions>,
+): void {
   const { name, open, close, capabilities } = options;
 
   describe(`record adapter conformance: ${name}`, () => {

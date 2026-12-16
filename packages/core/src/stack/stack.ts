@@ -232,8 +232,8 @@ function throwValidation(
  */
 function typedContentErrors(
   typeId: TypeId,
-  content: Record<string, unknown>,
-  schema: TypeSchema,
+  content: DeepReadonly<Record<string, unknown>>,
+  schema: DeepReadonly<TypeSchema>,
 ): ValidationError[] {
   return [
     ...validateContent(content, schema),
@@ -335,7 +335,7 @@ export class Stack implements StackClient {
     return { ...record.updatedBy, ...(record.appId !== undefined && { appId: record.appId }) };
   }
 
-  private async getTypeCached(id: TypeId): Promise<StackType | null> {
+  private async getTypeCached(id: TypeId): Promise<DeepReadonly<StackType> | null> {
     const cached = this.typeCache.get(id);
     if (cached) return cached;
     const type = await this.adapter.getType(id);
@@ -418,9 +418,9 @@ export class Stack implements StackClient {
    * every operation of the view, as verifyDelegationChain() does, not here.
    * See docs/spec/access-control.md § Signed delegations.
    */
-  asActor(session: Session): ScopedStack {
+  asActor(session: DeepReadonly<Session>): ScopedStack {
     const { subjectId, principalId = subjectId } = normalizeActor(session)!;
-    const chain = session.delegationChain;
+    const chain = session.delegationChain && own<Uint8Array[]>(session.delegationChain);
     return this.scope(
       principalId,
       subjectId,
@@ -562,7 +562,7 @@ export class Stack implements StackClient {
 
     if (existing) {
       if (existing.schemaHash === schemaHash) {
-        if (existing.name === name) return existing;
+        if (existing.name === name) return own<StackType>(existing);
         // else: name-only change — falls through to the write below,
         // schema/hash/createdAt all carried over unchanged.
       } else {
@@ -578,7 +578,6 @@ export class Stack implements StackClient {
       baseId: parsed.baseId,
       version: parsed.version,
       name,
-      // Cached and returned, so the Stack keeps its own copy.
       schema: own<TypeSchema>(schema),
       schemaHash,
       createdAt: existing?.createdAt ?? new Date(),
@@ -587,19 +586,20 @@ export class Stack implements StackClient {
 
     await this.adapter.saveType(type);
     this.typeCache.set(id, type);
-    return type;
+    return own<StackType>(type);
   }
 
   async getType(id: TypeId): Promise<StackType | null> {
     this.assertOpen();
-    return this.getTypeCached(id);
+    const type = await this.getTypeCached(id);
+    return type && own<StackType>(type);
   }
 
   /** Refreshes typeCache wholesale — the explicit way to see a rename made by another writer. */
   async listTypes(): Promise<StackType[]> {
     this.assertOpen();
     const types = await this.adapter.listTypes();
-    for (const type of types) this.typeCache.set(type.id, type);
+    for (const type of types) this.typeCache.set(type.id, own<StackType>(type));
     return types;
   }
 
@@ -847,7 +847,7 @@ export class Stack implements StackClient {
    */
   async patchContent(
     id: RecordId,
-    patch: Record<string, unknown | null>,
+    patch: DeepReadonly<Record<string, unknown | null>>,
     opts: IfVersionOptions & ActorOptions & ExpectationOptions = {},
   ): Promise<StackRecord> {
     this.assertOpen();
@@ -1379,7 +1379,7 @@ export class Stack implements StackClient {
   async commitMigration(
     id: RecordId,
     toTypeId: TypeId,
-    content: Record<string, unknown>,
+    content: DeepReadonly<Record<string, unknown>>,
     opts: IfVersionOptions & ActorOptions = {},
   ): Promise<StackRecord> {
     this.assertOpen();
@@ -1618,7 +1618,7 @@ export class Stack implements StackClient {
     opts: DeepReadonly<SubscribeOptions>,
   ): Promise<Unsubscribe | undefined> {
     if (!this.adapter.subscribeChanges) return undefined;
-    const delivery = new RelayDelivery(handler, opts);
+    const delivery = new RelayDelivery(handler, opts.onError);
     const stop = await this.adapter.subscribeChanges(
       {
         ...(opts.filter !== undefined && { filter: opts.filter }),

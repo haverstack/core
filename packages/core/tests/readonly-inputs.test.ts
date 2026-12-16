@@ -171,6 +171,13 @@ describe('a named shape is defined once, plain', () => {
 });
 
 describe('taking ownership', () => {
+  test('a store keeps its own copy of the content a patch hands it', async () => {
+    const shelves = ['to-read'];
+    await stack.patchContent(book.id, { shelves });
+    shelves.push('changed');
+    expect((await stack.get(book.id))!.content.shelves).toEqual(['to-read']);
+  });
+
   test('a subscription matches against its own copy of the filter', async () => {
     const kinds: ChangeKind[] = ['removed'];
     const seen: string[] = [];

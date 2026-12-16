@@ -118,7 +118,7 @@ export abstract class SharedSqlRecordAdapter implements StackRecordAdapter {
 
   patchContent(
     id: string,
-    patch: Record<string, unknown | null>,
+    patch: DeepReadonly<Record<string, unknown | null>>,
     opts?: DeepReadonly<MutateOptions>,
   ): Promise<StackRecord> {
     return this.record.patchContent(id, patch, opts);
@@ -162,7 +162,7 @@ export abstract class SharedSqlRecordAdapter implements StackRecordAdapter {
   commitMigration(
     id: string,
     toTypeId: TypeId,
-    content: Record<string, unknown>,
+    content: DeepReadonly<Record<string, unknown>>,
     opts?: DeepReadonly<MutateOptions>,
   ): Promise<StackRecord> {
     return this.record.commitMigration(id, toTypeId, content, opts);

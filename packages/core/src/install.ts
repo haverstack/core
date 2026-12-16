@@ -276,19 +276,11 @@ export function ownTypeIds(manifest: DeepReadonly<AppManifest>): TypeId[] {
 }
 
 /**
- * A deep-frozen copy of `manifest`, so an install applies what it planned
- * even if the caller's object changes mid-apply.
+ * The install's own copy of `manifest`, so it applies what it planned even
+ * if the caller's object changes mid-apply.
  */
-export function snapshotManifest(manifest: DeepReadonly<AppManifest>): DeepReadonly<AppManifest> {
-  return deepFreeze(own<AppManifest>(manifest));
-}
-
-function deepFreeze<T>(value: T): T {
-  if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
-    Object.freeze(value);
-    for (const v of Object.values(value)) deepFreeze(v);
-  }
-  return value;
+export function snapshotManifest(manifest: DeepReadonly<AppManifest>): AppManifest {
+  return own<AppManifest>(manifest);
 }
 
 /** Whether two requests ask for the same family and exactly the same actions. */
@@ -317,7 +309,7 @@ export function grantIsRequest(
  * answers such a request as already installed rather than queuing it.
  * See docs/spec/wire-format.md § Installs.
  */
-export function isPlanEmpty(plan: InstallPlan): boolean {
+export function isPlanEmpty(plan: DeepReadonly<InstallPlan>): boolean {
   return (
     plan.existing !== null &&
     !plan.existing.deletedAt &&

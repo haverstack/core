@@ -259,10 +259,7 @@ const inFamilies = (s: Statement, record: string, baseIds: readonly string[]): s
  * idx_permissions_element. Each element is a row naming its set and that
  * set's size; an empty set matches nothing.
  */
-const carriesPermissions = (
-  s: Statement,
-  sets: readonly DeepReadonly<AuthorityAssociation[]>[],
-): string => {
+const carriesPermissions = (s: Statement, sets: DeepReadonly<AuthorityAssociation[][]>): string => {
   const elements = rows(
     s,
     ['set_index', 'set_size', 'kind', 'label', 'grantee_kind', 'grantee_id', 'role'],

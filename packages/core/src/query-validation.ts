@@ -50,7 +50,7 @@ import type {
  */
 export function assertQueryCapabilities(
   query: DeepReadonly<AdapterQuery>,
-  capabilities: Pick<StackCapabilities, 'filter' | 'sort'>,
+  capabilities: DeepReadonly<Pick<StackCapabilities, 'filter' | 'sort'>>,
 ): void {
   assertFilterCapability(query.filter, capabilities);
   assertSortCapability(query.sort, capabilities);
@@ -58,7 +58,7 @@ export function assertQueryCapabilities(
 
 function assertFilterCapability(
   filter: DeepReadonly<RecordFilter> | undefined,
-  capabilities: Pick<StackCapabilities, 'filter'>,
+  capabilities: DeepReadonly<Pick<StackCapabilities, 'filter'>>,
 ): void {
   const { content: reach, contentPresent, contentByType, search } = capabilities.filter;
   if (filter?.search && !search) {
@@ -376,8 +376,8 @@ export function assertWindowInteger(value: number | undefined, label: string, mi
 }
 
 function assertSortCapability(
-  sort: AdapterSort,
-  capabilities: Pick<StackCapabilities, 'sort'>,
+  sort: DeepReadonly<AdapterSort>,
+  capabilities: DeepReadonly<Pick<StackCapabilities, 'sort'>>,
 ): void {
   if (sort.contentFieldByType !== undefined) {
     if (!capabilities.sort.contentFieldByType) {

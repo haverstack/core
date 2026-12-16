@@ -569,7 +569,7 @@ export class ScopedStack implements StackClient {
    */
   async patchContent(
     id: RecordId,
-    patch: Record<string, unknown | null>,
+    patch: DeepReadonly<Record<string, unknown | null>>,
     opts: IfVersionOptions & ExpectationOptions = {},
   ): Promise<StackRecord> {
     const snapshot = await this.#begin();
@@ -952,7 +952,7 @@ export class ScopedStack implements StackClient {
   async commitMigration(
     id: RecordId,
     toTypeId: TypeId,
-    content: Record<string, unknown>,
+    content: DeepReadonly<Record<string, unknown>>,
     opts: IfVersionOptions = {},
   ): Promise<StackRecord> {
     const snapshot = await this.#begin();

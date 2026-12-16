@@ -545,7 +545,7 @@ export class APIAdapter implements StackAdapter {
    */
   async patchContent(
     id: RecordId,
-    patch: Record<string, unknown | null>,
+    patch: DeepReadonly<Record<string, unknown | null>>,
     opts: IfVersionOptions = {},
   ): Promise<StackRecord> {
     return this.writeAspect('PATCH', id, 'content', patch, opts);
@@ -598,7 +598,7 @@ export class APIAdapter implements StackAdapter {
   async commitMigration(
     id: RecordId,
     toTypeId: TypeId,
-    content: Record<string, unknown>,
+    content: DeepReadonly<Record<string, unknown>>,
     opts: { ifVersion?: number } = {},
   ): Promise<StackRecord> {
     return this.requestRecord(

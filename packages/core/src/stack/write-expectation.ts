@@ -128,7 +128,7 @@ export type ExpectingClient = Omit<
 > & {
   patchContent(
     id: RecordId,
-    patch: Record<string, unknown | null>,
+    patch: DeepReadonly<Record<string, unknown | null>>,
     opts?: Expecting,
   ): Promise<StackRecord>;
   setParent(id: RecordId, parentId: RecordId | null, opts?: Expecting): Promise<StackRecord>;
