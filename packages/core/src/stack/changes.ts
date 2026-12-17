@@ -68,7 +68,10 @@ export type EmittedChange = {
  * `createdBy` filters on the author and `purged` frames stay filterable
  * without carrying either.
  */
-export function matchesFilter(emitted: EmittedChange, filter?: ChangeFilter): boolean {
+export function matchesFilter(
+  emitted: EmittedChange,
+  filter?: DeepReadonly<ChangeFilter>,
+): boolean {
   if (!passesUnlistedBoundary(emitted, filter?.includeUnlisted)) return false;
   if (!filter) return true;
   const { change, record } = emitted;
@@ -111,7 +114,8 @@ export function matchesFilter(emitted: EmittedChange, filter?: ChangeFilter): bo
   return true;
 }
 
-const asArray = <T>(value: T | T[]): T[] => (Array.isArray(value) ? value : [value]);
+const asArray = (value: string | readonly string[]): readonly string[] =>
+  typeof value === 'string' ? [value] : value;
 
 /**
  * Whether an emission passes the unlisted-enumeration boundary for one
@@ -148,14 +152,8 @@ export abstract class Subscription {
 
   constructor(
     protected readonly handler: (change: RecordChange) => void,
-    opts: DeepReadonly<SubscribeOptions>,
-  ) {
-    // Matched against for the subscription's life, so the filter is its own.
-    const { filter, ...rest } = opts;
-    this.opts = { ...rest, ...(filter && { filter: structuredClone(filter) as ChangeFilter }) };
-  }
-
-  protected readonly opts: SubscribeOptions;
+    protected readonly opts: DeepReadonly<SubscribeOptions>,
+  ) {}
 
   /** Called by the emitter for every change, filtered or not. */
   abstract accept(emission: EmittedChange): void;

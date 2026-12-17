@@ -6,17 +6,7 @@
  * either adapter knowing about the other.
  */
 
-import type {
-  Reach,
-  RecordChange,
-  RecordHistory,
-  StackRecord,
-  StackAdapter,
-  StackRecordAdapter,
-  StackBlobAdapter,
-  AdapterQuery,
-  SubscribeOptions,
-} from '../types/index.js';
+import type { StackAdapter, StackRecordAdapter, StackBlobAdapter } from '../types/index.js';
 import { combinedHead } from './head.js';
 
 /**
@@ -71,22 +61,21 @@ export function combineAdapters(parts: {
     // absent on the combined adapter, rather than silently becoming
     // "supported" via a wrapper that forwards to a missing method.
     ...(parts.record.deleteUnreferencedAttachmentRecords && {
-      deleteUnreferencedAttachmentRecords: (fileId: string, metadataBaseId: string) =>
-        parts.record.deleteUnreferencedAttachmentRecords!(fileId, metadataBaseId),
+      deleteUnreferencedAttachmentRecords: parts.record.deleteUnreferencedAttachmentRecords.bind(
+        parts.record,
+      ),
     }),
     ...(parts.record.importRecord && {
-      importRecord: (r: StackRecord, history: RecordHistory) =>
-        parts.record.importRecord!(r, history),
+      importRecord: parts.record.importRecord.bind(parts.record),
     }),
     ...(parts.record.queryReadable && {
-      queryReadable: (q: AdapterQuery, reach: Reach) => parts.record.queryReadable!(q, reach),
+      queryReadable: parts.record.queryReadable.bind(parts.record),
     }),
 
     // Forwarded on the same terms: dropping it would leave a shared record
     // backend's feed unread, and Stack would refuse to subscribe at all.
     ...(parts.record.subscribeChanges && {
-      subscribeChanges: (opts: SubscribeOptions, handler: (change: RecordChange) => void) =>
-        parts.record.subscribeChanges!(opts, handler),
+      subscribeChanges: parts.record.subscribeChanges.bind(parts.record),
     }),
 
     // StackAdapter.putAttachmentWithMetadata is deliberately never

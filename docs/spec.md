@@ -102,13 +102,18 @@ A plain-string `ownerEntityId` is also checked against the owner of an existing 
 
 ## Readonly inputs
 
-**A call that only reads a value accepts it readonly, at every depth.** Every parameter of the app-facing API — `StackClient`, `Stack`, `ScopedStack`, `Collection` — and of the adapter contract takes `DeepReadonly<T>` of what it reads, so a list written `as const` or held in a readonly variable is accepted as it is. `DeepReadonly<T>` keeps a tuple's positions and leaves functions, dates and byte arrays as they are.
+**A call that only reads a value accepts its readonly form, at every depth.** A list written `as const` or held in a readonly variable is accepted as it is, wherever the app-facing API or the adapter contract takes one. A parameter whose type holds a list says so as `DeepReadonly<T>`; one whose type holds only scalars, such as `IfVersionOptions`, accepts its readonly form already, since TypeScript enforces `readonly` only on arrays.
 
-**A shape is named once.** `TypeSchema`, `StackRecord`, `AppManifest` and the rest describe data as it is stored and read back; their readonly form is always `DeepReadonly<T>`, never a second named type. A return that may hand back part of its argument returns `DeepReadonly` too, since the caller does not own it.
+**A shape is named once.** `TypeSchema`, `StackRecord`, `AppManifest` and the rest describe data as it is stored and read back. Their readonly form is always `DeepReadonly<T>`, never a second named type. `DeepReadonly<T>` keeps a tuple's positions and leaves functions, dates and byte arrays as they are: those are the values other than plain objects and arrays that records, options and delegations carry.
 
-**What a call keeps, it copies.** Accepting a readonly argument promises not to change it, not that the caller won't: a store copies what it keeps and what it returns ([Adapters § A store copies what crosses it](./spec/adapters.md#a-store-copies-what-crosses-it)), and a subscription copies its filter.
+**Stored data is copied where it is kept.** Accepting a readonly value promises only that the callee won't change it. So whatever holds stored data shares no object with its caller: an adapter ([Adapters § A store copies what crosses it](./spec/adapters.md#a-store-copies-what-crosses-it)), and `Stack`'s cache of the Types its adapter holds, which `defineType()`, `getType()` and `listTypes()` read and write through copies.
 
-A type test per package holds implementations to this: `ReadonlyRejecters<T>`, from `@haverstack/core/testing`, names the methods of `T` that refuse an argument's readonly form, and is `never` for every interface and adapter class above. An implementation needs its own test because TypeScript checks method parameters bivariantly, so implementing a readonly interface does not make a mutable parameter an error.
+`ReadonlyRejecters<T>`, from `@haverstack/core/testing`, names the methods of `T` that refuse an argument's readonly form. A type test in each package pins it to `never`:
+
+- for every interface an app or `Stack` calls (`StackClient`, `Stack`, `ScopedStack`, `Collection`, `StackRecordAdapter`, `StackBlobAdapter`) and every adapter class, which needs its own test because TypeScript checks method parameters bivariantly;
+- for a whole module where every exported function takes only data: `@haverstack/core` and `@haverstack/ucan`.
+
+It cannot tell data a function reads from an object it calls. `combineAdapters()`, `copyStack()` and `defineCommonsTypes()` take adapters or a `Stack`, whose data members are not the function's to freeze, so their modules are not pinned whole.
 
 ## Open questions
 

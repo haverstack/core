@@ -68,10 +68,16 @@ type TestStub = {
     opts?: { purge?: boolean } & Record<string, unknown>,
   ): Promise<StackRecord | null>;
   queryRecords(query: DeepReadonly<AdapterQuery>): Promise<QueryResult>;
-  queryReadable(query: DeepReadonly<AdapterQuery>, reach: Reach): Promise<QueryResult>;
+  queryReadable(
+    query: DeepReadonly<AdapterQuery>,
+    reach: DeepReadonly<Reach>,
+  ): Promise<QueryResult>;
   getVersions(id: string): Promise<RecordVersion[]>;
   getJournal(id: string): Promise<RecordJournalEntry[]>;
-  importRecord(record: StackRecord, history: RecordHistory): Promise<StackRecord>;
+  importRecord(
+    record: DeepReadonly<StackRecord>,
+    history: DeepReadonly<RecordHistory>,
+  ): Promise<StackRecord>;
   editAssociations(
     id: string,
     edits: AssociationEdit[],

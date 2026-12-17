@@ -36,7 +36,6 @@ import type {
   RelationshipAssociation,
   StackRecord,
   TypeId,
-  TypeSchema,
 } from './types/index.js';
 import type { DefineTypeOptions } from './stack/client.js';
 import type { ValidationError } from './validate.js';
@@ -311,7 +310,7 @@ export function grantIsRequest(
  * answers such a request as already installed rather than queuing it.
  * See docs/spec/wire-format.md § Installs.
  */
-export function isPlanEmpty(plan: InstallPlan): boolean {
+export function isPlanEmpty(plan: DeepReadonly<InstallPlan>): boolean {
   return (
     plan.existing !== null &&
     !plan.existing.deletedAt &&
@@ -339,7 +338,7 @@ export async function planFingerprint(plan: Omit<InstallPlan, 'fingerprint'>): P
       id: t.id,
       name: t.name,
       migratesFrom: t.migratesFrom ?? null,
-      schemaHash: await hashSchema(t.schema as TypeSchema),
+      schemaHash: await hashSchema(t.schema),
     })),
   );
   const request = (r: InstallRequest) => ({ baseId: r.baseId, actions: [...r.actions].sort() });

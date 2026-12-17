@@ -1,4 +1,5 @@
 import { describe, test, expect, expectTypeOf, beforeEach } from 'vitest';
+import type * as core from '../src/index.js';
 import { Stack } from '../src/stack/stack.js';
 import { IncapableMemoryAdapter, MemoryAdapter } from '../src/testing.js';
 import { typeHandle } from '../src/type-handle.js';
@@ -13,12 +14,12 @@ import type {
   GrantAction,
   GrantContent,
   InstallContent,
-  ChangeKind,
   DeepReadonly,
   StackBlobAdapter,
   StackRecord,
   StackRecordAdapter,
   TypeGrant,
+  TypeSchema,
 } from '../src/types/index.js';
 
 // A parameter at the public API or the adapter contract takes its value as
@@ -157,6 +158,7 @@ describe('a readonly literal is accepted', () => {
 
 describe('every boundary method accepts readonly arguments', () => {
   test('the app-facing API', () => {
+    expectTypeOf<ReadonlyRejecters<typeof core>>().toEqualTypeOf<never>();
     expectTypeOf<ReadonlyRejecters<StackClient>>().toEqualTypeOf<never>();
     expectTypeOf<ReadonlyRejecters<StackType>>().toEqualTypeOf<never>();
     expectTypeOf<ReadonlyRejecters<ScopedStack>>().toEqualTypeOf<never>();
@@ -191,16 +193,20 @@ describe('a named shape is defined once, with mutable lists', () => {
   });
 });
 
-describe('a subscription', () => {
-  test('a subscription matches against its own copy of the filter', async () => {
-    const kinds: ChangeKind[] = ['removed'];
-    const seen: string[] = [];
-    const unsubscribe = await stack.subscribe((c) => seen.push(c.kind), { filter: { kinds } });
-    kinds.push('changed');
-    await stack.patchContent(book.id, { title: 'Dune Messiah' });
-    await stack.delete(book.id);
-    unsubscribe();
-    expect(seen).toEqual(['removed']);
+describe("Stack's type cache copies what crosses it", () => {
+  test('a schema changed after defineType() does not change the stored type', async () => {
+    const schema: TypeSchema = { title: { kind: 'string', required: true } };
+    await stack.defineType({ id: 'com.example.reading/note@1', name: 'Note', schema });
+    schema.title = { kind: 'number', required: true };
+    expect((await stack.getType('com.example.reading/note@1'))!.schema.title.kind).toBe('string');
+  });
+
+  test('what getType() and listTypes() return is a copy', async () => {
+    (await stack.getType(Book.id))!.schema.title = { kind: 'number' };
+    (await stack.listTypes()).find((t) => t.id === Book.id)!.name = 'changed';
+    const type = (await stack.getType(Book.id))!;
+    expect(type.schema.title.kind).toBe('string');
+    expect(type.name).toBe('Book');
   });
 });
 

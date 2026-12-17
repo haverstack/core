@@ -44,6 +44,7 @@ import type {
 } from './types/index.js';
 import { SYSTEM_TYPES } from './types/index.js';
 import { applyMergePatch } from './merge.js';
+import { copy } from './copy.js';
 import { baseIdOf, fileRefFields } from './schema.js';
 import { compareSortEntries, constantSortEntry, contentSortEntry } from './adapter/sort.js';
 import type { SortEntry } from './adapter/sort.js';
@@ -66,13 +67,6 @@ import { applyAssociationEdits, sameAssociationSet } from './associations/identi
 
 // An `undefined` field is a field the record does not have; storing the key
 // would make `'u' in content` differ from adapters that serialize to JSON.
-/**
- * A copy the store owns: what it keeps from a caller, and what it hands
- * back, so neither side's later changes reach the other. See
- * docs/spec/adapters.md § A store copies what crosses it.
- */
-const copy = <T>(value: DeepReadonly<T>): T => structuredClone(value) as T;
-
 const withoutUndefined = (content: Record<string, unknown>): Record<string, unknown> =>
   Object.fromEntries(Object.entries(content).filter(([, v]) => v !== undefined));
 

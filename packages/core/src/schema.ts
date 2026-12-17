@@ -119,7 +119,7 @@ const READ_COMPATIBLE: Record<Exclude<ScalarFieldKind, 'enum'>, ScalarFieldKind[
 // in validate.ts. Past the limit we can't verify compatibility, so we
 // fail closed (treat as incompatible) rather than risk a stack overflow.
 /** Only a container can be open, so this is false for every scalar. */
-const isOpen = (def: FieldDef): boolean =>
+const isOpen = (def: DeepReadonly<FieldDef>): boolean =>
   (def.kind === 'array' || def.kind === 'object') && def.open === true;
 
 const MAX_COMPATIBILITY_DEPTH = 32;
@@ -128,7 +128,11 @@ const MAX_COMPATIBILITY_DEPTH = 32;
  * Check whether a candidate field satisfies a required field, recursing
  * into array items and object properties.
  */
-const isFieldCompatible = (candidate: FieldDef, required: FieldDef, depth: number): boolean => {
+const isFieldCompatible = (
+  candidate: DeepReadonly<FieldDef>,
+  required: DeepReadonly<FieldDef>,
+  depth: number,
+): boolean => {
   if (depth > MAX_COMPATIBILITY_DEPTH) return false;
   if (required.kind === 'array') {
     if (candidate.kind !== 'array') return false;
@@ -161,8 +165,8 @@ const isFieldCompatible = (candidate: FieldDef, required: FieldDef, depth: numbe
 };
 
 const isCompatibleAtDepth = (
-  candidateSchema: TypeSchema,
-  requiredSchema: TypeSchema,
+  candidateSchema: DeepReadonly<TypeSchema>,
+  requiredSchema: DeepReadonly<TypeSchema>,
   depth: number,
 ): boolean => {
   if (depth > MAX_COMPATIBILITY_DEPTH) return false;
@@ -183,7 +187,7 @@ const isCompatibleAtDepth = (
 export const isCompatible = (
   candidateSchema: DeepReadonly<TypeSchema>,
   requiredSchema: DeepReadonly<TypeSchema>,
-): boolean => isCompatibleAtDepth(candidateSchema as TypeSchema, requiredSchema as TypeSchema, 0);
+): boolean => isCompatibleAtDepth(candidateSchema, requiredSchema, 0);
 
 // -------------------------------------------------------
 // Schema evolution legality (drift detection)
@@ -207,7 +211,7 @@ const MAX_DIFF_DEPTH = 32;
 const diffField = (
   path: string,
   stored: FieldDef,
-  candidate: FieldDef,
+  candidate: DeepReadonly<FieldDef>,
   depth: number,
   violations: SchemaDriftViolation[],
 ): void => {
@@ -265,7 +269,7 @@ const diffField = (
 const diffFields = (
   prefix: string,
   stored: TypeSchema,
-  candidate: TypeSchema,
+  candidate: DeepReadonly<TypeSchema>,
   depth: number,
   violations: SchemaDriftViolation[],
 ): void => {
@@ -301,7 +305,10 @@ const diffFields = (
  * optional. Returns the list of violations; empty means legal. See
  * docs/spec/data-model.md § Schema drift detection.
  */
-export const diffSchemas = (stored: TypeSchema, candidate: TypeSchema): SchemaDriftViolation[] => {
+export const diffSchemas = (
+  stored: TypeSchema,
+  candidate: DeepReadonly<TypeSchema>,
+): SchemaDriftViolation[] => {
   const violations: SchemaDriftViolation[] = [];
   diffFields('', stored, candidate, 0, violations);
   return violations;

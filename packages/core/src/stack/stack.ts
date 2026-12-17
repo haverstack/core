@@ -38,6 +38,7 @@ import {
   validateSchemaShape,
 } from '../validate.js';
 import { applyMergePatch } from '../merge.js';
+import { copy } from '../copy.js';
 import { compareRecordedAttachments } from '../attachment-records.js';
 import { createAssociations, validatePermissions } from '../access.js';
 import { ChangeEmitter, RelayDelivery, PendingChange, assertSinceUsable } from './changes.js';
@@ -527,8 +528,7 @@ export class Stack implements StackClient {
     migratesFrom,
   }: DefineTypeOptions): Promise<StackType> {
     this.assertOpen();
-    // Only read below; the readonly view exists so a handle's literal fits.
-    const schema = declared as TypeSchema;
+    const schema = declared;
     const parsed = parseTypeId(id);
     if (!parsed) {
       throw new StackBadRequestError(
@@ -574,7 +574,7 @@ export class Stack implements StackClient {
       }
     }
 
-    const type: StackType = {
+    const type: DeepReadonly<StackType> = {
       id,
       baseId: parsed.baseId,
       version: parsed.version,
@@ -586,20 +586,21 @@ export class Stack implements StackClient {
     };
 
     await this.adapter.saveType(type);
-    this.typeCache.set(id, type);
-    return type;
+    this.typeCache.set(id, copy<StackType>(type));
+    return copy<StackType>(type);
   }
 
   async getType(id: TypeId): Promise<StackType | null> {
     this.assertOpen();
-    return this.getTypeCached(id);
+    const type = await this.getTypeCached(id);
+    return type && copy<StackType>(type);
   }
 
   /** Refreshes typeCache wholesale — the explicit way to see a rename made by another writer. */
   async listTypes(): Promise<StackType[]> {
     this.assertOpen();
     const types = await this.adapter.listTypes();
-    for (const type of types) this.typeCache.set(type.id, type);
+    for (const type of types) this.typeCache.set(type.id, copy<StackType>(type));
     return types;
   }
 

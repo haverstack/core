@@ -59,7 +59,6 @@ import type {
   InstallContent,
   InstallRequest,
   StackRecord,
-  TypeSchema,
 } from '../types/index.js';
 import type { ValidationError } from '../validate.js';
 import type { Stack } from './stack.js';
@@ -105,10 +104,10 @@ export async function planInstall(
   for (const t of manifest.types) {
     const current = await stack.getType(t.id);
     if (!current) typeChanges.push({ id: t.id, change: 'new' });
-    else if (current.schemaHash !== (await hashSchema(t.schema as TypeSchema))) {
+    else if (current.schemaHash !== (await hashSchema(t.schema))) {
       // Refused here, not left to defineType(): installApp() defines types one
       // by one, so a drift found there leaves the earlier ones written.
-      const violations = diffSchemas(current.schema, t.schema as TypeSchema);
+      const violations = diffSchemas(current.schema, t.schema);
       if (violations.length > 0) throw new StackSchemaDriftError(t.id, violations);
       typeChanges.push({ id: t.id, change: 'schema' });
     } else if (current.name !== t.name) typeChanges.push({ id: t.id, change: 'name' });
@@ -234,7 +233,7 @@ function checkManifest(manifest: AppManifest, did: EntityId): void {
     const shapeErrors = validateSchemaShape(t.schema, schemaPath);
     errors.push(...shapeErrors);
     if (shapeErrors.length === 0) {
-      const schema = t.schema as TypeSchema;
+      const schema = t.schema;
       for (const e of validateSchemaReservedNames(schema)) {
         errors.push({ ...e, path: `${schemaPath}.${e.path}` });
       }
