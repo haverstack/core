@@ -379,5 +379,6 @@ export async function planFingerprint(plan: Omit<InstallPlan, 'fingerprint'>): P
 }
 
 /** A list read as a set, ordered by a key unique to each member. */
+// eslint-disable-next-line no-restricted-syntax -- generic: hands back the caller's own elements
 const byKey = <T>(items: readonly T[], key: (item: T) => string): T[] =>
   [...items].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));

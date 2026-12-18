@@ -15,7 +15,13 @@ import type { ScopedStack } from '../scoped-stack/scoped-stack.js';
 import { StackBadRequestError } from '../errors.js';
 import { fieldError, requireBody } from './body.js';
 import type { BackdatableCreateRecordOptions } from '../stack/client.js';
-import type { AuthorityAssociation, DataAssociation, StackRecord, TypeId } from '../types/index.js';
+import type {
+  AuthorityAssociation,
+  DeepReadonly,
+  DataAssociation,
+  StackRecord,
+  TypeId,
+} from '../types/index.js';
 
 /**
  * A `POST /records` body as the three arguments `ScopedStack.create()`
@@ -34,7 +40,7 @@ export type WireCreateRequest = {
  * record, so each of these is accepted — stamped ones are then dropped —
  * and anything else is refused. See docs/spec/wire-format.md § Unrecognized input.
  */
-const WIRE_RECORD_KEYS: readonly string[] = Object.keys({
+const WIRE_RECORD_KEYS: DeepReadonly<string[]> = Object.keys({
   id: true,
   typeId: true,
   createdAt: true,

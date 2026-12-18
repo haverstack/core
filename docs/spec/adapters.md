@@ -36,7 +36,7 @@ type StackAdapter = StackRecordAdapter &
 
 ### A store copies what crosses it
 
-**A record adapter shares no object with its caller.** What a write is handed — a record, a patch, an association, a type — is copied before the adapter keeps it, and what a method returns is a copy the caller owns. Changing either afterwards never changes what is stored, as with [`putBlob()` and `getBlob()`](#interface-split). An adapter that serializes, as SQLite and `APIAdapter` do, copies by serializing; one that keeps objects, as `MemoryAdapter` does, copies with `copy()` from `@haverstack/core`. The [conformance suite](#conformance) tests both directions.
+**A record adapter shares no object with its caller.** What a write is handed — a record, a patch, an association, a type — is copied before the adapter keeps it, and what a method returns is a copy the caller owns. Changing either afterwards never changes what is stored, as with [`putBlob()` and `getBlob()`](#interface-split). An adapter copies by serializing what it keeps, as SQLite and `APIAdapter` do, or with `copy()` from `@haverstack/core`, as `MemoryAdapter` does; the SQLite adapters also return a `copy()` of the record a write was handed. The [conformance suite](#conformance) tests both directions.
 
 ### Associations are keyed by identity
 

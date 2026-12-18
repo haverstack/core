@@ -28,6 +28,7 @@ import type {
   Unsubscribe,
 } from '../types/index.js';
 import { StackBadRequestError } from '../errors.js';
+import { copy } from '../copy.js';
 import { baseIdOf } from '../schema.js';
 import { bumpsVersion } from '../record-changes.js';
 import { feedAssociationDelta } from '../associations/identity.js';
@@ -114,7 +115,7 @@ export function matchesFilter(
   return true;
 }
 
-const asArray = (value: string | readonly string[]): readonly string[] =>
+const asArray = (value: string | DeepReadonly<string[]>): DeepReadonly<string[]> =>
   typeof value === 'string' ? [value] : value;
 
 /**
@@ -150,10 +151,14 @@ export function emitted(emission: EmittedChange, includeRecords: boolean): Recor
 export abstract class Subscription {
   private closed = false;
 
+  protected readonly opts: DeepReadonly<SubscribeOptions>;
+
   constructor(
     protected readonly handler: (change: RecordChange) => void,
-    protected readonly opts: DeepReadonly<SubscribeOptions>,
-  ) {}
+    opts: DeepReadonly<SubscribeOptions>,
+  ) {
+    this.opts = keptOptions(opts);
+  }
 
   /** Called by the emitter for every change, filtered or not. */
   abstract accept(emission: EmittedChange): void;
@@ -180,6 +185,16 @@ export abstract class Subscription {
     reportError(err, this.opts);
   }
 }
+
+/**
+ * A subscription's options as it keeps them, read on every emission long
+ * after `subscribe()` returns. `onError` is a function, which is not data.
+ * See docs/spec.md § Readonly inputs.
+ */
+const keptOptions = (opts: DeepReadonly<SubscribeOptions>): SubscribeOptions => ({
+  ...opts,
+  filter: opts.filter && copy(opts.filter),
+});
 
 /**
  * Where a handler's error goes. Never into the call stack of the mutation
@@ -211,10 +226,14 @@ function reportError(err: unknown, opts: DeepReadonly<SubscribeOptions>): void {
 export class RelayDelivery {
   private closed = false;
 
+  private readonly opts: DeepReadonly<SubscribeOptions>;
+
   constructor(
     private readonly handler: (change: RecordChange) => void,
-    private readonly opts: DeepReadonly<SubscribeOptions>,
-  ) {}
+    opts: DeepReadonly<SubscribeOptions>,
+  ) {
+    this.opts = keptOptions(opts);
+  }
 
   deliver(change: RecordChange): void {
     if (this.closed) return;

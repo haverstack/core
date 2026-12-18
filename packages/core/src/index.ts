@@ -45,7 +45,6 @@ export type {
 export { isPlanEmpty } from './install.js';
 
 // Type handles
-export { copy, type Owned } from './copy.js';
 export { typeHandle, migration } from './type-handle.js';
 export type {
   MigrationBuilder,
@@ -195,4 +194,5 @@ export { hashSchema, isCompatible } from './schema.js';
 export type { SchemaDriftViolation } from './schema.js';
 export type { ValidationError } from './validate.js';
 export { applyMergePatch } from './merge.js';
+export { copy } from './copy.js';
 export { isAuthorityAssociation } from './associations/identity.js';

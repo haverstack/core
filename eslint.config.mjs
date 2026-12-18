@@ -14,5 +14,23 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    // One spelling for a readonly type. See docs/spec.md § Readonly inputs.
+    files: ['packages/*/src/**/*.ts'],
+    ignores: ['packages/core/src/types/deep-readonly.ts', 'packages/core/src/copy.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'TSTypeOperator[operator="readonly"]:not(:has(TSInferType))',
+          message: 'Spell a readonly type DeepReadonly<T>. See docs/spec.md § Readonly inputs.',
+        },
+        {
+          selector: 'TSTypeReference[typeName.name=/^(Readonly|ReadonlyArray)$/]',
+          message: 'Spell a readonly type DeepReadonly<T>. See docs/spec.md § Readonly inputs.',
+        },
+      ],
+    },
+  },
   prettier,
 );

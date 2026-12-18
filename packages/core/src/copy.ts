@@ -1,21 +1,12 @@
 /**
- * Copies across a store's edge
+ * Copies of data a callee keeps
  * -------------------------------------------------------
- * Whatever holds stored data — an adapter, or Stack's cache of the Types an
- * adapter holds — shares no object with its caller, so neither side's later
- * changes reach the other. See docs/spec.md § Readonly inputs.
+ * A callee that keeps a value it was handed past the call, or hands one
+ * back as its own, copies it, so neither side's later changes reach the
+ * other. See docs/spec.md § Readonly inputs.
  */
 
-/** `T` with `readonly` removed at every depth: the type of a copy the receiver owns. */
-export type Owned<T> = T extends ((...args: never) => unknown) | Date | Uint8Array
-  ? T
-  : T extends readonly (infer E)[]
-    ? number extends T['length']
-      ? Owned<E>[]
-      : { -readonly [K in keyof T]: Owned<T[K]> }
-    : T extends object
-      ? { -readonly [K in keyof T]: Owned<T[K]> }
-      : T;
+import type { Owned } from './types/deep-readonly.js';
 
 /** A deep copy the receiver owns, of plain data: objects, arrays, dates and bytes. */
 export const copy = <T>(value: T): Owned<T> => structuredClone(value) as Owned<T>;

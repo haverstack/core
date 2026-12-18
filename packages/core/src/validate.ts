@@ -315,7 +315,11 @@ const dropAbsentValue = (value: unknown, def: FieldDef, depth: number): unknown 
  * three are refused at the write, and the caller finds out.
  * See docs/spec/data-model.md § Reserved content keys.
  */
-export const RESERVED_CONTENT_KEYS: readonly string[] = ['__proto__', 'constructor', 'prototype'];
+export const RESERVED_CONTENT_KEYS: DeepReadonly<string[]> = [
+  '__proto__',
+  'constructor',
+  'prototype',
+];
 
 /**
  * Top-level only: a nested occurrence round-trips inertly as an own data

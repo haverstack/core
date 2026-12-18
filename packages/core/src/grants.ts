@@ -42,7 +42,7 @@ export const GRANT_ACTION_SET: ReadonlySet<GrantAction> = new Set(GRANT_ACTIONS)
  * writing a Record you cannot read is the drop-box, and discloses nothing.
  * See docs/spec/access-control.md § Write implies read.
  */
-const READ_COMPANIONS: ReadonlyMap<GrantAction, readonly GrantAction[]> = new Map([
+const READ_COMPANIONS: ReadonlyMap<GrantAction, DeepReadonly<GrantAction[]>> = new Map([
   ['update-own', ['read-own', 'read-any']],
   ['delete-own', ['read-own', 'read-any']],
   ['update-any', ['read-any']],
@@ -276,7 +276,7 @@ export function validateGrant(
 }
 
 /** The grant action a record verb is on a whole family, as a delegation conveys it. */
-export const ACTION_FOR_VERB: Readonly<Record<RecordVerb, GrantAction>> = {
+export const ACTION_FOR_VERB: DeepReadonly<Record<RecordVerb, GrantAction>> = {
   create: 'create',
   read: 'read-any',
   update: 'update-any',

@@ -129,33 +129,48 @@ export type ExpectingClient = Omit<
   patchContent(
     id: RecordId,
     patch: DeepReadonly<Record<string, unknown | null>>,
-    opts?: Expecting,
+    opts?: DeepReadonly<Expecting>,
   ): Promise<StackRecord>;
-  setParent(id: RecordId, parentId: RecordId | null, opts?: Expecting): Promise<StackRecord>;
-  setUnlisted(id: RecordId, unlisted: boolean, opts?: Expecting): Promise<StackRecord>;
+  setParent(
+    id: RecordId,
+    parentId: RecordId | null,
+    opts?: DeepReadonly<Expecting>,
+  ): Promise<StackRecord>;
+  setUnlisted(
+    id: RecordId,
+    unlisted: boolean,
+    opts?: DeepReadonly<Expecting>,
+  ): Promise<StackRecord>;
   editAssociations(
     id: RecordId,
     edits: DeepReadonly<AssociationEdit[]>,
-    opts?: Expecting,
+    opts?: DeepReadonly<Expecting>,
   ): Promise<StackRecord>;
   setAssociations(
     id: RecordId,
     associations: DeepReadonly<DataAssociation[]>,
-    opts?: Expecting,
+    opts?: DeepReadonly<Expecting>,
   ): Promise<StackRecord>;
   editAccess(
     id: RecordId,
     edits: DeepReadonly<AssociationEdit[]>,
-    opts?: Expecting,
+    opts?: DeepReadonly<Expecting>,
   ): Promise<StackRecord>;
   setAccess(
     id: RecordId,
     permissions: DeepReadonly<AuthorityAssociation[]>,
-    opts?: Expecting,
+    opts?: DeepReadonly<Expecting>,
   ): Promise<StackRecord>;
-  delete(id: RecordId, opts?: DeleteRecordOptions & ExpectationOptions): Promise<DeleteResult>;
-  undelete(id: RecordId, opts?: Expecting): Promise<StackRecord>;
-  restoreVersion(id: RecordId, version: number, opts?: Expecting): Promise<StackRecord>;
+  delete(
+    id: RecordId,
+    opts?: DeepReadonly<DeleteRecordOptions & ExpectationOptions>,
+  ): Promise<DeleteResult>;
+  undelete(id: RecordId, opts?: DeepReadonly<Expecting>): Promise<StackRecord>;
+  restoreVersion(
+    id: RecordId,
+    version: number,
+    opts?: DeepReadonly<Expecting>,
+  ): Promise<StackRecord>;
 };
 
 type Expecting = IfVersionOptions & ExpectationOptions;

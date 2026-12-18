@@ -420,7 +420,7 @@ export class Stack implements StackClient {
    */
   asActor(session: DeepReadonly<Session>): ScopedStack {
     const { subjectId, principalId = subjectId } = normalizeActor(session)!;
-    const chain = session.delegationChain;
+    const chain = session.delegationChain && copy(session.delegationChain);
     return this.scope(
       principalId,
       subjectId,

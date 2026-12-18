@@ -260,7 +260,7 @@ export function parseAssociationEditsBody(body: unknown): AssociationEdit[] {
  * compile here until it is listed. A client posts the whole Type, and the
  * derived keys are accepted and ignored since `defineType()` computes them.
  */
-const WIRE_TYPE_KEYS: readonly string[] = Object.keys({
+const WIRE_TYPE_KEYS: DeepReadonly<string[]> = Object.keys({
   id: true,
   baseId: true,
   version: true,

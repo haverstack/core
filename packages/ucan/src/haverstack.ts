@@ -38,7 +38,7 @@ export const RECORD_COMMAND = '/haverstack/record';
 
 export const recordCommand = (verb: RecordVerb): string => `${RECORD_COMMAND}/${verb}`;
 
-const RECORD_VERBS: readonly RecordVerb[] = ['create', 'read', 'update', 'delete'];
+const RECORD_VERBS: DeepReadonly<RecordVerb[]> = ['create', 'read', 'update', 'delete'];
 
 /** The one family `==` names, or null for any other statement. */
 const namedFamily = (statement: DeepReadonly<Statement>): string | null =>

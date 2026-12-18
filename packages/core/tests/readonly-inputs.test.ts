@@ -12,6 +12,7 @@ import type { Collection } from '../src/collection.js';
 import type { ReadonlyRejecters } from '../src/testing.js';
 import type { AppManifest } from '../src/install.js';
 import type {
+  ChangeKind,
   GrantAction,
   GrantContent,
   InstallContent,
@@ -209,6 +210,16 @@ describe("Stack's type cache copies what crosses it", () => {
     expect(type.schema.title.kind).toBe('string');
     expect(type.name).toBe('Book');
   });
+});
+
+test('a subscription keeps its own copy of the filter it was handed', async () => {
+  const kinds: ChangeKind[] = ['created'];
+  const seen: string[] = [];
+  stack.subscribe((change) => seen.push(change.kind), { filter: { kinds } });
+  kinds.push('changed');
+  await stack.patchContent(book.id, { title: 'Dune Messiah' });
+  await stack.create(Book.id, { title: 'Emma' });
+  expect(seen).toEqual(['created']);
 });
 
 test('copy() returns an owned copy of a readonly value, typed from its argument', () => {

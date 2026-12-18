@@ -305,7 +305,7 @@ const recordConditions = (
    * A filter that accepts one value or a list of them, as the one `IN` that
    * covers both — see inList().
    */
-  const inFilter = (column: string, value: string | readonly string[] | undefined): void => {
+  const inFilter = (column: string, value: string | DeepReadonly<string[]> | undefined): void => {
     if (value === undefined) return;
     conditions.push(inList(s, `r.${column}`, Array.isArray(value) ? value : [value as string]));
   };

@@ -44,7 +44,7 @@ export type Origin<V> = { readonly [originBrand]: V };
 declare const fieldsBrand: unique symbol;
 
 /** The declaration `fields()` checks and returns. */
-export type DeclaredFields = Readonly<Record<string, DeclaredOrigin>> & {
+export type DeclaredFields = DeepReadonly<Record<string, DeclaredOrigin>> & {
   readonly [fieldsBrand]: true;
 };
 
@@ -64,7 +64,7 @@ type Mappable<V> = Exclude<V extends readonly (infer E)[] ? E : V, undefined> & 
  * it lists. A misnamed field or an unlisted key makes the origin `never`,
  * so the compiler reports the argument at fault and nothing after it.
  */
-type Table<S, K> = Readonly<
+type Table<S, K> = DeepReadonly<
   Partial<
     Record<
       K extends keyof S
@@ -104,7 +104,7 @@ export type MigrationBuilder<F, S, T> = {
    * replaced by its mapping, element-wise through an array. A stored enum
    * may hold a value no handle lists, and it is carried through.
    */
-  readonly field: <K extends string, const M extends Readonly<Record<string, string>> = never>(
+  readonly field: <K extends string, const M extends DeepReadonly<Record<string, string>> = never>(
     source: K extends keyof S ? K : keyof S & string,
     values?: Unlisted<M, S, K> extends never ? M : Table<S, K>,
   ) => Origin<
@@ -143,7 +143,9 @@ export const migrationBuilder: MigrationBuilder<
     Object.freeze({
       kind: 'field',
       field: source,
-      ...(values && { values: Object.freeze({ ...values }) as Readonly<Record<string, string>> }),
+      ...(values && {
+        values: Object.freeze({ ...values }) as DeepReadonly<Record<string, string>>,
+      }),
     }) as unknown as Origin<never>,
   constant: (value) => Object.freeze({ kind: 'constant', value }) as unknown as Origin<never>,
   derive: (fn) => Object.freeze({ kind: 'derived', derive: fn }) as unknown as Origin<never>,
@@ -166,7 +168,7 @@ const describe = (origin: DeclaredOrigin): string => {
 // Applying a declaration
 // -------------------------------------------------------
 
-const remap = (value: unknown, values: Readonly<Record<string, string>>): unknown => {
+const remap = (value: unknown, values: DeepReadonly<Record<string, string>>): unknown => {
   if (Array.isArray(value)) return value.map((v) => remap(v, values));
   return typeof value === 'string' && Object.hasOwn(values, value) ? values[value] : value;
 };
@@ -209,7 +211,7 @@ export type FieldOrigin =
   | {
       readonly kind: 'field';
       readonly field: string;
-      readonly values?: Readonly<Record<string, string>>;
+      readonly values?: DeepReadonly<Record<string, string>>;
     }
   | { readonly kind: 'constant'; readonly value: unknown }
   | { readonly kind: 'derived' };
@@ -230,9 +232,9 @@ export type ResolvedOrigins = ReadonlyMap<string, DeclaredOrigin>;
 
 /** `outer` after `inner`, as one table over both domains. */
 const composeValues = (
-  inner: Readonly<Record<string, string>> | undefined,
-  outer: Readonly<Record<string, string>> | undefined,
-): Readonly<Record<string, string>> | undefined => {
+  inner: DeepReadonly<Record<string, string>> | undefined,
+  outer: DeepReadonly<Record<string, string>> | undefined,
+): DeepReadonly<Record<string, string>> | undefined => {
   if (!inner) return outer;
   if (!outer) return inner;
   const composed: Record<string, string> = {};
@@ -282,7 +284,7 @@ const isMappable = (def: FieldDef | undefined): boolean =>
   isStringKind(def) || (def?.kind === 'array' && !def.open && isStringKind(def.items));
 
 /** The values an enum, or an array of one, lists; null for free text. */
-const listedValues = (def: FieldDef): readonly string[] | null => {
+const listedValues = (def: FieldDef): DeepReadonly<string[]> | null => {
   const scalar = def.kind === 'array' && !def.open ? def.items : def;
   return scalar.kind === 'enum' ? scalar.values : null;
 };
@@ -299,7 +301,7 @@ const carryProblem = (
   path: string,
   source: FieldDef,
   target: FieldDef,
-  values: Readonly<Record<string, string>> | undefined,
+  values: DeepReadonly<Record<string, string>> | undefined,
   depth: number,
 ): string | null => {
   if (depth > MAX_CARRY_DEPTH) return `"${path}" nests too deeply to check`;
