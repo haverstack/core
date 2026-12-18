@@ -115,7 +115,7 @@ export class MemoryAdapter implements StackAdapter {
   readonly blobs = new Map<string, { data: Uint8Array; modifiedAt: Date }>();
 
   // Protected only so IncapableMemoryAdapter can extend; callers go through open().
-  protected constructor(opts: MemoryAdapterOpenOptions) {
+  protected constructor(opts: DeepReadonly<MemoryAdapterOpenOptions>) {
     const seed = opts.seed ?? newStoreSeed({ ownerEntityId: opts.ownerEntityId });
     this.ownerEntityId = (seed.config.content as ConfigContent).ownerEntityId;
     this.writeImported(seed.config, seed.history);
@@ -125,12 +125,12 @@ export class MemoryAdapter implements StackAdapter {
    * Always a new store, holding only the `_config` record its seed carries;
    * `ownerEntityId` or `seed` is required so the mistake fails at compile time.
    */
-  static async open(opts: MemoryAdapterOpenOptions): Promise<MemoryAdapter> {
+  static async open(opts: DeepReadonly<MemoryAdapterOpenOptions>): Promise<MemoryAdapter> {
     return new MemoryAdapter(opts);
   }
 
   async createRecord(handed: DeepReadonly<StackRecord>, opts: DeepReadonly<JournalOptions> = {}) {
-    const record = copy<StackRecord>(handed);
+    const record = copy(handed);
     if (this.records.has(record.id)) {
       throw new StackConflictError(`Record already exists: "${record.id}"`);
     }
@@ -138,11 +138,11 @@ export class MemoryAdapter implements StackAdapter {
     this.records.set(record.id, stored);
     this.order.push(record.id);
     this.appendJournal(record.id, opts.journal, stored);
-    return copy<StackRecord>(stored);
+    return copy(stored);
   }
 
   async importRecord(record: DeepReadonly<StackRecord>, history: DeepReadonly<RecordHistory>) {
-    return copy<StackRecord>(this.writeImported(record, history));
+    return copy(this.writeImported(record, history));
   }
 
   /** importRecord()'s write, synchronous so the constructor writes a seed the same way. */
@@ -150,8 +150,8 @@ export class MemoryAdapter implements StackAdapter {
     handed: DeepReadonly<StackRecord>,
     handedHistory: DeepReadonly<RecordHistory>,
   ): StackRecord {
-    const record = copy<StackRecord>(handed);
-    const history = copy<RecordHistory>(handedHistory);
+    const record = copy(handed);
+    const history = copy(handedHistory);
     if (this.records.has(record.id)) {
       throw new StackConflictError(`Record already exists: "${record.id}"`);
     }
@@ -172,7 +172,7 @@ export class MemoryAdapter implements StackAdapter {
 
   async getRecord(id: string) {
     const record = this.records.get(id);
-    return record ? copy<StackRecord>(record) : null;
+    return record ? copy(record) : null;
   }
 
   /**
@@ -222,7 +222,7 @@ export class MemoryAdapter implements StackAdapter {
   ) {
     const existing = this.requireForWrite(id, opts.ifVersion);
     if (opts.snapshot) this.snapshotBeforeMutation(id, opts.snapshot);
-    const owned = copy<Record<string, unknown | null>>(patch);
+    const owned = copy(patch);
     const content = withoutUndefined(applyMergePatch(existing.content, owned));
     return this.store(id, this.bump({ ...existing, content }, opts), opts.journal);
   }
@@ -249,7 +249,7 @@ export class MemoryAdapter implements StackAdapter {
   ) {
     this.records.set(id, record);
     this.appendJournal(id, journal, record);
-    return copy<StackRecord>(record);
+    return copy(record);
   }
 
   // An optional native field is destructured out and re-added only when
@@ -276,7 +276,7 @@ export class MemoryAdapter implements StackAdapter {
     opts: DeepReadonly<ElementWriteOptions<DataAssociation>> = {},
   ) {
     const existing = this.requireSetForWrite(id, 'associations', opts);
-    const next = applyAssociationEdits(existing.associations ?? [], copy<AssociationEdit[]>(edits));
+    const next = applyAssociationEdits(existing.associations ?? [], copy(edits));
     return this.store(id, withHalf(existing, 'associations', next), opts.journal);
   }
 
@@ -286,7 +286,7 @@ export class MemoryAdapter implements StackAdapter {
     opts: DeepReadonly<ElementWriteOptions<DataAssociation>> = {},
   ) {
     const existing = this.requireSetForWrite(id, 'associations', opts);
-    const next = copy<DataAssociation[]>(associations);
+    const next = copy(associations);
     return this.store(id, withHalf(existing, 'associations', next), opts.journal);
   }
 
@@ -296,7 +296,7 @@ export class MemoryAdapter implements StackAdapter {
     opts: DeepReadonly<ElementWriteOptions<AuthorityAssociation>> = {},
   ) {
     const existing = this.requireSetForWrite(id, 'permissions', opts);
-    const next = applyAssociationEdits(existing.permissions ?? [], copy<AssociationEdit[]>(edits));
+    const next = applyAssociationEdits(existing.permissions ?? [], copy(edits));
     return this.store(id, withHalf(existing, 'permissions', next), opts.journal);
   }
 
@@ -306,7 +306,7 @@ export class MemoryAdapter implements StackAdapter {
     opts: DeepReadonly<ElementWriteOptions<AuthorityAssociation>> = {},
   ) {
     const existing = this.requireSetForWrite(id, 'permissions', opts);
-    const next = copy<AuthorityAssociation[]>(permissions);
+    const next = copy(permissions);
     return this.store(id, withHalf(existing, 'permissions', next), opts.journal);
   }
 
@@ -342,13 +342,13 @@ export class MemoryAdapter implements StackAdapter {
       // to leave nothing of.
       this.versions.delete(id);
       this.journals.delete(id);
-      return copy<StackRecord>(record);
+      return copy(record);
     }
     if (opts.snapshot) this.snapshotBeforeMutation(id, opts.snapshot);
     const deleted = this.bump({ ...record, deletedAt: new Date() }, opts);
     this.records.set(id, deleted);
     this.appendJournal(id, opts.journal, deleted);
-    return copy<StackRecord>(deleted);
+    return copy(deleted);
   }
 
   async undeleteRecord(id: string, opts: DeepReadonly<MutateOptions> = {}) {
@@ -360,19 +360,19 @@ export class MemoryAdapter implements StackAdapter {
     const updated = this.bump(rest as StackRecord, opts);
     this.records.set(id, updated);
     this.appendJournal(id, opts.journal, updated);
-    return copy<StackRecord>(updated);
+    return copy(updated);
   }
 
   /** The cursor names the last record a page held, by its place in the order. */
   async queryRecords(query: DeepReadonly<AdapterQuery>): Promise<QueryResult> {
-    return copy<QueryResult>(this.select(query));
+    return copy(this.select(query));
   }
 
   async queryReadable(
     query: DeepReadonly<AdapterQuery>,
     reach: DeepReadonly<Reach>,
   ): Promise<QueryResult> {
-    return copy<QueryResult>(this.select(query, reach));
+    return copy(this.select(query, reach));
   }
 
   private select(query: DeepReadonly<AdapterQuery>, reach?: DeepReadonly<Reach>): QueryResult {
@@ -591,17 +591,17 @@ export class MemoryAdapter implements StackAdapter {
     return contentSortEntry(def.kind, (record.content as Record<string, unknown>)[field]);
   }
 
-  async getVersions(id: string, query: VersionsQuery = {}) {
+  async getVersions(id: string, query: DeepReadonly<VersionsQuery> = {}) {
     const newestFirst = [...(this.versions.get(id) ?? [])].sort((a, b) => b.version - a.version);
     const before =
       query.beforeVersion === undefined
         ? newestFirst
         : newestFirst.filter((v) => v.version < query.beforeVersion!);
-    return copy<RecordVersion[]>(query.limit === undefined ? before : before.slice(0, query.limit));
+    return copy(query.limit === undefined ? before : before.slice(0, query.limit));
   }
   async getVersion(id: string, version: number) {
     const found = (this.versions.get(id) ?? []).find((v) => v.version === version);
-    return found ? copy<RecordVersion>(found) : null;
+    return found ? copy(found) : null;
   }
 
   /**
@@ -612,7 +612,7 @@ export class MemoryAdapter implements StackAdapter {
    * which is overwritten so the interrupted write can finally complete.
    */
   private snapshotBeforeMutation(id: string, handed: DeepReadonly<RecordVersion>): void {
-    const version = copy<RecordVersion>(handed);
+    const version = copy(handed);
     const existing = this.versions.get(id) ?? [];
     const collision = existing.some((v) => v.version === version.version);
     if (!collision) {
@@ -647,7 +647,7 @@ export class MemoryAdapter implements StackAdapter {
     const updated = this.bump(merged, opts);
     this.records.set(id, updated);
     this.appendJournal(id, opts.journal, updated);
-    return copy<StackRecord>(updated);
+    return copy(updated);
   }
 
   async commitMigration(
@@ -664,13 +664,13 @@ export class MemoryAdapter implements StackAdapter {
       {
         ...record,
         typeId: toTypeId,
-        content: withoutUndefined(copy<Record<string, unknown>>(content)),
+        content: withoutUndefined(copy(content)),
       },
       opts,
     );
     this.records.set(id, updated);
     this.appendJournal(id, opts.journal, updated);
-    return copy<StackRecord>(updated);
+    return copy(updated);
   }
 
   /**
@@ -687,7 +687,7 @@ export class MemoryAdapter implements StackAdapter {
     if (!entry) return;
     const log = this.journals.get(id) ?? [];
     log.push({
-      ...copy<JournalEntryInput>(entry),
+      ...copy(entry),
       // From the log's maximum, as every adapter allocates it.
       // See docs/spec/journal.md § Ordering.
       seq: (log.at(-1)?.seq ?? 0) + 1,
@@ -699,27 +699,28 @@ export class MemoryAdapter implements StackAdapter {
     this.journals.set(id, log);
   }
 
-  async getJournal(id: string, query: JournalQuery = {}): Promise<RecordJournalEntry[]> {
+  async getJournal(
+    id: string,
+    query: DeepReadonly<JournalQuery> = {},
+  ): Promise<RecordJournalEntry[]> {
     // An empty log means "nothing changed" unconditionally, so a record
     // that isn't there cannot be spelled that way.
     // See docs/spec/journal.md § Reading it.
     if (!this.records.has(id)) throw new StackNotFoundError(`Record not found: "${id}"`);
     const log = this.journals.get(id) ?? [];
     const after = query.afterSeq === undefined ? log : log.filter((e) => e.seq > query.afterSeq!);
-    return copy<RecordJournalEntry[]>(
-      query.limit === undefined ? after : after.slice(0, query.limit),
-    );
+    return copy(query.limit === undefined ? after : after.slice(0, query.limit));
   }
 
   async saveType(type: DeepReadonly<StackType>) {
-    this.types.set(type.id, copy<StackType>(type));
+    this.types.set(type.id, copy(type));
   }
   async getType(id: TypeId) {
     const type = this.types.get(id);
-    return type ? copy<StackType>(type) : null;
+    return type ? copy(type) : null;
   }
   async listTypes() {
-    return copy<StackType[]>([...this.types.values()]);
+    return copy([...this.types.values()]);
   }
 
   /** Content-addressed, like the real adapters — needed so file-ref values (SHA-256 hex) validate. */
@@ -782,7 +783,9 @@ export class IncapableMemoryAdapter extends MemoryAdapter {
     },
   };
 
-  static override async open(opts: MemoryAdapterOpenOptions): Promise<IncapableMemoryAdapter> {
+  static override async open(
+    opts: DeepReadonly<MemoryAdapterOpenOptions>,
+  ): Promise<IncapableMemoryAdapter> {
     return new IncapableMemoryAdapter(opts);
   }
 }

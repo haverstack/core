@@ -27,6 +27,7 @@ import type {
   TypeId,
 } from './types/index.js';
 import type { ValidationError } from './validate.js';
+import type { DeepReadonly } from './types/deep-readonly.js';
 
 /**
  * Valid GrantAction values, for runtime validation in Stack.grantType(). Built
@@ -54,7 +55,7 @@ const READ_COMPANIONS: ReadonlyMap<GrantAction, readonly GrantAction[]> = new Ma
  * records could leave mutate-without-read standing. Takes grantReach()'s
  * list, never a stored field, whose `includes()` would match substrings.
  */
-export function grantConveys(actions: readonly GrantAction[], action: GrantAction): boolean {
+export function grantConveys(actions: DeepReadonly<GrantAction[]>, action: GrantAction): boolean {
   if (!actions.includes(action)) return false;
   const companions = READ_COMPANIONS.get(action);
   return !companions || companions.some((c) => actions.includes(c));
@@ -89,7 +90,10 @@ export type GrantQuery =
   | { kind: 'group'; groupId: RecordId; role: GroupRole | 'any' };
 
 /** Whether two action lists name the same verbs, order and repeats aside. */
-export function sameActions(a: readonly GrantAction[], b: readonly GrantAction[]): boolean {
+export function sameActions(
+  a: DeepReadonly<GrantAction[]>,
+  b: DeepReadonly<GrantAction[]>,
+): boolean {
   const as = new Set(a);
   const bs = new Set(b);
   return as.size === bs.size && [...bs].every((x) => as.has(x));
@@ -210,7 +214,10 @@ export const UNGRANTABLE_SYSTEM_TYPES: ReadonlySet<string> = new Set([
  * as a type list or an enum's values are. Shared by grantType(), a
  * manifest's requests, and the `_grant` and `_install` Records they write.
  */
-export function validateActionList(actions: readonly unknown[], path: string): ValidationError[] {
+export function validateActionList(
+  actions: DeepReadonly<unknown[]>,
+  path: string,
+): ValidationError[] {
   const errors: ValidationError[] = [];
   const seen = new Set<unknown>();
   actions.forEach((action, j) => {
@@ -244,7 +251,7 @@ export function validateGrantActions(typeId: TypeId, content: unknown): Validati
  */
 export function validateGrant(
   baseId: unknown,
-  actions: readonly unknown[],
+  actions: DeepReadonly<unknown[]>,
   path = '',
 ): ValidationError[] {
   const errors: ValidationError[] = validateActionList(actions, `${path}actions`);
@@ -283,7 +290,7 @@ export const ACTION_FOR_VERB: Readonly<Record<RecordVerb, GrantAction>> = {
  */
 export function familyConveying(
   grant: { baseId: unknown; actions: unknown },
-  actions: readonly GrantAction[],
+  actions: DeepReadonly<GrantAction[]>,
 ): BaseId | null {
   // A stored baseId is judged by grantReach(), which refuses a versioned one.
   const reach = grantReach(grant);

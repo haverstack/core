@@ -97,7 +97,7 @@ const emptyStatement = (): Statement => ({
  * once, so nothing that reads it per record re-parses the JSON. Returns the
  * table's name. See docs/spec/adapters.md § Statement size.
  */
-const rows = (s: Statement, columns: readonly string[], tuples: unknown[][]): string => {
+const rows = (s: Statement, columns: DeepReadonly<string[]>, tuples: unknown[][]): string => {
   const name = `t${s.tables.length}`;
   s.tables.push(`${name} AS MATERIALIZED ${rowsTable(columns)}`);
   s.tableParams.push(JSON.stringify(tuples));
@@ -105,7 +105,7 @@ const rows = (s: Statement, columns: readonly string[], tuples: unknown[][]): st
 };
 
 /** The table rows() binds, for a statement outside the query plan. */
-export const rowsTable = (columns: readonly string[]): string => {
+export const rowsTable = (columns: DeepReadonly<string[]>): string => {
   const named = columns.map((column, i) => `json_extract(value, '$[${i}]') AS ${column}`);
   return `(SELECT ${named.join(', ')} FROM json_each(?))`;
 };
@@ -201,7 +201,7 @@ const contentRows = (scope: string | null, predicate: DeepReadonly<ContentArm>):
  * one value bound as itself, so an index on the column still yields rows in
  * its order. An empty list matches nothing.
  */
-const inList = (s: Statement, column: string, values: readonly string[]): string => {
+const inList = (s: Statement, column: string, values: DeepReadonly<string[]>): string => {
   if (values.length === 1) {
     s.params.push(values[0]);
     return `${column} = ?`;
@@ -235,7 +235,7 @@ export const inFamily = (column: string, baseId: string): QueryStatement => ({
  * the type_id index, several joined through rows() of their bounds. An
  * empty list matches nothing. See docs/spec/data-model.md § Filter.
  */
-const inFamilies = (s: Statement, record: string, baseIds: readonly string[]): string => {
+const inFamilies = (s: Statement, record: string, baseIds: DeepReadonly<string[]>): string => {
   if (baseIds.length === 1) {
     const one = inFamily(`${record}.type_id`, baseIds[0]);
     s.params.push(...one.params);

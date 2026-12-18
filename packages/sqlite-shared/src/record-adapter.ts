@@ -190,7 +190,7 @@ export abstract class SharedSqlRecordAdapter implements StackRecordAdapter {
   // Versions
   // -------------------------------------------------------
 
-  getVersions(id: string, query?: VersionsQuery): Promise<RecordVersion[]> {
+  getVersions(id: string, query?: DeepReadonly<VersionsQuery>): Promise<RecordVersion[]> {
     return this.record.getVersions(id, query);
   }
 
@@ -202,7 +202,7 @@ export abstract class SharedSqlRecordAdapter implements StackRecordAdapter {
   // Change journal
   // -------------------------------------------------------
 
-  getJournal(id: string, query?: JournalQuery): Promise<RecordJournalEntry[]> {
+  getJournal(id: string, query?: DeepReadonly<JournalQuery>): Promise<RecordJournalEntry[]> {
     return this.record.getJournal(id, query);
   }
 

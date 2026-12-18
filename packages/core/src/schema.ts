@@ -210,7 +210,7 @@ const MAX_DIFF_DEPTH = 32;
 
 const diffField = (
   path: string,
-  stored: FieldDef,
+  stored: DeepReadonly<FieldDef>,
   candidate: DeepReadonly<FieldDef>,
   depth: number,
   violations: SchemaDriftViolation[],
@@ -268,7 +268,7 @@ const diffField = (
 
 const diffFields = (
   prefix: string,
-  stored: TypeSchema,
+  stored: DeepReadonly<TypeSchema>,
   candidate: DeepReadonly<TypeSchema>,
   depth: number,
   violations: SchemaDriftViolation[],
@@ -306,7 +306,7 @@ const diffFields = (
  * docs/spec/data-model.md § Schema drift detection.
  */
 export const diffSchemas = (
-  stored: TypeSchema,
+  stored: DeepReadonly<TypeSchema>,
   candidate: DeepReadonly<TypeSchema>,
 ): SchemaDriftViolation[] => {
   const violations: SchemaDriftViolation[] = [];

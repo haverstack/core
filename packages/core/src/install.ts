@@ -39,6 +39,7 @@ import type {
 } from './types/index.js';
 import type { DefineTypeOptions } from './stack/client.js';
 import type { ValidationError } from './validate.js';
+import { copy } from './copy.js';
 
 /** What an app ships: the types it defines and the grants it asks for. */
 export type AppManifest = {
@@ -216,7 +217,10 @@ export function claimedFamilies(content: unknown): Set<BaseId> {
  * and an `_install`'s alike: each a grant validateGrant() accepts, and each
  * family requested once, as a type is listed once.
  */
-export function validateRequests(requests: readonly unknown[], path: string): ValidationError[] {
+export function validateRequests(
+  requests: DeepReadonly<unknown[]>,
+  path: string,
+): ValidationError[] {
   const errors: ValidationError[] = [];
   const families = new Set<unknown>();
   requests.forEach((r, i) => {
@@ -276,7 +280,7 @@ export function ownTypeIds(manifest: AppManifest): TypeId[] {
  * was reviewed even if the caller's object changes afterwards.
  */
 export function snapshotManifest(manifest: DeepReadonly<AppManifest>): AppManifest {
-  return deepFreeze(structuredClone(manifest) as AppManifest);
+  return deepFreeze(copy(manifest));
 }
 
 function deepFreeze<T>(value: T): T {

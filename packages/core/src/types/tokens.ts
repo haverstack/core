@@ -2,6 +2,7 @@
  * Bearer-token issuance and lookup for server implementations.
  */
 
+import type { DeepReadonly } from './deep-readonly.js';
 import type { EntityId, Session } from './ids.js';
 
 /**
@@ -30,8 +31,8 @@ export type TokenInfo = TokenSession & {
  */
 export interface StackTokenStore {
   createToken(
-    session: Session,
-    opts?: { label?: string; expiresAt?: Date },
+    session: DeepReadonly<Session>,
+    opts?: DeepReadonly<{ label?: string; expiresAt?: Date }>,
   ): Promise<{
     id: string;
     token: string;

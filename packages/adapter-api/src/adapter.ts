@@ -546,7 +546,7 @@ export class APIAdapter implements StackAdapter {
   async patchContent(
     id: RecordId,
     patch: DeepReadonly<Record<string, unknown | null>>,
-    opts: IfVersionOptions = {},
+    opts: DeepReadonly<IfVersionOptions> = {},
   ): Promise<StackRecord> {
     return this.writeAspect('PATCH', id, 'content', patch, opts);
   }
@@ -567,7 +567,7 @@ export class APIAdapter implements StackAdapter {
   async setParent(
     id: RecordId,
     parentId: RecordId | null,
-    opts: IfVersionOptions = {},
+    opts: DeepReadonly<IfVersionOptions> = {},
   ): Promise<StackRecord> {
     return this.writeAspect('PUT', id, 'parent', { parentId }, opts);
   }
@@ -575,7 +575,7 @@ export class APIAdapter implements StackAdapter {
   async setUnlisted(
     id: RecordId,
     unlisted: boolean,
-    opts: IfVersionOptions = {},
+    opts: DeepReadonly<IfVersionOptions> = {},
   ): Promise<StackRecord> {
     return this.writeAspect('PUT', id, 'unlisted', { unlisted }, opts);
   }
@@ -599,7 +599,7 @@ export class APIAdapter implements StackAdapter {
     id: RecordId,
     toTypeId: TypeId,
     content: DeepReadonly<Record<string, unknown>>,
-    opts: { ifVersion?: number } = {},
+    opts: DeepReadonly<{ ifVersion?: number }> = {},
   ): Promise<StackRecord> {
     return this.requestRecord(
       'POST',
@@ -618,7 +618,7 @@ export class APIAdapter implements StackAdapter {
    */
   async deleteRecord(
     id: RecordId,
-    opts: { purge?: boolean; ifVersion?: number } = {},
+    opts: DeepReadonly<{ purge?: boolean; ifVersion?: number }> = {},
   ): Promise<StackRecord | null> {
     const path = opts.purge
       ? `/records/${pathSegment(id)}?purge=true`
@@ -634,7 +634,10 @@ export class APIAdapter implements StackAdapter {
     return raw === null ? null : requireRecordBody(raw, `DELETE ${path}`);
   }
 
-  async undeleteRecord(id: RecordId, opts: { ifVersion?: number } = {}): Promise<StackRecord> {
+  async undeleteRecord(
+    id: RecordId,
+    opts: DeepReadonly<{ ifVersion?: number }> = {},
+  ): Promise<StackRecord> {
     return this.requestRecord('POST', `/records/${pathSegment(id)}/undelete`, undefined, {
       ifMatch: opts.ifVersion,
     });
@@ -674,7 +677,7 @@ export class APIAdapter implements StackAdapter {
   async editAssociations(
     id: RecordId,
     edits: DeepReadonly<AssociationEdit[]>,
-    opts: IfVersionOptions = {},
+    opts: DeepReadonly<IfVersionOptions> = {},
   ): Promise<StackRecord> {
     return this.writeAspect('POST', id, 'associations', { changes: edits }, opts);
   }
@@ -682,7 +685,7 @@ export class APIAdapter implements StackAdapter {
   async setAssociations(
     id: RecordId,
     associations: DeepReadonly<DataAssociation[]>,
-    opts: IfVersionOptions = {},
+    opts: DeepReadonly<IfVersionOptions> = {},
   ): Promise<StackRecord> {
     return this.writeAspect('PUT', id, 'associations', { associations }, opts);
   }
@@ -690,7 +693,7 @@ export class APIAdapter implements StackAdapter {
   async editAccess(
     id: RecordId,
     edits: DeepReadonly<AssociationEdit[]>,
-    opts: IfVersionOptions = {},
+    opts: DeepReadonly<IfVersionOptions> = {},
   ): Promise<StackRecord> {
     return this.writeAspect('POST', id, 'permissions', { changes: edits }, opts);
   }
@@ -698,7 +701,7 @@ export class APIAdapter implements StackAdapter {
   async setAccess(
     id: RecordId,
     permissions: DeepReadonly<AuthorityAssociation[]>,
-    opts: IfVersionOptions = {},
+    opts: DeepReadonly<IfVersionOptions> = {},
   ): Promise<StackRecord> {
     return this.writeAspect('PUT', id, 'permissions', { permissions }, opts);
   }
@@ -759,7 +762,10 @@ export class APIAdapter implements StackAdapter {
   }
 
   /** See docs/spec/wire-format.md § Versions. */
-  async getVersions(id: RecordId, query: VersionsQuery = {}): Promise<RecordVersion[]> {
+  async getVersions(
+    id: RecordId,
+    query: DeepReadonly<VersionsQuery> = {},
+  ): Promise<RecordVersion[]> {
     return this.readPages(`/records/${pathSegment(id)}/versions`, {
       cursorParam: 'beforeVersion',
       cursor: query.beforeVersion,
@@ -777,7 +783,10 @@ export class APIAdapter implements StackAdapter {
    * which is why a server needs the freedom to answer it in pages.
    * See docs/spec/wire-format.md § Journal.
    */
-  async getJournal(id: RecordId, query: JournalQuery = {}): Promise<RecordJournalEntry[]> {
+  async getJournal(
+    id: RecordId,
+    query: DeepReadonly<JournalQuery> = {},
+  ): Promise<RecordJournalEntry[]> {
     return this.readPages(`/records/${pathSegment(id)}/journal`, {
       cursorParam: 'afterSeq',
       cursor: query.afterSeq,
@@ -804,7 +813,7 @@ export class APIAdapter implements StackAdapter {
   async restoreVersion(
     id: RecordId,
     version: number,
-    opts: { ifVersion?: number } = {},
+    opts: DeepReadonly<{ ifVersion?: number }> = {},
   ): Promise<StackRecord> {
     return this.requestRecord(
       'POST',
@@ -858,7 +867,7 @@ export class APIAdapter implements StackAdapter {
    */
   async putAttachmentWithMetadata(
     data: Uint8Array,
-    opts: PutAttachmentOptions,
+    opts: DeepReadonly<PutAttachmentOptions>,
   ): Promise<StackRecord> {
     const { mimeType, filename, appId } = opts;
     const params = new URLSearchParams();

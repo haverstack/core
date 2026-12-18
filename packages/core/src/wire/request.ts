@@ -47,6 +47,7 @@ import type {
   StackQuery,
   PlainQuery,
 } from '../types/index.js';
+import type { DeepReadonly } from '../types/deep-readonly.js';
 
 // -------------------------------------------------------
 // Shared primitives
@@ -234,7 +235,7 @@ function requirePlainObject(raw: unknown, label: string): Record<string, unknown
  */
 function requireKnownKeys(
   raw: unknown,
-  keys: readonly string[],
+  keys: DeepReadonly<string[]>,
   label: string,
 ): Record<string, unknown> {
   const obj = requirePlainObject(raw, label);
@@ -261,7 +262,7 @@ const REPEATABLE_PARAMS: ReadonlySet<string> = new Set([
 ]);
 
 /** The URL-param form of requireKnownKeys(), which also refuses a repeat. */
-function requireKnownParams(url: URL, names: readonly string[]): void {
+function requireKnownParams(url: URL, names: DeepReadonly<string[]>): void {
   const present = [...new Set(url.searchParams.keys())];
   const unknown = present.filter((name) => !names.includes(name));
   if (unknown.length > 0)

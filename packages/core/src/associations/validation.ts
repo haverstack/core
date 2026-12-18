@@ -77,12 +77,12 @@ export const GRANTEE_KEYS: Record<GrantGrantee['kind'], readonly string[]> = {
  * columns for, so the rest would answer 200 and then vanish.
  * See docs/spec/data-model.md § Associations.
  */
-export function unknownKeys(value: object, keys: readonly string[]): string[] {
+export function unknownKeys(value: object, keys: DeepReadonly<string[]>): string[] {
   return Object.keys(value).filter((key) => !keys.includes(key));
 }
 
 /** unknownKeys() as a refusal. 400, not 422: the key addresses nothing. */
-export function assertKnownKeys(value: object, keys: readonly string[], path: string): void {
+export function assertKnownKeys(value: object, keys: DeepReadonly<string[]>, path: string): void {
   const unknown = unknownKeys(value, keys);
   if (unknown.length > 0)
     throw new StackBadRequestError(
@@ -276,7 +276,7 @@ export function granteeErrors(
  * See docs/spec/access-control.md § Record-level permissions.
  */
 export function assertDataAssociations(
-  associations: readonly Association[],
+  associations: DeepReadonly<Association[]>,
   surface: string,
 ): asserts associations is DataAssociation[] {
   const authority = associations.find((a) => namesKind(a) && isAuthorityAssociation(a));
@@ -293,7 +293,7 @@ export function assertDataAssociations(
  * quietly becoming an ACL entry the `associations` projection never shows.
  */
 export function assertAuthorityAssociations(
-  permissions: readonly Association[],
+  permissions: DeepReadonly<Association[]>,
   surface: string,
 ): asserts permissions is AuthorityAssociation[] {
   const data = permissions.find((a) => namesKind(a) && !isAuthorityAssociation(a));

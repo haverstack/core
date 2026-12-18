@@ -14,6 +14,7 @@ import {
   StackNotFoundError,
   StackBadRequestError,
   applyMergePatch,
+  copy,
 } from '@haverstack/core';
 import type {
   RecordJournalEntry,
@@ -299,7 +300,7 @@ export class SharedSqlRecordLogic {
       this.insertRecord(record);
       this.appendJournal(record.id, opts.journal);
     });
-    return structuredClone(record) as StackRecord;
+    return copy(record);
   }
 
   /**
@@ -313,7 +314,7 @@ export class SharedSqlRecordLogic {
     history: DeepReadonly<RecordHistory>,
   ): Promise<StackRecord> {
     this.exec.transaction(() => this.writeImported(record, history));
-    return structuredClone(record) as StackRecord;
+    return copy(record);
   }
 
   /**
@@ -1049,7 +1050,7 @@ export class SharedSqlRecordLogic {
    */
   private elementsByRecord<T>(
     table: 'associations' | 'permissions',
-    ids: readonly string[],
+    ids: DeepReadonly<string[]>,
     map: (row: Record<string, unknown>) => T,
   ): Map<string, T[]> {
     const byRecord = new Map<string, T[]>();
@@ -1074,5 +1075,5 @@ const ASSOCIATION_KEY =
   'record_id, kind, label, file_id, related_scope, related_id, related_ns, related_stack';
 const PERMISSION_KEY = 'record_id, kind, label, grantee_kind, grantee_id, role';
 
-const addsOf = (edits: readonly AssociationEdit[]) =>
+const addsOf = (edits: DeepReadonly<AssociationEdit[]>) =>
   edits.flatMap((e) => (e.op === 'add' ? [e.association] : []));

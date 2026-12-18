@@ -45,6 +45,7 @@ export type {
 export { isPlanEmpty } from './install.js';
 
 // Type handles
+export { copy, type Owned } from './copy.js';
 export { typeHandle, migration } from './type-handle.js';
 export type {
   MigrationBuilder,

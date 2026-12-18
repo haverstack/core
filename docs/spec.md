@@ -102,18 +102,18 @@ A plain-string `ownerEntityId` is also checked against the owner of an existing 
 
 ## Readonly inputs
 
-**A call that only reads a value accepts its readonly form, at every depth.** A list written `as const` or held in a readonly variable is accepted as it is, wherever the app-facing API or the adapter contract takes one. A parameter whose type holds a list says so as `DeepReadonly<T>`; one whose type holds only scalars, such as `IfVersionOptions`, accepts its readonly form already, since TypeScript enforces `readonly` only on arrays.
+**A parameter that takes data takes `DeepReadonly<T>`.** Every parameter of the app-facing API (`StackClient`, `Stack`, `ScopedStack`, `Collection`) and of the adapter contract that takes data — a record, a schema, a query, an options object — is written `DeepReadonly<T>`, whatever `T` holds, so a value written `as const` is accepted as it is. Inside the packages, a parameter that only reads is written the same way wherever it is readonly. `DeepReadonly<T>` is the one spelling. Two cases follow from what a type means rather than standing apart from it:
 
-**A shape is named once.** `TypeSchema`, `StackRecord`, `AppManifest` and the rest describe data as it is stored and read back. Their readonly form is always `DeepReadonly<T>`, never a second named type. `DeepReadonly<T>` keeps a tuple's positions and leaves functions, dates and byte arrays as they are: those are the values other than plain objects and arrays that records, options and delegations carry.
+- A generic list is `readonly T[]`. The callee promises not to change the list; how deep `T` is readonly is the caller's choice, since it picks `T`.
+- A constant's type says its own value is readonly, as `RESERVED_CONTENT_KEYS: readonly string[]` does. That is the value's property, not a parameter's.
 
-**Stored data is copied where it is kept.** Accepting a readonly value promises only that the callee won't change it. So whatever holds stored data shares no object with its caller: an adapter ([Adapters § A store copies what crosses it](./spec/adapters.md#a-store-copies-what-crosses-it)), and `Stack`'s cache of the Types its adapter holds, which `defineType()`, `getType()` and `listTypes()` read and write through copies.
+**An object the callee calls is not data.** An adapter, a storage client or a signing credential is called, not read, so a parameter that holds one is not wrapped. `DeepReadonly` would make its own members readonly, which is not the caller's to promise.
 
-`ReadonlyRejecters<T>`, from `@haverstack/core/testing`, names the methods of `T` that refuse an argument's readonly form. A type test in each package pins it to `never`:
+**A shape is named once, with mutable lists.** `TypeSchema`, `StackRecord`, `AppManifest`, `Session` and the rest describe data as it is stored, passed and read back. None of them spells `readonly`, and none has a second, readonly name: its readonly form is `DeepReadonly<T>`. `DeepReadonly<T>` keeps a tuple's positions and leaves functions, dates and byte arrays as they are. Those are the values, besides plain objects and arrays, that records, options and delegations carry.
 
-- for every interface an app or `Stack` calls (`StackClient`, `Stack`, `ScopedStack`, `Collection`, `StackRecordAdapter`, `StackBlobAdapter`) and every adapter class, which needs its own test because TypeScript checks method parameters bivariantly;
-- for a whole module where every exported function takes only data: `@haverstack/core` and `@haverstack/ucan`.
+**Stored data is copied where it is kept.** Accepting a readonly value promises only that the callee won't change it. So whatever holds stored data shares no object with its caller: an adapter ([Adapters § A store copies what crosses it](./spec/adapters.md#a-store-copies-what-crosses-it)), and `Stack`'s cache of the Types its adapter holds. Each copies with `copy()`, exported from `@haverstack/core`, which returns `Owned<T>`, `T` with `readonly` removed at every depth.
 
-It cannot tell data a function reads from an object it calls. `combineAdapters()`, `copyStack()` and `defineCommonsTypes()` take adapters or a `Stack`, whose data members are not the function's to freeze, so their modules are not pinned whole.
+`ReadonlyRejecters<T>`, from `@haverstack/core/testing`, names the members of `T` that refuse an argument's readonly form. A type test pins it to `never` for each interface above, for each adapter class (TypeScript checks method parameters bivariantly, so implementing a readonly interface does not make a mutable parameter an error), and for each module whose exported functions take only data. A module with a function that takes an object it calls is not pinned whole, because the check cannot tell that object's members from data. The spelling rule itself is held by review.
 
 ## Open questions
 

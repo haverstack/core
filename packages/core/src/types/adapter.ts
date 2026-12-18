@@ -78,7 +78,7 @@ export type AspectWriteOptions = IfVersionOptions & JournalOptions;
  * See docs/spec/adapters.md § Editing associations.
  */
 export type ElementWriteOptions<E extends Association> = AspectWriteOptions & {
-  expectSet?: readonly E[];
+  expectSet?: E[];
 };
 
 /** A named sort as an adapter receives it: `Stack` has resolved its `direction`. */
@@ -277,7 +277,7 @@ export interface StackRecordAdapter {
    * Snapshots newest first; omitting `query` reads every version.
    * See docs/spec/versioning.md § Version history.
    */
-  getVersions(id: RecordId, query?: VersionsQuery): Promise<RecordVersion[]>;
+  getVersions(id: RecordId, query?: DeepReadonly<VersionsQuery>): Promise<RecordVersion[]>;
   getVersion(id: RecordId, version: number): Promise<RecordVersion | null>;
   /**
    * Read a record's change journal, oldest first — required, on the same
@@ -286,7 +286,7 @@ export interface StackRecordAdapter {
    * refuses the call rather than declining to have the method.
    * See docs/spec/journal.md § Reading it.
    */
-  getJournal(id: RecordId, query?: JournalQuery): Promise<RecordJournalEntry[]>;
+  getJournal(id: RecordId, query?: DeepReadonly<JournalQuery>): Promise<RecordJournalEntry[]>;
   /**
    * Restore a record to a previous version's `content` and `typeId` —
    * everything a snapshot carries. Containment, listing and associations
@@ -398,7 +398,7 @@ export interface StackBlobAdapter {
    * metadata record at all), and a stack cannot be copied to or from it.
    * See docs/spec/attachments.md § Garbage collection.
    */
-  listBlobs?(query?: BlobsQuery): Promise<BlobInfo[]>;
+  listBlobs?(query?: DeepReadonly<BlobsQuery>): Promise<BlobInfo[]>;
 
   /** Where this half's writes stand, as StackRecordAdapter.head() says. */
   head?(): Promise<string>;
@@ -422,7 +422,10 @@ export type StackAdapter = StackRecordAdapter &
      * synthesized by combineAdapters(). A security boundary, not an
      * efficiency shortcut — see docs/spec/adapters.md § Interface split.
      */
-    putAttachmentWithMetadata?(data: Uint8Array, opts: PutAttachmentOptions): Promise<StackRecord>;
+    putAttachmentWithMetadata?(
+      data: Uint8Array,
+      opts: DeepReadonly<PutAttachmentOptions>,
+    ): Promise<StackRecord>;
   };
 
 /**

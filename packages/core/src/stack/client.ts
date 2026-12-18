@@ -111,7 +111,7 @@ export type StackOptions = {
    * steps from one TypeId, or a cycle — is refused here. See
    * docs/spec/data-model.md § Type migrations.
    */
-  migrations?: readonly Migration[];
+  migrations?: Migration[];
   /**
    * Validates the delegation chains sessions carry. A stack opened without
    * one scopes no delegated session. See docs/spec/access-control.md
@@ -197,7 +197,7 @@ export type DefineTypeOptions = {
   id: TypeId;
   name: string;
   /** A handle's `schema` is accepted as written, readonly members and all. */
-  schema: DeepReadonly<TypeSchema>;
+  schema: TypeSchema;
   migratesFrom?: TypeId;
 };
 
@@ -224,7 +224,7 @@ export interface StackClient {
     content: DeepReadonly<T>,
     opts?: DeepReadonly<CreateRecordOptions>,
   ): Promise<StackRecord & { content: T }>;
-  get(id: RecordId, opts?: GetRecordOptions): Promise<StackRecord | null>;
+  get(id: RecordId, opts?: DeepReadonly<GetRecordOptions>): Promise<StackRecord | null>;
   query(query?: DeepReadonly<StackQuery>): Promise<QueryResult>;
   /**
    * Resolve a DID to its `_entity` card — family-wide and soft-deleted
@@ -244,15 +244,23 @@ export interface StackClient {
   patchContent(
     id: RecordId,
     patch: DeepReadonly<Record<string, unknown | null>>,
-    opts?: IfVersionOptions,
+    opts?: DeepReadonly<IfVersionOptions>,
   ): Promise<StackRecord>;
   /**
    * Move a record under `parentId`, or to the root with `null`. See
    * docs/spec/data-model.md § Reparenting.
    */
-  setParent(id: RecordId, parentId: RecordId | null, opts?: IfVersionOptions): Promise<StackRecord>;
+  setParent(
+    id: RecordId,
+    parentId: RecordId | null,
+    opts?: DeepReadonly<IfVersionOptions>,
+  ): Promise<StackRecord>;
   /** Withhold a record from enumeration, or restore it. See docs/spec/unlisted.md. */
-  setUnlisted(id: RecordId, unlisted: boolean, opts?: IfVersionOptions): Promise<StackRecord>;
+  setUnlisted(
+    id: RecordId,
+    unlisted: boolean,
+    opts?: DeepReadonly<IfVersionOptions>,
+  ): Promise<StackRecord>;
   /**
    * Apply adds and removes to a record's data associations as one write,
    * changing only what the list names. An add naming an attachment the
@@ -261,13 +269,13 @@ export interface StackClient {
   editAssociations(
     id: RecordId,
     edits: DeepReadonly<AssociationEdit[]>,
-    opts?: IfVersionOptions,
+    opts?: DeepReadonly<IfVersionOptions>,
   ): Promise<StackRecord>;
   /** Make a record's data associations exactly `associations`. */
   setAssociations(
     id: RecordId,
     associations: DeepReadonly<DataAssociation[]>,
-    opts?: IfVersionOptions,
+    opts?: DeepReadonly<IfVersionOptions>,
   ): Promise<StackRecord>;
   /**
    * editAssociations() for who reaches a record, so a downgrade (remove
@@ -277,29 +285,33 @@ export interface StackClient {
   editAccess(
     id: RecordId,
     edits: DeepReadonly<AssociationEdit[]>,
-    opts?: IfVersionOptions,
+    opts?: DeepReadonly<IfVersionOptions>,
   ): Promise<StackRecord>;
   /** Make who reaches a record exactly `permissions`; `[]` is private. */
   setAccess(
     id: RecordId,
     permissions: DeepReadonly<AuthorityAssociation[]>,
-    opts?: IfVersionOptions,
+    opts?: DeepReadonly<IfVersionOptions>,
   ): Promise<StackRecord>;
   /**
    * Soft-delete a record, or purge it with its history, reporting the
    * record it acted on. See docs/spec/versioning.md § Deletion.
    */
-  delete(id: RecordId, opts?: DeleteRecordOptions): Promise<DeleteResult>;
-  undelete(id: RecordId, opts?: IfVersionOptions): Promise<StackRecord>;
-  getVersions(id: RecordId, query?: VersionsQuery): Promise<RecordVersion[]>;
+  delete(id: RecordId, opts?: DeepReadonly<DeleteRecordOptions>): Promise<DeleteResult>;
+  undelete(id: RecordId, opts?: DeepReadonly<IfVersionOptions>): Promise<StackRecord>;
+  getVersions(id: RecordId, query?: DeepReadonly<VersionsQuery>): Promise<RecordVersion[]>;
   getVersion(id: RecordId, version: number): Promise<RecordVersion | null>;
-  restoreVersion(id: RecordId, version: number, opts?: IfVersionOptions): Promise<StackRecord>;
+  restoreVersion(
+    id: RecordId,
+    version: number,
+    opts?: DeepReadonly<IfVersionOptions>,
+  ): Promise<StackRecord>;
   /**
    * A record's change journal, oldest first, gated like getVersions().
    * Required of every adapter, so an empty log always means "nothing
    * changed". See docs/spec/journal.md § Reading it.
    */
-  getJournal(id: RecordId, query?: JournalQuery): Promise<RecordJournalEntry[]>;
+  getJournal(id: RecordId, query?: DeepReadonly<JournalQuery>): Promise<RecordJournalEntry[]>;
   /**
    * Commit a per-record migration: `typeId` and `content` together,
    * validated against `toTypeId`'s schema — the only way a record's typeId
@@ -309,16 +321,16 @@ export interface StackClient {
     id: RecordId,
     toTypeId: TypeId,
     content: DeepReadonly<Record<string, unknown>>,
-    opts?: IfVersionOptions,
+    opts?: DeepReadonly<IfVersionOptions>,
   ): Promise<StackRecord>;
   getAttachment(fileId: FileId): Promise<Uint8Array>;
   putAttachment(
     data: Uint8Array,
-    opts: PutAttachmentOptions,
+    opts: DeepReadonly<PutAttachmentOptions>,
   ): Promise<StackRecord & { content: AttachmentContent }>;
   deleteAttachment(fileId: FileId): Promise<void>;
   collectAttachmentGarbage(
-    opts?: CollectAttachmentGarbageOptions,
+    opts?: DeepReadonly<CollectAttachmentGarbageOptions>,
   ): Promise<CollectAttachmentGarbageResult>;
   subscribe(
     handler: (change: RecordChange) => void,
@@ -328,7 +340,7 @@ export interface StackClient {
    * Define and persist a Type, held to the schema drift check. Under
    * `ScopedStack`, the owner acting alone only.
    */
-  defineType(opts: DefineTypeOptions): Promise<StackType>;
+  defineType(opts: DeepReadonly<DefineTypeOptions>): Promise<StackType>;
   getType(id: TypeId): Promise<StackType | null>;
   listTypes(): Promise<StackType[]>;
   /** Whether `typeId`'s schema satisfies `requiredSchema`, for duck-typed reads across types. */
@@ -337,7 +349,7 @@ export interface StackClient {
    * Every blob the store holds, `fileId` ascending — present when it can
    * be answered. Under `ScopedStack`, the owner acting alone only.
    */
-  listBlobs?(query?: BlobsQuery): Promise<BlobInfo[]>;
+  listBlobs?(query?: DeepReadonly<BlobsQuery>): Promise<BlobInfo[]>;
   /**
    * Where the store's writes stand — present when it can be answered.
    * Under `ScopedStack`, the owner acting alone only.

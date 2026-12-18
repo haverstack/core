@@ -15,7 +15,7 @@
  */
 
 import { parseDidKey, stripFragment, type IssuerKey } from './did-key.js';
-import type { DeepReadonly } from '@haverstack/core';
+import { copy, type DeepReadonly } from '@haverstack/core';
 import type { Delegation } from './delegation.js';
 import { UcanError } from './errors.js';
 import { verifySignature } from './signature.js';
@@ -34,7 +34,7 @@ export type ValidChain = {
   notBefore: number | null;
   /** Earliest `exp` in the chain, in Unix seconds, or null if no link expires. */
   expiresAt: number | null;
-  delegations: DeepReadonly<Delegation[]>;
+  delegations: Delegation[];
 };
 
 const issuerKey = async (did: string, options: ChainOptions): Promise<IssuerKey> => {
@@ -106,6 +106,6 @@ export const checkChain = async (
     audience: stripFragment(chain[chain.length - 1]!.aud),
     notBefore,
     expiresAt,
-    delegations: chain,
+    delegations: copy(chain),
   };
 };

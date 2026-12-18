@@ -231,44 +231,44 @@ export interface Collection<C> {
   patchContent(
     id: RecordId,
     patch: DeepReadonly<ContentPatch<C>>,
-    opts?: IfVersionOptions,
+    opts?: DeepReadonly<IfVersionOptions>,
   ): Promise<CollectionRecord<C>>;
   setParent(
     id: RecordId,
     parentId: RecordId | null,
-    opts?: IfVersionOptions,
+    opts?: DeepReadonly<IfVersionOptions>,
   ): Promise<CollectionRecord<C>>;
   setUnlisted(
     id: RecordId,
     unlisted: boolean,
-    opts?: IfVersionOptions,
+    opts?: DeepReadonly<IfVersionOptions>,
   ): Promise<CollectionRecord<C>>;
   editAssociations(
     id: RecordId,
     edits: DeepReadonly<AssociationEdit[]>,
-    opts?: IfVersionOptions,
+    opts?: DeepReadonly<IfVersionOptions>,
   ): Promise<CollectionRecord<C>>;
   setAssociations(
     id: RecordId,
     associations: DeepReadonly<DataAssociation[]>,
-    opts?: IfVersionOptions,
+    opts?: DeepReadonly<IfVersionOptions>,
   ): Promise<CollectionRecord<C>>;
   editAccess(
     id: RecordId,
     edits: DeepReadonly<AssociationEdit[]>,
-    opts?: IfVersionOptions,
+    opts?: DeepReadonly<IfVersionOptions>,
   ): Promise<CollectionRecord<C>>;
   setAccess(
     id: RecordId,
     permissions: DeepReadonly<AuthorityAssociation[]>,
-    opts?: IfVersionOptions,
+    opts?: DeepReadonly<IfVersionOptions>,
   ): Promise<CollectionRecord<C>>;
-  delete(id: RecordId, opts?: DeleteRecordOptions): Promise<DeleteResult>;
-  undelete(id: RecordId, opts?: IfVersionOptions): Promise<CollectionRecord<C>>;
+  delete(id: RecordId, opts?: DeepReadonly<DeleteRecordOptions>): Promise<DeleteResult>;
+  undelete(id: RecordId, opts?: DeepReadonly<IfVersionOptions>): Promise<CollectionRecord<C>>;
   restoreVersion(
     id: RecordId,
     version: number,
-    opts?: IfVersionOptions,
+    opts?: DeepReadonly<IfVersionOptions>,
   ): Promise<CollectionRecord<C>>;
 }
 

@@ -2,6 +2,7 @@
  * Identifiers, and the Actor that pairs two of them.
  */
 
+import type { DeepReadonly } from './deep-readonly.js';
 /**
  * Crockford base-32 encoded ID — time-sortable, unique within a stack.
  * Format: 9-char timestamp prefix + 3-char random suffix = 12 chars total.
@@ -73,14 +74,14 @@ export type VerifiedDelegation = {
    * grant names one. What they convey is core's to read, by the grant
    * rules; a chain conveying nothing is refused there.
    */
-  families: readonly BaseId[];
+  families: BaseId[];
   /** The verbs allowed on every family named. */
-  verbs: readonly RecordVerb[];
+  verbs: RecordVerb[];
   /**
    * Each link's CID, root first: what a `_revocation` names, so revoking
    * one cuts off the chain through it.
    */
-  cids: readonly string[];
+  cids: string[];
 };
 
 /**
@@ -89,7 +90,7 @@ export type VerifiedDelegation = {
  * revocation: core decides those against its own clock and Records.
  * `@haverstack/ucan`'s delegationVerifier() is one.
  */
-export type DelegationVerifier = (chain: readonly Uint8Array[]) => Promise<VerifiedDelegation>;
+export type DelegationVerifier = (chain: DeepReadonly<Uint8Array[]>) => Promise<VerifiedDelegation>;
 
 /**
  * What asActor() scopes to: an Actor plus the delegation chain, root
@@ -98,4 +99,4 @@ export type DelegationVerifier = (chain: readonly Uint8Array[]) => Promise<Verif
  * Session adds the chain, which never reaches attribution; TokenSession
  * is a Session with `principalId` always filled.
  */
-export type Session = Actor & { delegationChain?: readonly Uint8Array[] };
+export type Session = Actor & { delegationChain?: Uint8Array[] };

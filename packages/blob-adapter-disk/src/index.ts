@@ -16,7 +16,7 @@ import { mkdirSync, existsSync } from 'fs';
 import { readFile, writeFile, unlink, readdir, stat, rename } from 'fs/promises';
 import { join } from 'path';
 import { StackNotFoundError } from '@haverstack/core';
-import type { FileId } from '@haverstack/core';
+import type { DeepReadonly, FileId } from '@haverstack/core';
 import { FILE_ID_RE, trackWrites, assertFileId, blobWindow } from '@haverstack/core/adapter';
 import type { StackBlobAdapter, BlobInfo, BlobsQuery } from '@haverstack/core/adapter';
 
@@ -30,7 +30,7 @@ export class DiskBlobAdapter implements StackBlobAdapter {
   private readonly written = trackWrites(this);
   private readonly dir: string;
 
-  constructor(options: DiskBlobAdapterOptions) {
+  constructor(options: DeepReadonly<DiskBlobAdapterOptions>) {
     this.dir = options.dir;
     mkdirSync(this.dir, { recursive: true });
   }
@@ -69,7 +69,7 @@ export class DiskBlobAdapter implements StackBlobAdapter {
   }
 
   /** Each page reads the whole directory, so a copy of n blobs costs about n² / page size. */
-  async listBlobs(query?: BlobsQuery): Promise<BlobInfo[]> {
+  async listBlobs(query?: DeepReadonly<BlobsQuery>): Promise<BlobInfo[]> {
     const entries = await readdir(this.dir);
     const fileIds = blobWindow(
       entries.filter((name) => FILE_ID_RE.test(name)),

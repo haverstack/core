@@ -15,6 +15,8 @@ describe('every exported function accepts readonly arguments', () => {
     const meta = { tags: ['a', 'b'] } as const;
     const delegation = await issue(issuer, { audience: issuer.did, pol, meta });
     const chain = [delegation] as const;
-    expect((await validateChain(chain)).delegations).toEqual([delegation]);
+    const { delegations } = await validateChain(chain);
+    expect(delegations).toEqual([delegation]);
+    expect(delegations[0]).not.toBe(delegation);
   });
 });

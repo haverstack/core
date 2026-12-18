@@ -3,6 +3,7 @@ import type * as core from '../src/index.js';
 import { Stack } from '../src/stack/stack.js';
 import { IncapableMemoryAdapter, MemoryAdapter } from '../src/testing.js';
 import { typeHandle } from '../src/type-handle.js';
+import { copy } from '../src/copy.js';
 import type { ContentOf, StoredContentOf } from '../src/type-handle.js';
 import type { Stack as StackType } from '../src/stack/stack.js';
 import type { ScopedStack } from '../src/scoped-stack/scoped-stack.js';
@@ -208,6 +209,14 @@ describe("Stack's type cache copies what crosses it", () => {
     expect(type.schema.title.kind).toBe('string');
     expect(type.name).toBe('Book');
   });
+});
+
+test('copy() returns an owned copy of a readonly value, typed from its argument', () => {
+  const handed: DeepReadonly<StackRecord> = book;
+  const owned = copy(handed);
+  expectTypeOf(owned).toMatchTypeOf<StackRecord>();
+  expect(owned).toEqual(book);
+  expect(owned).not.toBe(book);
 });
 
 test('DeepReadonly keeps tuples, dates and byte arrays as they are', () => {

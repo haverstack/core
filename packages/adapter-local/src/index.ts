@@ -104,7 +104,7 @@ export class LocalAdapter implements StackAdapter {
    * Opens or creates the local stack at `opts.path` according to `opts.create`;
    * see NativeSQLiteRecordAdapter.open() for the modes and owner checks.
    */
-  static async open(opts: LocalAdapterOpenOptions): Promise<LocalAdapter> {
+  static async open(opts: DeepReadonly<LocalAdapterOpenOptions>): Promise<LocalAdapter> {
     const record = await NativeSQLiteRecordAdapter.open(opts);
     const blob = new DiskBlobAdapter({ dir: join(dirname(opts.path), 'attachments') });
     return new LocalAdapter(record, blob, opts.path, opts.force);
@@ -239,11 +239,14 @@ export class LocalAdapter implements StackAdapter {
     return this.record.setAccess(id, permissions, opts);
   }
 
-  async getJournal(id: RecordId, query?: JournalQuery): Promise<RecordJournalEntry[]> {
+  async getJournal(
+    id: RecordId,
+    query?: DeepReadonly<JournalQuery>,
+  ): Promise<RecordJournalEntry[]> {
     return this.record.getJournal(id, query);
   }
 
-  async getVersions(id: RecordId, query?: VersionsQuery): Promise<RecordVersion[]> {
+  async getVersions(id: RecordId, query?: DeepReadonly<VersionsQuery>): Promise<RecordVersion[]> {
     return this.record.getVersions(id, query);
   }
 
@@ -297,7 +300,7 @@ export class LocalAdapter implements StackAdapter {
   }
 
   /** DiskBlobAdapter always implements this — LocalAdapter always constructs one. */
-  async listBlobs(query?: BlobsQuery): Promise<BlobInfo[]> {
+  async listBlobs(query?: DeepReadonly<BlobsQuery>): Promise<BlobInfo[]> {
     return this.blob.listBlobs!(query);
   }
 
@@ -311,8 +314,8 @@ export class LocalAdapter implements StackAdapter {
   // -------------------------------------------------------
 
   async createToken(
-    actor: Actor,
-    opts?: { label?: string; expiresAt?: Date },
+    actor: DeepReadonly<Actor>,
+    opts?: DeepReadonly<{ label?: string; expiresAt?: Date }>,
   ): Promise<{ id: string; token: string }> {
     const store = await this.getTokenStore();
     return store.createToken(actor, opts);

@@ -513,7 +513,7 @@ export class ScopedStack implements StackClient {
    * one does, so a caller learns only what it may read.
    * See docs/spec/disclosure.md § Which refusal a Record answers with.
    */
-  async get(id: RecordId, opts: GetRecordOptions = {}): Promise<StackRecord | null> {
+  async get(id: RecordId, opts: DeepReadonly<GetRecordOptions> = {}): Promise<StackRecord | null> {
     const snapshot = await this.#begin();
     const record = await this.stack.get(id, opts);
     if (!record) return null;
@@ -570,7 +570,7 @@ export class ScopedStack implements StackClient {
   async patchContent(
     id: RecordId,
     patch: DeepReadonly<Record<string, unknown | null>>,
-    opts: IfVersionOptions & ExpectationOptions = {},
+    opts: DeepReadonly<IfVersionOptions & ExpectationOptions> = {},
   ): Promise<StackRecord> {
     const snapshot = await this.#begin();
     // Every argument check sits ahead of the gate, here and in each write
@@ -606,7 +606,7 @@ export class ScopedStack implements StackClient {
   async setParent(
     id: RecordId,
     parentId: RecordId | null,
-    opts: IfVersionOptions & ExpectationOptions = {},
+    opts: DeepReadonly<IfVersionOptions & ExpectationOptions> = {},
   ): Promise<StackRecord> {
     const snapshot = await this.#begin();
     assertParentArgument(parentId);
@@ -630,7 +630,7 @@ export class ScopedStack implements StackClient {
   async setUnlisted(
     id: RecordId,
     unlisted: boolean,
-    opts: IfVersionOptions & ExpectationOptions = {},
+    opts: DeepReadonly<IfVersionOptions & ExpectationOptions> = {},
   ): Promise<StackRecord> {
     const snapshot = await this.#begin();
     assertUnlistedArgument(unlisted);
@@ -646,7 +646,7 @@ export class ScopedStack implements StackClient {
   async editAssociations(
     id: RecordId,
     edits: DeepReadonly<AssociationEdit[]>,
-    opts: IfVersionOptions & ExpectationOptions = {},
+    opts: DeepReadonly<IfVersionOptions & ExpectationOptions> = {},
   ): Promise<StackRecord> {
     const snapshot = await this.#begin();
     assertAssociationEdits(edits, 'editAssociations()', 'data');
@@ -661,7 +661,7 @@ export class ScopedStack implements StackClient {
   async setAssociations(
     id: RecordId,
     associations: DeepReadonly<DataAssociation[]>,
-    opts: IfVersionOptions & ExpectationOptions = {},
+    opts: DeepReadonly<IfVersionOptions & ExpectationOptions> = {},
   ): Promise<StackRecord> {
     const snapshot = await this.#begin();
     assertAssociationSet(associations, 'associations');
@@ -698,7 +698,7 @@ export class ScopedStack implements StackClient {
   async editAccess(
     id: RecordId,
     edits: DeepReadonly<AssociationEdit[]>,
-    opts: IfVersionOptions & ExpectationOptions = {},
+    opts: DeepReadonly<IfVersionOptions & ExpectationOptions> = {},
   ): Promise<StackRecord> {
     const snapshot = await this.#begin();
     assertAssociationEdits(edits, 'editAccess()', 'authority');
@@ -713,7 +713,7 @@ export class ScopedStack implements StackClient {
   async setAccess(
     id: RecordId,
     permissions: DeepReadonly<AuthorityAssociation[]>,
-    opts: IfVersionOptions & ExpectationOptions = {},
+    opts: DeepReadonly<IfVersionOptions & ExpectationOptions> = {},
   ): Promise<StackRecord> {
     const snapshot = await this.#begin();
     assertAssociationSet(permissions, 'permissions');
@@ -842,7 +842,7 @@ export class ScopedStack implements StackClient {
    */
   async delete(
     id: RecordId,
-    opts: DeleteRecordOptions & ExpectationOptions = {},
+    opts: DeepReadonly<DeleteRecordOptions & ExpectationOptions> = {},
   ): Promise<DeleteResult> {
     const snapshot = await this.#begin();
     const record = await this.requireDeletable(id, opts, snapshot);
@@ -872,7 +872,7 @@ export class ScopedStack implements StackClient {
    */
   async undelete(
     id: RecordId,
-    opts: IfVersionOptions & ExpectationOptions = {},
+    opts: DeepReadonly<IfVersionOptions & ExpectationOptions> = {},
   ): Promise<StackRecord> {
     const snapshot = await this.#begin();
     await this.requireDeletable(id, opts, snapshot);
@@ -886,7 +886,10 @@ export class ScopedStack implements StackClient {
    * already read got that way is not the escalation that fence exists to
    * stop. See docs/spec/versioning.md § History access.
    */
-  async getVersions(id: RecordId, query: VersionsQuery = {}): Promise<RecordVersion[]> {
+  async getVersions(
+    id: RecordId,
+    query: DeepReadonly<VersionsQuery> = {},
+  ): Promise<RecordVersion[]> {
     const snapshot = await this.#begin();
     await this.requireUpdatable(id, { mutating: false }, snapshot);
     return this.stack.getVersions(id, query);
@@ -897,7 +900,10 @@ export class ScopedStack implements StackClient {
    * record is served each `reshare` op without the elements beneath it.
    * See docs/spec/journal.md § Reading it.
    */
-  async getJournal(id: RecordId, query: JournalQuery = {}): Promise<RecordJournalEntry[]> {
+  async getJournal(
+    id: RecordId,
+    query: DeepReadonly<JournalQuery> = {},
+  ): Promise<RecordJournalEntry[]> {
     const snapshot = await this.#begin();
     const record = await this.requireUpdatable(id, { mutating: false }, snapshot);
     const entries = await this.stack.getJournal(id, query);
@@ -923,7 +929,7 @@ export class ScopedStack implements StackClient {
   async restoreVersion(
     id: RecordId,
     version: number,
-    opts: IfVersionOptions & ExpectationOptions = {},
+    opts: DeepReadonly<IfVersionOptions & ExpectationOptions> = {},
   ): Promise<StackRecord> {
     const snapshot = await this.#begin();
     const record = await this.requireUpdatable(id, { expect: opts }, snapshot);
@@ -953,7 +959,7 @@ export class ScopedStack implements StackClient {
     id: RecordId,
     toTypeId: TypeId,
     content: DeepReadonly<Record<string, unknown>>,
-    opts: IfVersionOptions = {},
+    opts: DeepReadonly<IfVersionOptions> = {},
   ): Promise<StackRecord> {
     const snapshot = await this.#begin();
     const record = await this.requireUpdatable(id, {}, snapshot);
@@ -995,7 +1001,7 @@ export class ScopedStack implements StackClient {
    */
   async putAttachment(
     data: Uint8Array,
-    opts: PutAttachmentOptions,
+    opts: DeepReadonly<PutAttachmentOptions>,
   ): Promise<StackRecord & { content: AttachmentContent }> {
     const snapshot = await this.#begin();
     const { appId } = opts;
@@ -1048,7 +1054,7 @@ export class ScopedStack implements StackClient {
    * owner may run this. Delegates to Stack.collectAttachmentGarbage().
    */
   async collectAttachmentGarbage(
-    opts?: CollectAttachmentGarbageOptions,
+    opts?: DeepReadonly<CollectAttachmentGarbageOptions>,
   ): Promise<CollectAttachmentGarbageResult> {
     await this.#begin();
     this.requireOwnerActingAlone('Only the stack owner can collect attachment garbage');
@@ -1059,7 +1065,7 @@ export class ScopedStack implements StackClient {
    * Define a Type. Only the stack owner acting alone may: a Type is
    * stack-wide and no grant names it. Delegates to Stack.defineType().
    */
-  async defineType(opts: DefineTypeOptions): Promise<StackType> {
+  async defineType(opts: DeepReadonly<DefineTypeOptions>): Promise<StackType> {
     await this.#begin();
     this.requireOwnerActingAlone('Only the stack owner can define types');
     return this.stack.defineType(opts);

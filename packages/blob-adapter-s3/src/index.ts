@@ -26,7 +26,7 @@ import {
   type S3ClientConfig,
 } from '@aws-sdk/client-s3';
 import { StackNotFoundError } from '@haverstack/core';
-import type { FileId } from '@haverstack/core';
+import type { DeepReadonly, FileId } from '@haverstack/core';
 import { FILE_ID_RE, trackWrites, assertFileId } from '@haverstack/core/adapter';
 import type { StackBlobAdapter, BlobInfo, BlobsQuery } from '@haverstack/core/adapter';
 
@@ -118,7 +118,7 @@ export class S3BlobAdapter implements StackBlobAdapter {
    * S3 lists keys in UTF-8 byte order, which for lowercase hex is `fileId`
    * order, so `afterFileId` is S3's own `StartAfter`.
    */
-  async listBlobs(query: BlobsQuery = {}): Promise<BlobInfo[]> {
+  async listBlobs(query: DeepReadonly<BlobsQuery> = {}): Promise<BlobInfo[]> {
     const { afterFileId, limit } = query;
     const files: BlobInfo[] = [];
     let continuationToken: string | undefined;
