@@ -2,6 +2,7 @@
  * The storage adapter interfaces and the per-call options Stack hands them.
  */
 
+import type { DeepReadonly } from './deep-readonly.js';
 import type {
   Association,
   AssociationEdit,
@@ -77,7 +78,7 @@ export type AspectWriteOptions = IfVersionOptions & JournalOptions;
  * See docs/spec/adapters.md § Editing associations.
  */
 export type ElementWriteOptions<E extends Association> = AspectWriteOptions & {
-  expectSet?: readonly E[];
+  expectSet?: E[];
 };
 
 /** A named sort as an adapter receives it: `Stack` has resolved its `direction`. */
@@ -152,10 +153,10 @@ export type PutAttachmentOptions = {
  * associations, versioning, type definitions, and stack identity.
  */
 export interface StackRecordAdapter {
-  readonly capabilities: StackCapabilities;
+  capabilities: StackCapabilities;
 
   /** DID of the stack owner. Set during adapter initialization. */
-  readonly ownerEntityId: EntityId;
+  ownerEntityId: EntityId;
 
   /**
    * Who writes this store's Records: `'owner'` when this process is their
@@ -165,7 +166,7 @@ export interface StackRecordAdapter {
    * the store, not a capability, so every record adapter states it.
    * See docs/spec/events.md § Where events come from.
    */
-  readonly writers: StoreWriters;
+  writers: StoreWriters;
 
   // Records
   /**
@@ -174,7 +175,10 @@ export interface StackRecordAdapter {
    * constraint or equivalent); Stack itself doesn't pre-check, so a raw
    * adapter that skips this enforces nothing.
    */
-  createRecord(record: StackRecord, opts?: JournalOptions): Promise<StackRecord>;
+  createRecord(
+    record: DeepReadonly<StackRecord>,
+    opts?: DeepReadonly<JournalOptions>,
+  ): Promise<StackRecord>;
   getRecord(id: RecordId): Promise<StackRecord | null>;
   /**
    * createRecord() for a record with a past: written exactly as given, beside
@@ -182,7 +186,10 @@ export interface StackRecordAdapter {
    * appends no entry of its own. Optional: a stack whose adapter lacks it
    * cannot be copied into. See docs/spec/portability.md § Writing history.
    */
-  importRecord?(record: StackRecord, history: RecordHistory): Promise<StackRecord>;
+  importRecord?(
+    record: DeepReadonly<StackRecord>,
+    history: DeepReadonly<RecordHistory>,
+  ): Promise<StackRecord>;
 
   /**
    * Merge a content patch, one level deep, into the content as it stands
@@ -191,8 +198,8 @@ export interface StackRecordAdapter {
    */
   patchContent(
     id: RecordId,
-    patch: Record<string, unknown | null>,
-    opts?: MutateOptions,
+    patch: DeepReadonly<Record<string, unknown | null>>,
+    opts?: DeepReadonly<MutateOptions>,
   ): Promise<StackRecord>;
   /**
    * Returns the record this call acted on: as it now stands after a soft
@@ -203,11 +210,11 @@ export interface StackRecordAdapter {
    */
   deleteRecord(
     id: RecordId,
-    opts?: { purge?: boolean } & MutateOptions,
+    opts?: DeepReadonly<{ purge?: boolean } & MutateOptions>,
   ): Promise<StackRecord | null>;
   /** Reverse a soft delete. Returns the record as it now stands. */
-  undeleteRecord(id: RecordId, opts?: MutateOptions): Promise<StackRecord>;
-  queryRecords(query: AdapterQuery): Promise<QueryResult>;
+  undeleteRecord(id: RecordId, opts?: DeepReadonly<MutateOptions>): Promise<StackRecord>;
+  queryRecords(query: DeepReadonly<AdapterQuery>): Promise<QueryResult>;
   /**
    * queryRecords() over the Records in `reach` alone: the reach is one
    * more condition of the query, so the page, its cursor and whether one
@@ -215,7 +222,10 @@ export interface StackRecordAdapter {
    * whose adapter lacks it cannot be scoped, as a server-backed one never
    * needs to be. See docs/spec/adapters.md § Querying within a reach.
    */
-  queryReadable?(query: AdapterQuery, reach: Reach): Promise<QueryResult>;
+  queryReadable?(
+    query: DeepReadonly<AdapterQuery>,
+    reach: DeepReadonly<Reach>,
+  ): Promise<QueryResult>;
 
   // Aspects that never bump `version`
   //
@@ -226,36 +236,40 @@ export interface StackRecordAdapter {
   setParent(
     id: RecordId,
     parentId: RecordId | null,
-    opts?: AspectWriteOptions,
+    opts?: DeepReadonly<AspectWriteOptions>,
   ): Promise<StackRecord>;
   /** Stamps `unlistedAt` fresh on `true`; clears it on `false`. */
-  setUnlisted(id: RecordId, unlisted: boolean, opts?: AspectWriteOptions): Promise<StackRecord>;
+  setUnlisted(
+    id: RecordId,
+    unlisted: boolean,
+    opts?: DeepReadonly<AspectWriteOptions>,
+  ): Promise<StackRecord>;
   /**
    * Apply adds and removes to the record's data associations as one write.
    * See docs/spec/adapters.md § Editing associations.
    */
   editAssociations(
     id: RecordId,
-    edits: AssociationEdit[],
-    opts?: ElementWriteOptions<DataAssociation>,
+    edits: DeepReadonly<AssociationEdit[]>,
+    opts?: DeepReadonly<ElementWriteOptions<DataAssociation>>,
   ): Promise<StackRecord>;
   /** Replace the record's data associations with exactly `associations`. */
   setAssociations(
     id: RecordId,
-    associations: DataAssociation[],
-    opts?: ElementWriteOptions<DataAssociation>,
+    associations: DeepReadonly<DataAssociation[]>,
+    opts?: DeepReadonly<ElementWriteOptions<DataAssociation>>,
   ): Promise<StackRecord>;
   /** editAssociations() over the record's permissions. */
   editAccess(
     id: RecordId,
-    edits: AssociationEdit[],
-    opts?: ElementWriteOptions<AuthorityAssociation>,
+    edits: DeepReadonly<AssociationEdit[]>,
+    opts?: DeepReadonly<ElementWriteOptions<AuthorityAssociation>>,
   ): Promise<StackRecord>;
   /** Replace the record's permissions with exactly `permissions`; `[]` is private. */
   setAccess(
     id: RecordId,
-    permissions: AuthorityAssociation[],
-    opts?: ElementWriteOptions<AuthorityAssociation>,
+    permissions: DeepReadonly<AuthorityAssociation[]>,
+    opts?: DeepReadonly<ElementWriteOptions<AuthorityAssociation>>,
   ): Promise<StackRecord>;
 
   // Versions
@@ -263,7 +277,7 @@ export interface StackRecordAdapter {
    * Snapshots newest first; omitting `query` reads every version.
    * See docs/spec/versioning.md § Version history.
    */
-  getVersions(id: RecordId, query?: VersionsQuery): Promise<RecordVersion[]>;
+  getVersions(id: RecordId, query?: DeepReadonly<VersionsQuery>): Promise<RecordVersion[]>;
   getVersion(id: RecordId, version: number): Promise<RecordVersion | null>;
   /**
    * Read a record's change journal, oldest first — required, on the same
@@ -272,7 +286,7 @@ export interface StackRecordAdapter {
    * refuses the call rather than declining to have the method.
    * See docs/spec/journal.md § Reading it.
    */
-  getJournal(id: RecordId, query?: JournalQuery): Promise<RecordJournalEntry[]>;
+  getJournal(id: RecordId, query?: DeepReadonly<JournalQuery>): Promise<RecordJournalEntry[]>;
   /**
    * Restore a record to a previous version's `content` and `typeId` —
    * everything a snapshot carries. Containment, listing and associations
@@ -280,7 +294,11 @@ export interface StackRecordAdapter {
    * Bumps version internally; throws StackNotFoundError if the version
    * doesn't exist.
    */
-  restoreVersion(id: RecordId, version: number, opts?: MutateOptions): Promise<StackRecord>;
+  restoreVersion(
+    id: RecordId,
+    version: number,
+    opts?: DeepReadonly<MutateOptions>,
+  ): Promise<StackRecord>;
 
   /**
    * Commit a migration: write new content under a new typeId in one step.
@@ -291,12 +309,12 @@ export interface StackRecordAdapter {
   commitMigration(
     id: RecordId,
     toTypeId: TypeId,
-    content: Record<string, unknown>,
-    opts?: MutateOptions,
+    content: DeepReadonly<Record<string, unknown>>,
+    opts?: DeepReadonly<MutateOptions>,
   ): Promise<StackRecord>;
 
   // Types
-  saveType(type: StackType): Promise<void>;
+  saveType(type: DeepReadonly<StackType>): Promise<void>;
   getType(id: TypeId): Promise<StackType | null>;
   listTypes(): Promise<StackType[]>;
 
@@ -321,7 +339,7 @@ export interface StackRecordAdapter {
    * been missed. See docs/spec/events.md § Where events come from.
    */
   subscribeChanges?(
-    opts: SubscribeOptions,
+    opts: DeepReadonly<SubscribeOptions>,
     handler: (change: RecordChange) => void,
   ): Promise<Unsubscribe>;
 
@@ -380,7 +398,7 @@ export interface StackBlobAdapter {
    * metadata record at all), and a stack cannot be copied to or from it.
    * See docs/spec/attachments.md § Garbage collection.
    */
-  listBlobs?(query?: BlobsQuery): Promise<BlobInfo[]>;
+  listBlobs?(query?: DeepReadonly<BlobsQuery>): Promise<BlobInfo[]>;
 
   /** Where this half's writes stand, as StackRecordAdapter.head() says. */
   head?(): Promise<string>;
@@ -404,7 +422,10 @@ export type StackAdapter = StackRecordAdapter &
      * synthesized by combineAdapters(). A security boundary, not an
      * efficiency shortcut — see docs/spec/adapters.md § Interface split.
      */
-    putAttachmentWithMetadata?(data: Uint8Array, opts: PutAttachmentOptions): Promise<StackRecord>;
+    putAttachmentWithMetadata?(
+      data: Uint8Array,
+      opts: DeepReadonly<PutAttachmentOptions>,
+    ): Promise<StackRecord>;
   };
 
 /**

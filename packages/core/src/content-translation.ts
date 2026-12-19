@@ -14,7 +14,7 @@ import { matchesContent } from './content-match.js';
 import { sortConstant } from './adapter/sort.js';
 import { parseContentFilterKey } from './query-validation.js';
 import type { FieldOrigin, FieldOrigins } from './migration-fields.js';
-import type { ContentArm, ContentSortKey, ScalarFieldKind } from './types/index.js';
+import type { ContentArm, DeepReadonly, ContentSortKey, ScalarFieldKind } from './types/index.js';
 
 /** No record at the version can match, so its arm is dropped without a skip. */
 export const UNMATCHABLE = 'unmatchable';
@@ -27,7 +27,7 @@ type Untranslated = typeof UNMATCHABLE | typeof UNTRANSLATABLE;
  * The older values a `field()` table sends to `value`, mapped ones first.
  * A value no entry names maps to itself, and a table reaches strings only.
  */
-const sourcesOf = (values: Readonly<Record<string, string>>, value: unknown): unknown[] => {
+const sourcesOf = (values: DeepReadonly<Record<string, string>>, value: unknown): unknown[] => {
   if (typeof value !== 'string') return [value];
   const sources: unknown[] = Object.keys(values).filter((from) => values[from] === value);
   if (!Object.hasOwn(values, value)) sources.push(value);

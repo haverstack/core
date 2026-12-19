@@ -6,7 +6,7 @@
  */
 
 import { createHash, randomBytes } from 'node:crypto';
-import type { Session } from '@haverstack/core';
+import type { DeepReadonly, Session } from '@haverstack/core';
 import { base64urlDecode, base64urlEncode } from '@haverstack/core/wire';
 import type { TokenSession, TokenInfo } from '@haverstack/core/wire';
 import type { SqlExecutor } from './executor.js';
@@ -31,8 +31,8 @@ export class SharedTokenLogic {
   }
 
   async createToken(
-    session: Session,
-    opts: { label?: string; expiresAt?: Date } = {},
+    session: DeepReadonly<Session>,
+    opts: DeepReadonly<{ label?: string; expiresAt?: Date }> = {},
   ): Promise<{ id: string; token: string }> {
     const id = randomBytes(8).toString('hex');
     const token = randomBytes(32).toString('hex');

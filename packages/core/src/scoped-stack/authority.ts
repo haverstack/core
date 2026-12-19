@@ -36,6 +36,7 @@ import type {
   AttachmentContent,
   AuthorityAssociation,
   BaseId,
+  DeepReadonly,
   EntityId,
   GrantAction,
   GrantContent,
@@ -44,14 +45,14 @@ import type {
   QueryResult,
   Reach,
   RecordVerb,
-  VerifiedDelegation,
   StackRecord,
   TypeId,
+  VerifiedDelegation,
 } from '../types/index.js';
 import type { Stack } from '../stack/stack.js';
 
 /** What a fence or reshare decision reads: reach, plus a `_group`'s roster. */
-export type GatedRecord = ReachedRecord & Pick<StackRecord, 'associations'>;
+export type GatedRecord = ReachedRecord & DeepReadonly<Pick<StackRecord, 'associations'>>;
 
 /**
  * How each side of a request reads a grant. The subject is the entity a
@@ -87,7 +88,10 @@ export class ScopeAuthority {
     /** Reads the session's delegation chain, or null when it carries none. */
     private readonly delegation: (() => Promise<VerifiedDelegation>) | null,
     /** Stack.query() within a reach — see ScopedStack.query(). */
-    private readonly queryReadable: (split: SplitQuery, reach: Reach) => Promise<QueryResult>,
+    private readonly queryReadable: (
+      split: DeepReadonly<SplitQuery>,
+      reach: DeepReadonly<Reach>,
+    ) => Promise<QueryResult>,
   ) {}
 
   /**
@@ -177,7 +181,7 @@ export class ScopeAuthority {
   private async familiesConveying(
     grantee: EntityId | null,
     side: GrantSide,
-    actions: readonly GrantAction[],
+    actions: DeepReadonly<GrantAction[]>,
     snapshot: AuthoritySnapshot,
   ): Promise<BaseId[]> {
     if (!grantee) return [];
@@ -322,7 +326,7 @@ export class ScopeAuthority {
    * grant, never counts on the principal's side.
    * See docs/spec/access-control.md § Delegation: principal and subject.
    */
-  isGroupManager(record: Pick<StackRecord, 'associations'>): boolean {
+  isGroupManager(record: DeepReadonly<Pick<StackRecord, 'associations'>>): boolean {
     if (!this.delegated) return this.managesGroup(this.principalId, record);
     return this.principalUnbounded && this.managesGroup(this.subjectId, record);
   }
@@ -347,7 +351,7 @@ export class ScopeAuthority {
   /** Whether one identity, on its own, manages `record` — see isGroupManager(). */
   private managesGroup(
     entityId: EntityId | null,
-    record: Pick<StackRecord, 'associations'>,
+    record: DeepReadonly<Pick<StackRecord, 'associations'>>,
   ): boolean {
     if (!entityId) return false;
     if (entityId === this.stack.ownerEntityId) return true;

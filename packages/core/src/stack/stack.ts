@@ -38,54 +38,56 @@ import {
   validateSchemaShape,
 } from '../validate.js';
 import { applyMergePatch } from '../merge.js';
+import { copy } from '../copy.js';
 import { compareRecordedAttachments } from '../attachment-records.js';
 import { createAssociations, validatePermissions } from '../access.js';
 import { ChangeEmitter, RelayDelivery, PendingChange, assertSinceUsable } from './changes.js';
 import { EVERY_RECORD, SYSTEM_TYPES } from '../types/index.js';
 import type { ValidationError } from '../validate.js';
 import type {
+  Actor,
+  ActorOptions,
+  AdapterQuery,
+  AppId,
+  AspectWriteOptions,
+  AssociationEdit,
+  AttachmentContent,
+  AuthorityAssociation,
+  BaseId,
   BlobInfo,
   BlobsQuery,
-  StackRecord,
-  StackType,
-  TypeSchema,
-  TypeId,
-  BaseId,
-  StackAdapter,
-  StackQuery,
-  AdapterQuery,
+  ChangeActor,
+  DataAssociation,
+  DeepReadonly,
+  DelegationVerifier,
+  ElementWriteOptions,
+  EntityContent,
+  EntityId,
+  FileId,
+  GrantContent,
+  IfVersionOptions,
+  InstallContent,
+  JournalQuery,
+  PutAttachmentOptions,
   QueryResult,
   Reach,
-  AssociationEdit,
-  AuthorityAssociation,
-  DataAssociation,
-  RecordVersion,
-  StackCapabilities,
-  IfVersionOptions,
-  GrantContent,
-  TypeGrant,
-  PutAttachmentOptions,
-  AttachmentContent,
-  FileId,
-  EntityId,
-  EntityContent,
-  AppId,
-  InstallContent,
-  RecordId,
-  Actor,
-  DelegationVerifier,
-  Session,
-  VerifiedDelegation,
-  ActorOptions,
-  ChangeActor,
   RecordChange,
-  AspectWriteOptions,
-  ElementWriteOptions,
-  SubscribeOptions,
-  Unsubscribe,
-  JournalQuery,
-  VersionsQuery,
+  RecordId,
   RecordJournalEntry,
+  RecordVersion,
+  Session,
+  StackAdapter,
+  StackCapabilities,
+  StackQuery,
+  StackRecord,
+  StackType,
+  SubscribeOptions,
+  TypeGrant,
+  TypeId,
+  TypeSchema,
+  Unsubscribe,
+  VerifiedDelegation,
+  VersionsQuery,
 } from '../types/index.js';
 
 import {
@@ -178,7 +180,7 @@ import {
 import type { ExpectationOptions } from './write-expectation.js';
 import { WRITE_GATE } from './write-gate.js';
 import type { GateOptions } from './write-gate.js';
-import type { ContentOf, ReadonlyTypeSchema, TypeHandle } from '../type-handle.js';
+import type { ContentOf, TypeHandle } from '../type-handle.js';
 import { createCollection } from '../collection.js';
 import type { Collection } from '../collection.js';
 
@@ -267,7 +269,7 @@ export class Stack implements StackClient {
 
   // Assigned only when the adapter has the method, so its absence carries
   // through. See docs/spec/adapters.md § Adapter capabilities.
-  declare readonly listBlobs?: (query?: BlobsQuery) => Promise<BlobInfo[]>;
+  declare readonly listBlobs?: (query?: DeepReadonly<BlobsQuery>) => Promise<BlobInfo[]>;
   declare readonly head?: () => Promise<string>;
 
   /**
@@ -280,8 +282,8 @@ export class Stack implements StackClient {
    * `verifyDelegation`. See docs/spec/access-control.md § Signed delegations.
    */
   declare readonly verifyDelegationChain?: (
-    chain: readonly Uint8Array[],
-    expect: { principalId: EntityId; subjectId?: EntityId },
+    chain: DeepReadonly<Uint8Array[]>,
+    expect: DeepReadonly<{ principalId: EntityId; subjectId?: EntityId }>,
   ) => Promise<VerifiedDelegation>;
 
   private constructor(
@@ -328,7 +330,7 @@ export class Stack implements StackClient {
    * onto the row itself, so the record in hand is authoritative — and it
    * carries `appId`, which ActorOptions has no field for.
    */
-  private static createActor(record: StackRecord): ChangeActor | undefined {
+  private static createActor(record: DeepReadonly<StackRecord>): ChangeActor | undefined {
     if (!record.updatedBy) return undefined;
     return { ...record.updatedBy, ...(record.appId !== undefined && { appId: record.appId }) };
   }
@@ -344,7 +346,7 @@ export class Stack implements StackClient {
   /**
    * Open a Stack over an adapter. Reads ownerEntityId from the adapter.
    */
-  static async open(adapter: StackAdapter, opts: StackOptions = {}): Promise<Stack> {
+  static async open(adapter: StackAdapter, opts: DeepReadonly<StackOptions> = {}): Promise<Stack> {
     if (!adapter.ownerEntityId) {
       throw new InvalidAdapterError(
         'Invalid adapter: adapter has no ownerEntityId. ' +
@@ -416,9 +418,9 @@ export class Stack implements StackClient {
    * every operation of the view, as verifyDelegationChain() does, not here.
    * See docs/spec/access-control.md § Signed delegations.
    */
-  asActor(session: Session): ScopedStack {
+  asActor(session: DeepReadonly<Session>): ScopedStack {
     const { subjectId, principalId = subjectId } = normalizeActor(session)!;
-    const chain = session.delegationChain;
+    const chain = session.delegationChain && copy(session.delegationChain);
     return this.scope(
       principalId,
       subjectId,
@@ -433,7 +435,7 @@ export class Stack implements StackClient {
    * first operation, like any chain that can't be read.
    */
   private async readDelegationChain(
-    chain: readonly Uint8Array[],
+    chain: DeepReadonly<Uint8Array[]>,
     expect: { principalId: EntityId; subjectId?: EntityId },
   ): Promise<VerifiedDelegation> {
     this.assertOpen();
@@ -498,12 +500,12 @@ export class Stack implements StackClient {
       changes: this.changes,
       assertOpen: () => this.assertOpen(),
       migrations: this.migrations,
-      queryReadable: (split: SplitQuery, reach: Reach) =>
+      queryReadable: (split: DeepReadonly<SplitQuery>, reach: DeepReadonly<Reach>) =>
         this.dispatchQuery(split, (resolved) => queryReadable(resolved, reach)),
     });
   }
 
-  collection<S extends ReadonlyTypeSchema>(handle: TypeHandle<S>): Collection<ContentOf<S>> {
+  collection<S extends DeepReadonly<TypeSchema>>(handle: TypeHandle<S>): Collection<ContentOf<S>> {
     this.assertOpen();
     return createCollection(this, this.migrations, handle, () => this.listTypes());
   }
@@ -524,10 +526,9 @@ export class Stack implements StackClient {
     name,
     schema: declared,
     migratesFrom,
-  }: DefineTypeOptions): Promise<StackType> {
+  }: DeepReadonly<DefineTypeOptions>): Promise<StackType> {
     this.assertOpen();
-    // Only read below; the readonly view exists so a handle's literal fits.
-    const schema = declared as TypeSchema;
+    const schema = declared;
     const parsed = parseTypeId(id);
     if (!parsed) {
       throw new StackBadRequestError(
@@ -573,7 +574,7 @@ export class Stack implements StackClient {
       }
     }
 
-    const type: StackType = {
+    const type: DeepReadonly<StackType> = {
       id,
       baseId: parsed.baseId,
       version: parsed.version,
@@ -585,20 +586,21 @@ export class Stack implements StackClient {
     };
 
     await this.adapter.saveType(type);
-    this.typeCache.set(id, type);
-    return type;
+    this.typeCache.set(id, copy(type));
+    return copy(type);
   }
 
   async getType(id: TypeId): Promise<StackType | null> {
     this.assertOpen();
-    return this.getTypeCached(id);
+    const type = await this.getTypeCached(id);
+    return type && copy(type);
   }
 
   /** Refreshes typeCache wholesale — the explicit way to see a rename made by another writer. */
   async listTypes(): Promise<StackType[]> {
     this.assertOpen();
     const types = await this.adapter.listTypes();
-    for (const type of types) this.typeCache.set(type.id, type);
+    for (const type of types) this.typeCache.set(type.id, copy(type));
     return types;
   }
 
@@ -606,7 +608,10 @@ export class Stack implements StackClient {
    * Check whether a record's type is compatible with a required schema.
    * Useful for duck-typed consumption across types.
    */
-  async typeIsCompatible(typeId: TypeId, requiredSchema: TypeSchema): Promise<boolean> {
+  async typeIsCompatible(
+    typeId: TypeId,
+    requiredSchema: DeepReadonly<TypeSchema>,
+  ): Promise<boolean> {
     this.assertOpen();
     const type = await this.getTypeCached(typeId);
     if (!type) return false;
@@ -621,7 +626,7 @@ export class Stack implements StackClient {
    */
   async migrateAll(
     baseId: BaseId,
-    opts: MigrateAllOptions = {},
+    opts: DeepReadonly<MigrateAllOptions> = {},
   ): Promise<{ migrated: number; skipped: number }> {
     this.assertOpen();
     assertFamilyId(baseId, 'migrateAll');
@@ -693,8 +698,8 @@ export class Stack implements StackClient {
    */
   async create<T extends Record<string, unknown> = Record<string, unknown>>(
     typeId: TypeId,
-    input: T,
-    opts: BackdatableCreateRecordOptions = {},
+    input: DeepReadonly<T>,
+    opts: DeepReadonly<BackdatableCreateRecordOptions> = {},
   ): Promise<StackRecord & { content: T }> {
     this.assertOpen();
     const type = await this.getTypeCached(typeId);
@@ -796,7 +801,7 @@ export class Stack implements StackClient {
     // it supplied an id: a destination a caller names has to exist.
     if (opts.parentId !== undefined) await assertParentExists(this.readRecord, id, opts.parentId);
 
-    const record: StackRecord = {
+    const record: DeepReadonly<StackRecord> = {
       id,
       typeId,
       createdAt,
@@ -828,7 +833,7 @@ export class Stack implements StackClient {
    * commits migrations to disk. A soft-deleted record answers `null` unless
    * { includeDeleted: true } is passed.
    */
-  async get(id: RecordId, opts: GetRecordOptions = {}): Promise<StackRecord | null> {
+  async get(id: RecordId, opts: DeepReadonly<GetRecordOptions> = {}): Promise<StackRecord | null> {
     this.assertOpen();
     const record = await this.adapter.getRecord(id);
     if (!record) return null;
@@ -843,8 +848,8 @@ export class Stack implements StackClient {
    */
   async patchContent(
     id: RecordId,
-    patch: Record<string, unknown | null>,
-    opts: IfVersionOptions & ActorOptions & ExpectationOptions = {},
+    patch: DeepReadonly<Record<string, unknown | null>>,
+    opts: DeepReadonly<IfVersionOptions & ActorOptions & ExpectationOptions> = {},
   ): Promise<StackRecord> {
     this.assertOpen();
     assertContentPatch(patch);
@@ -868,7 +873,7 @@ export class Stack implements StackClient {
    */
   private async validatePatch(
     existing: StackRecord,
-    patch: Record<string, unknown | null>,
+    patch: DeepReadonly<Record<string, unknown | null>>,
   ): Promise<Record<string, unknown>> {
     const patchErrors = [
       ...validateReservedKeys(patch),
@@ -903,7 +908,7 @@ export class Stack implements StackClient {
   async setParent(
     id: RecordId,
     parentId: RecordId | null,
-    opts: IfVersionOptions & ActorOptions & ExpectationOptions = {},
+    opts: DeepReadonly<IfVersionOptions & ActorOptions & ExpectationOptions> = {},
   ): Promise<StackRecord> {
     this.assertOpen();
     assertParentArgument(parentId);
@@ -930,7 +935,7 @@ export class Stack implements StackClient {
   async setUnlisted(
     id: RecordId,
     unlisted: boolean,
-    opts: IfVersionOptions & ActorOptions & ExpectationOptions = {},
+    opts: DeepReadonly<IfVersionOptions & ActorOptions & ExpectationOptions> = {},
   ): Promise<StackRecord> {
     this.assertOpen();
     assertUnlistedArgument(unlisted);
@@ -952,8 +957,8 @@ export class Stack implements StackClient {
    */
   async editAssociations(
     id: RecordId,
-    edits: AssociationEdit[],
-    opts: IfVersionOptions & ActorOptions & ExpectationOptions & GateOptions = {},
+    edits: DeepReadonly<AssociationEdit[]>,
+    opts: DeepReadonly<IfVersionOptions & ActorOptions & ExpectationOptions & GateOptions> = {},
   ): Promise<StackRecord> {
     this.assertOpen();
     assertAssociationEdits(edits, 'editAssociations()', 'data');
@@ -972,8 +977,8 @@ export class Stack implements StackClient {
    */
   async setAssociations(
     id: RecordId,
-    associations: DataAssociation[],
-    opts: IfVersionOptions & ActorOptions & ExpectationOptions & GateOptions = {},
+    associations: DeepReadonly<DataAssociation[]>,
+    opts: DeepReadonly<IfVersionOptions & ActorOptions & ExpectationOptions & GateOptions> = {},
   ): Promise<StackRecord> {
     this.assertOpen();
     assertAssociationSet(associations, 'associations');
@@ -992,7 +997,7 @@ export class Stack implements StackClient {
    */
   private async writeAssociations(
     existing: StackRecord,
-    next: DataAssociation[],
+    next: DeepReadonly<DataAssociation[]>,
     opts: IfVersionOptions & ActorOptions,
     write: (o: ElementWriteOptions<DataAssociation>) => Promise<StackRecord>,
   ): Promise<StackRecord> {
@@ -1019,8 +1024,8 @@ export class Stack implements StackClient {
    */
   async editAccess(
     id: RecordId,
-    edits: AssociationEdit[],
-    opts: IfVersionOptions & ActorOptions & ExpectationOptions & GateOptions = {},
+    edits: DeepReadonly<AssociationEdit[]>,
+    opts: DeepReadonly<IfVersionOptions & ActorOptions & ExpectationOptions & GateOptions> = {},
   ): Promise<StackRecord> {
     this.assertOpen();
     assertAssociationEdits(edits, 'editAccess()', 'authority');
@@ -1037,8 +1042,8 @@ export class Stack implements StackClient {
   /** Make who reaches a record exactly `permissions`; `[]` is private. */
   async setAccess(
     id: RecordId,
-    permissions: AuthorityAssociation[],
-    opts: IfVersionOptions & ActorOptions & ExpectationOptions & GateOptions = {},
+    permissions: DeepReadonly<AuthorityAssociation[]>,
+    opts: DeepReadonly<IfVersionOptions & ActorOptions & ExpectationOptions & GateOptions> = {},
   ): Promise<StackRecord> {
     this.assertOpen();
     assertAssociationSet(permissions, 'permissions');
@@ -1052,7 +1057,7 @@ export class Stack implements StackClient {
 
   private async writeAccess(
     existing: StackRecord,
-    next: AuthorityAssociation[],
+    next: DeepReadonly<AuthorityAssociation[]>,
     opts: IfVersionOptions & ActorOptions,
     write: (o: ElementWriteOptions<AuthorityAssociation>) => Promise<StackRecord>,
   ): Promise<StackRecord> {
@@ -1104,7 +1109,7 @@ export class Stack implements StackClient {
    * Hold a permission set to the cross-element invariant — see
    * validatePermissions() in access.ts for why it reads the post-state.
    */
-  private assertPermissionSet(next: AuthorityAssociation[]): void {
+  private assertPermissionSet(next: DeepReadonly<AuthorityAssociation[]>): void {
     const errors = validatePermissions(next);
     if (errors.length > 0) throw new StackValidationError(errors, ARGUMENTS_INVALID);
   }
@@ -1165,7 +1170,7 @@ export class Stack implements StackClient {
    */
   async delete(
     id: RecordId,
-    opts: DeleteRecordOptions & ActorOptions & ExpectationOptions = {},
+    opts: DeepReadonly<DeleteRecordOptions & ActorOptions & ExpectationOptions> = {},
   ): Promise<DeleteResult> {
     this.assertOpen();
     if (id === SYSTEM_TYPES.CONFIG) {
@@ -1242,7 +1247,7 @@ export class Stack implements StackClient {
    */
   async undelete(
     id: RecordId,
-    opts: IfVersionOptions & ActorOptions & ExpectationOptions = {},
+    opts: DeepReadonly<IfVersionOptions & ActorOptions & ExpectationOptions> = {},
   ): Promise<StackRecord> {
     this.assertOpen();
     const existing = await this.requireRecord(id);
@@ -1264,7 +1269,7 @@ export class Stack implements StackClient {
    * Results come back exactly as stored; pass presentAt: 'latest' to
    * migrate in memory. See docs/spec/data-model.md § Queries.
    */
-  async query(query: StackQuery = {}): Promise<QueryResult> {
+  async query(query: DeepReadonly<StackQuery> = {}): Promise<QueryResult> {
     this.assertOpen();
     const split = splitQuery(query);
     assertQueryCapabilities(split.query, this.adapter.capabilities);
@@ -1277,8 +1282,8 @@ export class Stack implements StackClient {
    * so a scoped query within a reach gets the same treatment as any other.
    */
   private async dispatchQuery(
-    { query, presentAt }: SplitQuery,
-    read: (resolved: AdapterQuery) => Promise<QueryResult>,
+    { query, presentAt }: DeepReadonly<SplitQuery>,
+    read: (resolved: DeepReadonly<AdapterQuery>) => Promise<QueryResult>,
   ): Promise<QueryResult> {
     this.assertOpen();
     const result = await read(query);
@@ -1290,7 +1295,10 @@ export class Stack implements StackClient {
   // Versions
   // -------------------------------------------------------
 
-  async getVersions(id: RecordId, query: VersionsQuery = {}): Promise<RecordVersion[]> {
+  async getVersions(
+    id: RecordId,
+    query: DeepReadonly<VersionsQuery> = {},
+  ): Promise<RecordVersion[]> {
     this.assertOpen();
     assertValidVersionsQuery(query);
     return this.adapter.getVersions(id, query);
@@ -1301,7 +1309,10 @@ export class Stack implements StackClient {
    * record is StackNotFoundError, since a destroyed log and an empty one
    * are not the same answer. See docs/spec/journal.md § Reading it.
    */
-  async getJournal(id: RecordId, query: JournalQuery = {}): Promise<RecordJournalEntry[]> {
+  async getJournal(
+    id: RecordId,
+    query: DeepReadonly<JournalQuery> = {},
+  ): Promise<RecordJournalEntry[]> {
     this.assertOpen();
     assertValidJournalQuery(query);
     return this.adapter.getJournal(id, query);
@@ -1321,7 +1332,7 @@ export class Stack implements StackClient {
   async restoreVersion(
     id: RecordId,
     version: number,
-    opts: IfVersionOptions & ActorOptions & ExpectationOptions = {},
+    opts: DeepReadonly<IfVersionOptions & ActorOptions & ExpectationOptions> = {},
   ): Promise<StackRecord> {
     this.assertOpen();
     const existing = await this.requireRecord(id);
@@ -1375,8 +1386,8 @@ export class Stack implements StackClient {
   async commitMigration(
     id: RecordId,
     toTypeId: TypeId,
-    content: Record<string, unknown>,
-    opts: IfVersionOptions & ActorOptions = {},
+    content: DeepReadonly<Record<string, unknown>>,
+    opts: DeepReadonly<IfVersionOptions & ActorOptions> = {},
   ): Promise<StackRecord> {
     this.assertOpen();
     const existing = await this.requireRecord(id);
@@ -1454,7 +1465,7 @@ export class Stack implements StackClient {
    */
   async putAttachment(
     data: Uint8Array,
-    opts: PutAttachmentOptions,
+    opts: DeepReadonly<PutAttachmentOptions>,
   ): Promise<StackRecord & { content: AttachmentContent }> {
     this.assertOpen();
     assertAttachmentSize(data.byteLength, this.capabilities.limits.attachmentBytes);
@@ -1512,7 +1523,7 @@ export class Stack implements StackClient {
    * still references the file, StackNotFoundError if neither metadata
    * records nor bytes exist.
    */
-  async deleteAttachment(fileId: FileId, opts: ActorOptions = {}): Promise<void> {
+  async deleteAttachment(fileId: FileId, opts: DeepReadonly<ActorOptions> = {}): Promise<void> {
     this.assertOpen();
     let deletedRecords: StackRecord[];
     if (this.adapter.deleteUnreferencedAttachmentRecords) {
@@ -1557,7 +1568,7 @@ export class Stack implements StackClient {
    * not a failure. See docs/spec/attachments.md § Garbage collection.
    */
   async collectAttachmentGarbage(
-    opts: CollectAttachmentGarbageOptions & ActorOptions = {},
+    opts: DeepReadonly<CollectAttachmentGarbageOptions & ActorOptions> = {},
   ): Promise<CollectAttachmentGarbageResult> {
     this.assertOpen();
     return attachments.collectAttachmentGarbage(this, this.listBlobs, opts);
@@ -1574,7 +1585,7 @@ export class Stack implements StackClient {
    */
   async subscribe(
     handler: (change: RecordChange) => void,
-    opts: SubscribeOptions = {},
+    opts: DeepReadonly<SubscribeOptions> = {},
   ): Promise<Unsubscribe> {
     this.assertOpen();
     if (this.adapter.writers === 'shared' && !this.relaysChanges) {
@@ -1611,7 +1622,7 @@ export class Stack implements StackClient {
    */
   private async openRelay(
     handler: (change: RecordChange) => void,
-    opts: SubscribeOptions,
+    opts: DeepReadonly<SubscribeOptions>,
   ): Promise<Unsubscribe | undefined> {
     if (!this.adapter.subscribeChanges) return undefined;
     const delivery = new RelayDelivery(handler, opts);
@@ -1684,7 +1695,7 @@ export class Stack implements StackClient {
    */
   async grantType(
     baseId: BaseId,
-    grant: TypeGrant,
+    grant: DeepReadonly<TypeGrant>,
   ): Promise<StackRecord & { content: GrantContent }> {
     this.assertOpen();
     return typeGrants.grantType(this, baseId, grant);
@@ -1697,7 +1708,9 @@ export class Stack implements StackClient {
    * `revokeType()` would withdraw. See docs/spec/access-control.md § Listing
    * and revoking.
    */
-  async listTypeGrants(query?: GrantQuery): Promise<(StackRecord & { content: GrantContent })[]> {
+  async listTypeGrants(
+    query?: DeepReadonly<GrantQuery>,
+  ): Promise<(StackRecord & { content: GrantContent })[]> {
     this.assertOpen();
     return typeGrants.listTypeGrants(this, query);
   }
@@ -1710,7 +1723,7 @@ export class Stack implements StackClient {
    */
   async revokeType(
     baseId: BaseId,
-    grant: TypeGrant,
+    grant: DeepReadonly<TypeGrant>,
   ): Promise<(StackRecord & { content: GrantContent })[]> {
     this.assertOpen();
     return typeGrants.revokeType(this, baseId, grant);
@@ -1727,7 +1740,10 @@ export class Stack implements StackClient {
    * the commons, a request the grant rules refuse, or a `did` already
    * registered to a different app. See docs/spec/apps.md § Plan, then apply.
    */
-  async planInstall(submitted: AppManifest, opts: { did: EntityId }): Promise<InstallPlan> {
+  async planInstall(
+    submitted: DeepReadonly<AppManifest>,
+    opts: DeepReadonly<{ did: EntityId }>,
+  ): Promise<InstallPlan> {
     this.assertOpen();
     return apps.planInstall(this, submitted, opts);
   }
@@ -1739,8 +1755,8 @@ export class Stack implements StackClient {
    * plan the owner approved. See docs/spec/apps.md § Plan, then apply.
    */
   async installApp(
-    manifest: AppManifest,
-    opts: InstallAppOptions,
+    manifest: DeepReadonly<AppManifest>,
+    opts: DeepReadonly<InstallAppOptions>,
   ): Promise<StackRecord & { content: InstallContent }> {
     this.assertOpen();
     return apps.installApp(this, manifest, opts);
@@ -1809,6 +1825,9 @@ export class Stack implements StackClient {
 }
 
 /** Every registered version of the named families, as concrete TypeIds. */
-function typeIdsOfFamilies(types: readonly StackType[], baseIds: readonly string[]): TypeId[] {
+function typeIdsOfFamilies(
+  types: DeepReadonly<StackType[]>,
+  baseIds: DeepReadonly<string[]>,
+): TypeId[] {
   return types.filter((t) => baseIds.includes(t.baseId)).map((t) => t.id);
 }

@@ -27,6 +27,7 @@ import type {
   AppId,
   AuthorityAssociation,
   BaseId,
+  DeepReadonly,
   EntityId,
   GrantContent,
   InstallContent,
@@ -35,7 +36,6 @@ import type {
   RelationshipAssociation,
   StackRecord,
   TypeId,
-  TypeSchema,
 } from './types/index.js';
 import type { DefineTypeOptions } from './stack/client.js';
 import type { ValidationError } from './validate.js';
@@ -216,7 +216,10 @@ export function claimedFamilies(content: unknown): Set<BaseId> {
  * and an `_install`'s alike: each a grant validateGrant() accepts, and each
  * family requested once, as a type is listed once.
  */
-export function validateRequests(requests: readonly unknown[], path: string): ValidationError[] {
+export function validateRequests(
+  requests: DeepReadonly<unknown[]>,
+  path: string,
+): ValidationError[] {
   const errors: ValidationError[] = [];
   const families = new Set<unknown>();
   requests.forEach((r, i) => {
@@ -271,22 +274,6 @@ export function ownTypeIds(manifest: AppManifest): TypeId[] {
   return [...new Set(ids)];
 }
 
-/**
- * A deep-frozen copy of `manifest`, so the plan that holds it applies what
- * was reviewed even if the caller's object changes afterwards.
- */
-export function snapshotManifest(manifest: AppManifest): AppManifest {
-  return deepFreeze(structuredClone(manifest));
-}
-
-function deepFreeze<T>(value: T): T {
-  if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
-    Object.freeze(value);
-    for (const v of Object.values(value)) deepFreeze(v);
-  }
-  return value;
-}
-
 /** Whether two requests ask for the same family and exactly the same actions. */
 export function sameRequest(a: InstallRequest, b: InstallRequest): boolean {
   return a.baseId === b.baseId && sameActions(a.actions, b.actions);
@@ -310,7 +297,7 @@ export function grantIsRequest(
  * answers such a request as already installed rather than queuing it.
  * See docs/spec/wire-format.md § Installs.
  */
-export function isPlanEmpty(plan: InstallPlan): boolean {
+export function isPlanEmpty(plan: DeepReadonly<InstallPlan>): boolean {
   return (
     plan.existing !== null &&
     !plan.existing.deletedAt &&
@@ -338,7 +325,7 @@ export async function planFingerprint(plan: Omit<InstallPlan, 'fingerprint'>): P
       id: t.id,
       name: t.name,
       migratesFrom: t.migratesFrom ?? null,
-      schemaHash: await hashSchema(t.schema as TypeSchema),
+      schemaHash: await hashSchema(t.schema),
     })),
   );
   const request = (r: InstallRequest) => ({ baseId: r.baseId, actions: [...r.actions].sort() });
@@ -375,5 +362,5 @@ export async function planFingerprint(plan: Omit<InstallPlan, 'fingerprint'>): P
 }
 
 /** A list read as a set, ordered by a key unique to each member. */
-const byKey = <T>(items: readonly T[], key: (item: T) => string): T[] =>
+const byKey = <T>(items: T[], key: (item: T) => string): T[] =>
   [...items].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));

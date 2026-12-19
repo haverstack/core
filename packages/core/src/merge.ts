@@ -8,10 +8,12 @@
  * the same merged content everywhere it's applied.
  */
 
+import type { DeepReadonly } from './types/deep-readonly.js';
+
 export function applyMergePatch(
-  content: Record<string, unknown>,
-  patch: Record<string, unknown | null>,
-): Record<string, unknown> {
+  content: DeepReadonly<Record<string, unknown>>,
+  patch: DeepReadonly<Record<string, unknown | null>>,
+): DeepReadonly<Record<string, unknown>> {
   const merged: Record<string, unknown> = { ...content };
   for (const [key, value] of Object.entries(patch)) {
     if (value === null) {

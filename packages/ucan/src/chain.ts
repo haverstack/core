@@ -15,6 +15,7 @@
  */
 
 import { parseDidKey, stripFragment, type IssuerKey } from './did-key.js';
+import { copy, type DeepReadonly } from '@haverstack/core';
 import type { Delegation } from './delegation.js';
 import { UcanError } from './errors.js';
 import { verifySignature } from './signature.js';
@@ -33,10 +34,10 @@ export type ValidChain = {
   notBefore: number | null;
   /** Earliest `exp` in the chain, in Unix seconds, or null if no link expires. */
   expiresAt: number | null;
-  delegations: readonly Delegation[];
+  delegations: Delegation[];
 };
 
-const issuerKey = async (did: string, options: ChainOptions): Promise<IssuerKey> => {
+const issuerKey = async (did: string, options: DeepReadonly<ChainOptions>): Promise<IssuerKey> => {
   const key = parseDidKey(did) ?? (await options.resolveKey?.(stripFragment(did))) ?? null;
   if (!key) throw new UcanError('unsupported', `Cannot resolve a key for issuer "${did}".`);
   return key;
@@ -44,8 +45,8 @@ const issuerKey = async (did: string, options: ChainOptions): Promise<IssuerKey>
 
 /** Validate a chain given root first: the subject's own delegation, then each one it led to. */
 export const validateChain = (
-  chain: readonly Delegation[],
-  options: ChainOptions = {},
+  chain: DeepReadonly<Delegation[]>,
+  options: DeepReadonly<ChainOptions> = {},
 ): Promise<ValidChain> => checkChain(chain, options, null);
 
 /**
@@ -54,8 +55,8 @@ export const validateChain = (
  * other way is checked every time, since its DID's keys can rotate.
  */
 export const checkChain = async (
-  chain: readonly Delegation[],
-  options: ChainOptions,
+  chain: DeepReadonly<Delegation[]>,
+  options: DeepReadonly<ChainOptions>,
   verified: Set<string> | null,
 ): Promise<ValidChain> => {
   if (chain.length === 0) throw new UcanError('misaligned', 'A delegation chain cannot be empty.');
@@ -105,6 +106,6 @@ export const checkChain = async (
     audience: stripFragment(chain[chain.length - 1]!.aud),
     notBefore,
     expiresAt,
-    delegations: chain,
+    delegations: copy(chain),
   };
 };

@@ -6,7 +6,7 @@
  * what they cover, or a query answers from a record that no longer exists.
  */
 
-import type { StackType, ScalarFieldKind } from '@haverstack/core';
+import type { DeepReadonly, StackType, ScalarFieldKind } from '@haverstack/core';
 import { contentSortEntry } from '@haverstack/core/adapter';
 import type { SqlExecutor } from './executor.js';
 
@@ -71,7 +71,7 @@ export class ContentIndex {
   constructor(private readonly exec: SqlExecutor) {}
 
   /** Prime the cache from a type as it is saved. */
-  rememberType(type: StackType): void {
+  rememberType(type: DeepReadonly<StackType>): void {
     this.fieldsByType.set(
       type.id,
       indexedFieldKinds(type.schema as Record<string, { kind?: string }>),
@@ -85,7 +85,7 @@ export class ContentIndex {
    * orderable value gets no row at all, which is what puts the record at the
    * end of a sort on that field.
    */
-  sync(recordId: string, typeId: string, content: Record<string, unknown>): void {
+  sync(recordId: string, typeId: string, content: DeepReadonly<Record<string, unknown>>): void {
     this.remove(recordId);
 
     for (const [field, kind] of this.fieldsOf(typeId)) {

@@ -12,6 +12,7 @@
  */
 
 import { SYSTEM_TYPES } from '../types/index.js';
+import type { DeepReadonly } from '../types/index.js';
 
 /**
  * A field holds no value while absent or the empty string — how a required
@@ -31,7 +32,7 @@ interface Binding {
  * resolves by it and a new key's card must repeat it.
  * See docs/spec/identity.md § DID bindings.
  */
-const BINDINGS: ReadonlyMap<string, readonly Binding[]> = new Map([
+const BINDINGS: ReadonlyMap<string, DeepReadonly<Binding[]>> = new Map([
   [
     SYSTEM_TYPES.APP,
     [
@@ -44,19 +45,19 @@ const BINDINGS: ReadonlyMap<string, readonly Binding[]> = new Map([
   [SYSTEM_TYPES.INSTALL, [{ field: 'appId', unique: true }]],
 ]);
 
-export const bindingsOf = (family: string): readonly Binding[] => BINDINGS.get(family) ?? [];
+export const bindingsOf = (family: string): DeepReadonly<Binding[]> => BINDINGS.get(family) ?? [];
 
-export const bindingFieldsOf = (family: string): readonly ('did' | 'appId')[] =>
+export const bindingFieldsOf = (family: string): DeepReadonly<('did' | 'appId')[]> =>
   bindingsOf(family).map(({ field }) => field);
 
 /** The immutable fields that are not bindings. */
-const FIXED_FIELDS: ReadonlyMap<string, readonly string[]> = new Map([
+const FIXED_FIELDS: ReadonlyMap<string, DeepReadonly<string[]>> = new Map([
   [SYSTEM_TYPES.CONFIG, ['ownerEntityId']],
   [SYSTEM_TYPES.ATTACHMENT, ['fileId', 'mimeType', 'size']],
 ]);
 
 /** See docs/spec/data-model.md § Immutable fields. */
-export const immutableFieldsOf = (family: string): readonly string[] => [
+export const immutableFieldsOf = (family: string): DeepReadonly<string[]> => [
   ...bindingFieldsOf(family),
   ...(FIXED_FIELDS.get(family) ?? []),
 ];

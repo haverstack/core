@@ -58,8 +58,6 @@ export type {
   ContentOf,
   StoredContentOf,
   UnlistedValue,
-  ReadonlyFieldDef,
-  ReadonlyTypeSchema,
 } from './type-handle.js';
 
 // Collections
@@ -180,6 +178,7 @@ export type {
   TypeGrant,
   PutAttachmentOptions,
   ConfigContent,
+  DeepReadonly,
 } from './types/index.js';
 
 export type { GrantQuery } from './grants.js';
@@ -195,4 +194,5 @@ export { hashSchema, isCompatible } from './schema.js';
 export type { SchemaDriftViolation } from './schema.js';
 export type { ValidationError } from './validate.js';
 export { applyMergePatch } from './merge.js';
+export { copy } from './copy.js';
 export { isAuthorityAssociation } from './associations/identity.js';

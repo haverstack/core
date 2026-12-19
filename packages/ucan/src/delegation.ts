@@ -38,20 +38,18 @@ export type DelegationPayload = {
   exp: number | null;
 };
 
-export type Delegation = Readonly<
-  DelegationPayload & {
-    /** The parsed `pol`. */
-    policy: Policy;
-    alg: SignatureAlgorithm;
-    signature: Uint8Array;
-    /** The bytes the signature covers. */
-    signedBytes: Uint8Array;
-    /** The whole envelope, as it travels and is stored. */
-    bytes: Uint8Array;
-    /** CIDv1, DAG-CBOR, SHA-256, base58btc: how a revocation names this delegation. */
-    cid: string;
-  }
->;
+export type Delegation = DelegationPayload & {
+  /** The parsed `pol`. */
+  policy: Policy;
+  alg: SignatureAlgorithm;
+  signature: Uint8Array;
+  /** The bytes the signature covers. */
+  signedBytes: Uint8Array;
+  /** The whole envelope, as it travels and is stored. */
+  bytes: Uint8Array;
+  /** CIDv1, DAG-CBOR, SHA-256, base58btc: how a revocation names this delegation. */
+  cid: string;
+};
 
 const REQUIRED = ['iss', 'aud', 'sub', 'cmd', 'pol', 'nonce', 'exp'] as const;
 const OPTIONAL = ['meta', 'nbf'] as const;

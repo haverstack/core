@@ -24,6 +24,7 @@ import type {
   AuthorityAssociation,
   BaseId,
   DataAssociation,
+  DeepReadonly,
   IfVersionOptions,
   RecordId,
   RecordVersion,
@@ -34,14 +35,14 @@ import type {
 export const WRITE_EXPECTATION = Symbol('haverstack.writeExpectation');
 
 export type WriteExpectation = {
-  readonly baseId: BaseId;
+  baseId: BaseId;
   /** Checked only on a write that patches content, unless `exact`. */
-  readonly typeId?: TypeId;
+  typeId?: TypeId;
   /** Hold every write to `typeId`, as a typed handle's write is. */
-  readonly exact?: boolean;
+  exact?: boolean;
 };
 
-export type ExpectationOptions = { readonly [WRITE_EXPECTATION]?: WriteExpectation };
+export type ExpectationOptions = { [WRITE_EXPECTATION]?: WriteExpectation };
 
 /**
  * A content write addressed a record stored at another version of the
@@ -127,26 +128,49 @@ export type ExpectingClient = Omit<
 > & {
   patchContent(
     id: RecordId,
-    patch: Record<string, unknown | null>,
-    opts?: Expecting,
+    patch: DeepReadonly<Record<string, unknown | null>>,
+    opts?: DeepReadonly<Expecting>,
   ): Promise<StackRecord>;
-  setParent(id: RecordId, parentId: RecordId | null, opts?: Expecting): Promise<StackRecord>;
-  setUnlisted(id: RecordId, unlisted: boolean, opts?: Expecting): Promise<StackRecord>;
-  editAssociations(id: RecordId, edits: AssociationEdit[], opts?: Expecting): Promise<StackRecord>;
+  setParent(
+    id: RecordId,
+    parentId: RecordId | null,
+    opts?: DeepReadonly<Expecting>,
+  ): Promise<StackRecord>;
+  setUnlisted(
+    id: RecordId,
+    unlisted: boolean,
+    opts?: DeepReadonly<Expecting>,
+  ): Promise<StackRecord>;
+  editAssociations(
+    id: RecordId,
+    edits: DeepReadonly<AssociationEdit[]>,
+    opts?: DeepReadonly<Expecting>,
+  ): Promise<StackRecord>;
   setAssociations(
     id: RecordId,
-    associations: DataAssociation[],
-    opts?: Expecting,
+    associations: DeepReadonly<DataAssociation[]>,
+    opts?: DeepReadonly<Expecting>,
   ): Promise<StackRecord>;
-  editAccess(id: RecordId, edits: AssociationEdit[], opts?: Expecting): Promise<StackRecord>;
+  editAccess(
+    id: RecordId,
+    edits: DeepReadonly<AssociationEdit[]>,
+    opts?: DeepReadonly<Expecting>,
+  ): Promise<StackRecord>;
   setAccess(
     id: RecordId,
-    permissions: AuthorityAssociation[],
-    opts?: Expecting,
+    permissions: DeepReadonly<AuthorityAssociation[]>,
+    opts?: DeepReadonly<Expecting>,
   ): Promise<StackRecord>;
-  delete(id: RecordId, opts?: DeleteRecordOptions & ExpectationOptions): Promise<DeleteResult>;
-  undelete(id: RecordId, opts?: Expecting): Promise<StackRecord>;
-  restoreVersion(id: RecordId, version: number, opts?: Expecting): Promise<StackRecord>;
+  delete(
+    id: RecordId,
+    opts?: DeepReadonly<DeleteRecordOptions & ExpectationOptions>,
+  ): Promise<DeleteResult>;
+  undelete(id: RecordId, opts?: DeepReadonly<Expecting>): Promise<StackRecord>;
+  restoreVersion(
+    id: RecordId,
+    version: number,
+    opts?: DeepReadonly<Expecting>,
+  ): Promise<StackRecord>;
 };
 
 type Expecting = IfVersionOptions & ExpectationOptions;

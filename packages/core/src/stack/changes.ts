@@ -17,16 +17,18 @@
 import type {
   AssociationChange,
   ChangeActor,
-  JournalEntryInput,
   ChangeFilter,
   ChangeKind,
   ChangeOp,
+  DeepReadonly,
+  JournalEntryInput,
   RecordChange,
   StackRecord,
   SubscribeOptions,
   Unsubscribe,
 } from '../types/index.js';
 import { StackBadRequestError } from '../errors.js';
+import { copy } from '../copy.js';
 import { baseIdOf } from '../schema.js';
 import { bumpsVersion } from '../record-changes.js';
 import { feedAssociationDelta } from '../associations/identity.js';
@@ -67,7 +69,10 @@ export type EmittedChange = {
  * `createdBy` filters on the author and `purged` frames stay filterable
  * without carrying either.
  */
-export function matchesFilter(emitted: EmittedChange, filter?: ChangeFilter): boolean {
+export function matchesFilter(
+  emitted: EmittedChange,
+  filter?: DeepReadonly<ChangeFilter>,
+): boolean {
   if (!passesUnlistedBoundary(emitted, filter?.includeUnlisted)) return false;
   if (!filter) return true;
   const { change, record } = emitted;
@@ -110,7 +115,8 @@ export function matchesFilter(emitted: EmittedChange, filter?: ChangeFilter): bo
   return true;
 }
 
-const asArray = <T>(value: T | T[]): T[] => (Array.isArray(value) ? value : [value]);
+const asArray = (value: string | DeepReadonly<string[]>): DeepReadonly<string[]> =>
+  typeof value === 'string' ? [value] : value;
 
 /**
  * Whether an emission passes the unlisted-enumeration boundary for one
@@ -145,10 +151,14 @@ export function emitted(emission: EmittedChange, includeRecords: boolean): Recor
 export abstract class Subscription {
   private closed = false;
 
+  protected readonly opts: DeepReadonly<SubscribeOptions>;
+
   constructor(
     protected readonly handler: (change: RecordChange) => void,
-    protected readonly opts: SubscribeOptions,
-  ) {}
+    opts: DeepReadonly<SubscribeOptions>,
+  ) {
+    this.opts = copy(opts);
+  }
 
   /** Called by the emitter for every change, filtered or not. */
   abstract accept(emission: EmittedChange): void;
@@ -183,7 +193,7 @@ export abstract class Subscription {
  * surfacing as an unhandled error rather than vanishing.
  * See docs/spec/events.md § Handlers.
  */
-function reportError(err: unknown, opts: SubscribeOptions): void {
+function reportError(err: unknown, opts: DeepReadonly<SubscribeOptions>): void {
   if (opts.onError) {
     try {
       opts.onError(err);
@@ -206,10 +216,14 @@ function reportError(err: unknown, opts: SubscribeOptions): void {
 export class RelayDelivery {
   private closed = false;
 
+  private readonly opts: DeepReadonly<SubscribeOptions>;
+
   constructor(
     private readonly handler: (change: RecordChange) => void,
-    private readonly opts: SubscribeOptions,
-  ) {}
+    opts: DeepReadonly<SubscribeOptions>,
+  ) {
+    this.opts = copy(opts);
+  }
 
   deliver(change: RecordChange): void {
     if (this.closed) return;
@@ -393,7 +407,10 @@ export class ChangeEmitter {
     };
   }
 
-  subscribe(handler: (change: RecordChange) => void, opts: SubscribeOptions): Unsubscribe {
+  subscribe(
+    handler: (change: RecordChange) => void,
+    opts: DeepReadonly<SubscribeOptions>,
+  ): Unsubscribe {
     return this.add(new UnscopedSubscription(handler, opts));
   }
 

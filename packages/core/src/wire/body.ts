@@ -31,6 +31,7 @@ import type {
   TypeId,
   TypeSchema,
 } from '../types/index.js';
+import type { DeepReadonly } from '../types/deep-readonly.js';
 
 export function requireBody(body: unknown, label: string): Record<string, unknown> {
   if (typeof body !== 'object' || body === null || Array.isArray(body))
@@ -50,7 +51,7 @@ export function fieldError(path: string, message: string): never {
 /** A body carrying only `keys`; anything else is refused rather than ignored. */
 function requireKnownBody(
   body: unknown,
-  keys: readonly string[],
+  keys: DeepReadonly<string[]>,
   label: string,
 ): Record<string, unknown> {
   const obj = requireBody(body, label);
@@ -259,7 +260,7 @@ export function parseAssociationEditsBody(body: unknown): AssociationEdit[] {
  * compile here until it is listed. A client posts the whole Type, and the
  * derived keys are accepted and ignored since `defineType()` computes them.
  */
-const WIRE_TYPE_KEYS: readonly string[] = Object.keys({
+const WIRE_TYPE_KEYS: DeepReadonly<string[]> = Object.keys({
   id: true,
   baseId: true,
   version: true,

@@ -158,7 +158,7 @@ const refuses: Record<string, { code: number; message: string | RegExp; snippet:
   },
   'field() mapping a value the source does not list': {
     code: 2353,
-    message: `Object literal may only specify known properties, and 'c' does not exist in type 'Readonly<Partial<Record<"a" | "b", string>>>'.`,
+    message: `Object literal may only specify known properties, and 'c' does not exist in type '{ readonly a?: string | undefined; readonly b?: string | undefined; }'.`,
     snippet: around(`constant('want')`, `\n    tags: field('tags', { c: 'x' }),`),
   },
   'a field only the source declares': {

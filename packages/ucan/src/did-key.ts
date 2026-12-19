@@ -11,6 +11,7 @@ import { base58btc } from 'multiformats/bases/base58';
 import { UcanError } from './errors.js';
 import type { SignatureAlgorithm } from './varsig.js';
 import { verifySignature } from './signature.js';
+import type { DeepReadonly } from '@haverstack/core';
 
 export type IssuerKey = {
   alg: SignatureAlgorithm;
@@ -67,7 +68,7 @@ export const didKeyFromPublicKey = (alg: SignatureAlgorithm, publicKey: Uint8Arr
  * decode, verifies nothing.
  */
 export const didVerifier =
-  (options: { resolveKey?: (did: string) => Promise<IssuerKey | null> } = {}) =>
+  (options: DeepReadonly<{ resolveKey?: (did: string) => Promise<IssuerKey | null> }> = {}) =>
   async (did: string, signature: Uint8Array, payload: Uint8Array): Promise<boolean> => {
     try {
       const key = parseDidKey(did) ?? (await options.resolveKey?.(stripFragment(did))) ?? null;

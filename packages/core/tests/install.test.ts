@@ -523,15 +523,18 @@ describe('what an installed app sees', () => {
     expect(await stack.asEntity(PERSON).get(record.id)).not.toBeNull();
   });
 
-  test('a plan applies the manifest as planned, whatever happens to the caller’s object', async () => {
+  test('a plan keeps its own copy of the manifest, whatever happens to the caller’s object', async () => {
     const m = manifest();
     const plan = await stack.planInstall(m, { did: APP_DID });
     m.requests.push({ baseId: 'com.example.notes/note', actions: ['delete-any'] });
-    expect(() => {
-      (plan.manifest.requests as unknown[]).push({ baseId: '_entity', actions: ['read-any'] });
-    }).toThrow(TypeError);
     const record = await apply(plan);
     expect(record.content.requests).toEqual(manifest().requests);
+  });
+
+  test('an approval refuses a manifest changed after its plan', async () => {
+    const plan = await stack.planInstall(manifest(), { did: APP_DID });
+    plan.manifest.requests.push({ baseId: '_entity', actions: ['read-any'] });
+    await expect(apply(plan)).rejects.toThrow(StackConflictError);
   });
 
   test('a plan is empty only once its key is installed and nothing would change', async () => {

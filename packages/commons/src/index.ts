@@ -19,7 +19,7 @@
  */
 
 import { typeHandle } from '@haverstack/core';
-import type { Stack, StackType, TypeHandle } from '@haverstack/core';
+import type { DeepReadonly, Stack, StackType, TypeHandle } from '@haverstack/core';
 
 const labeledValue = {
   kind: 'object',
@@ -204,7 +204,7 @@ export const VOTE = typeHandle({
  */
 export const defineCommonsTypes = async (
   stack: Stack,
-  types: readonly TypeHandle[],
+  types: DeepReadonly<TypeHandle[]>,
 ): Promise<StackType[]> => {
   const defined: StackType[] = [];
   for (const type of types) {

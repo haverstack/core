@@ -29,9 +29,9 @@ import {
   ownTypeIds,
   planFingerprint,
   sameRequest,
-  snapshotManifest,
   validateRequests,
 } from '../install.js';
+import { copy } from '../copy.js';
 import { baseIdOf, diffSchemas, hashSchema, parseTypeId } from '../schema.js';
 import { findAppCardByDid, loadInstallRecords, queryAllPages } from './reads.js';
 import { EVERY_RECORD, SYSTEM_TYPES } from '../types/index.js';
@@ -53,23 +53,25 @@ import type {
   AssociationEdit,
   AuthorityAssociation,
   BaseId,
+  DeepReadonly,
   EntityId,
   GrantContent,
   InstallContent,
   InstallRequest,
   StackRecord,
-  TypeSchema,
 } from '../types/index.js';
 import type { ValidationError } from '../validate.js';
 import type { Stack } from './stack.js';
 
 export async function planInstall(
   stack: Stack,
-  submitted: AppManifest,
+  submitted: DeepReadonly<AppManifest>,
   opts: { did: EntityId },
 ): Promise<InstallPlan> {
   const { did } = opts;
-  const manifest = snapshotManifest(submitted);
+  // The plan's own copy: an approval re-plans and checks the fingerprint,
+  // so changing either copy afterwards cannot change what is applied.
+  const manifest = copy(submitted);
   checkManifest(manifest, did);
 
   const installs = await loadInstallRecords(stack);
@@ -104,10 +106,10 @@ export async function planInstall(
   for (const t of manifest.types) {
     const current = await stack.getType(t.id);
     if (!current) typeChanges.push({ id: t.id, change: 'new' });
-    else if (current.schemaHash !== (await hashSchema(t.schema as TypeSchema))) {
+    else if (current.schemaHash !== (await hashSchema(t.schema))) {
       // Refused here, not left to defineType(): installApp() defines types one
       // by one, so a drift found there leaves the earlier ones written.
-      const violations = diffSchemas(current.schema, t.schema as TypeSchema);
+      const violations = diffSchemas(current.schema, t.schema);
       if (violations.length > 0) throw new StackSchemaDriftError(t.id, violations);
       typeChanges.push({ id: t.id, change: 'schema' });
     } else if (current.name !== t.name) typeChanges.push({ id: t.id, change: 'name' });
@@ -142,7 +144,7 @@ export async function planInstall(
 
 export async function installApp(
   stack: Stack,
-  submitted: AppManifest,
+  submitted: DeepReadonly<AppManifest>,
   opts: InstallAppOptions,
 ): Promise<StackRecord & { content: InstallContent }> {
   const fresh = await planInstall(stack, submitted, { did: opts.did });
@@ -233,7 +235,7 @@ function checkManifest(manifest: AppManifest, did: EntityId): void {
     const shapeErrors = validateSchemaShape(t.schema, schemaPath);
     errors.push(...shapeErrors);
     if (shapeErrors.length === 0) {
-      const schema = t.schema as TypeSchema;
+      const schema = t.schema;
       for (const e of validateSchemaReservedNames(schema)) {
         errors.push({ ...e, path: `${schemaPath}.${e.path}` });
       }

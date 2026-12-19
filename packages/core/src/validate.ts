@@ -10,7 +10,7 @@
  * Coercion is never performed — types must match exactly.
  */
 
-import type { TypeSchema, FieldDef, ScalarFieldKind } from './types/index.js';
+import type { DeepReadonly, TypeSchema, FieldDef, ScalarFieldKind } from './types/index.js';
 
 /** How deep content may nest below a top-level field, which is depth 0. */
 export const MAX_VALIDATION_DEPTH = 32;
@@ -40,7 +40,7 @@ export type ValidationError = {
 // -------------------------------------------------------
 
 /** Shared by the 422 for a value outside the list and the 409 for removed values. */
-export const formatEnumValues = (values: readonly string[]): string =>
+export const formatEnumValues = (values: DeepReadonly<string[]>): string =>
   values.map((v) => JSON.stringify(v)).join(', ');
 
 const jsTypeForScalar = (kind: ScalarFieldKind): string => {
@@ -315,7 +315,11 @@ const dropAbsentValue = (value: unknown, def: FieldDef, depth: number): unknown 
  * three are refused at the write, and the caller finds out.
  * See docs/spec/data-model.md § Reserved content keys.
  */
-export const RESERVED_CONTENT_KEYS: readonly string[] = ['__proto__', 'constructor', 'prototype'];
+export const RESERVED_CONTENT_KEYS: DeepReadonly<string[]> = [
+  '__proto__',
+  'constructor',
+  'prototype',
+];
 
 /**
  * Top-level only: a nested occurrence round-trips inertly as an own data
@@ -482,7 +486,7 @@ export const validateSchemaShape = (
  * it would define a field no record could hold — and if `required`, a type
  * no record could satisfy. See docs/spec/data-model.md § Reserved content keys.
  */
-export const validateSchemaReservedNames = (schema: TypeSchema): ValidationError[] =>
+export const validateSchemaReservedNames = (schema: DeepReadonly<TypeSchema>): ValidationError[] =>
   RESERVED_CONTENT_KEYS.filter((key) => Object.hasOwn(schema, key)).map((key) => ({
     path: key,
     message: `"${key}" is a reserved content key and cannot be declared as a field name`,
@@ -520,7 +524,7 @@ export const CONTENT_SEGMENT_METACHARACTERS = CONTENT_KEY_PATH_METACHARACTERS.fi
 );
 
 /** Derived so the reserved set has one definition, not two that drift. */
-const characterClass = (chars: readonly string[]): RegExp =>
+const characterClass = (chars: DeepReadonly<string[]>): RegExp =>
   new RegExp(`[${chars.map((char) => char.replace(/[\\\]^-]/g, '\\$&')).join('')}]`);
 
 const PATH_METACHARACTER_RE = characterClass(CONTENT_KEY_PATH_METACHARACTERS);
@@ -575,7 +579,7 @@ export const validateContentKeys = (content: Record<string, unknown>): Validatio
  * their own beyond the object properties nested under them.
  */
 export const validateSchemaFieldNames = (
-  schema: TypeSchema,
+  schema: DeepReadonly<TypeSchema>,
   prefix = '',
   errors: ValidationError[] = [],
   depth = 0,
@@ -591,7 +595,7 @@ export const validateSchemaFieldNames = (
           `(${CONTENT_KEY_PATH_METACHARACTERS.join(' ')}) and cannot be declared in a schema`,
       });
     }
-    let inner: FieldDef = def;
+    let inner: DeepReadonly<FieldDef> = def;
     while (inner.kind === 'array' && !inner.open) inner = inner.items;
     if (inner.kind === 'object' && !inner.open)
       validateSchemaFieldNames(inner.properties, path, errors, depth + 1);

@@ -23,6 +23,7 @@
  */
 
 import { contentDispositionFilename } from './content-disposition.js';
+import type { DeepReadonly } from '../types/deep-readonly.js';
 
 /** MIME types that pass through unforced, regardless of source. */
 const SAFE_EXACT_TYPES = new Set(['application/pdf', 'text/plain', 'application/octet-stream']);
@@ -82,7 +83,7 @@ export function isSafeAttachmentContentType(mimeType: string): boolean {
  * — forcing applies to the computed candidate, not to how it was computed,
  * so listing them here is what lets the safe-list catch them.
  */
-const EXTENSION_MIME_TYPES: Readonly<Record<string, string>> = {
+const EXTENSION_MIME_TYPES: DeepReadonly<Record<string, string>> = {
   png: 'image/png',
   jpg: 'image/jpeg',
   jpeg: 'image/jpeg',

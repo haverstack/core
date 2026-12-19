@@ -99,6 +99,13 @@ describe('Signed delegations — the principal side', () => {
     expect(record.createdBy).toEqual({ subjectId: MEMBER, principalId: APP });
   });
 
+  test('the view keeps its own copy of the chain it was handed', async () => {
+    const chain = chainFor(delegation(MEMBER, [['read', fam(COMMENT)]]));
+    const view = stack.asActor({ subjectId: MEMBER, principalId: APP, delegationChain: chain });
+    chain[0] = chainFor(everything(MEMBER))[0]!;
+    await expect(view.create(COMMENT, { text: 'hi' })).rejects.toThrow(StackPermissionError);
+  });
+
   test('without the delegation the same principal is refused', async () => {
     const view = stack.asActor({ subjectId: MEMBER, principalId: APP });
     await expect(view.create(COMMENT, { text: 'hi' })).rejects.toThrow(StackPermissionError);
