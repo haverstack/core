@@ -37,7 +37,7 @@ export type ValidChain = {
   delegations: Delegation[];
 };
 
-const issuerKey = async (did: string, options: ChainOptions): Promise<IssuerKey> => {
+const issuerKey = async (did: string, options: DeepReadonly<ChainOptions>): Promise<IssuerKey> => {
   const key = parseDidKey(did) ?? (await options.resolveKey?.(stripFragment(did))) ?? null;
   if (!key) throw new UcanError('unsupported', `Cannot resolve a key for issuer "${did}".`);
   return key;
@@ -46,7 +46,7 @@ const issuerKey = async (did: string, options: ChainOptions): Promise<IssuerKey>
 /** Validate a chain given root first: the subject's own delegation, then each one it led to. */
 export const validateChain = (
   chain: DeepReadonly<Delegation[]>,
-  options: ChainOptions = {},
+  options: DeepReadonly<ChainOptions> = {},
 ): Promise<ValidChain> => checkChain(chain, options, null);
 
 /**
@@ -56,7 +56,7 @@ export const validateChain = (
  */
 export const checkChain = async (
   chain: DeepReadonly<Delegation[]>,
-  options: ChainOptions,
+  options: DeepReadonly<ChainOptions>,
   verified: Set<string> | null,
 ): Promise<ValidChain> => {
   if (chain.length === 0) throw new UcanError('misaligned', 'A delegation chain cannot be empty.');

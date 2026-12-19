@@ -173,7 +173,7 @@ export class ScopedStack implements StackClient {
   private readonly queryReadable: ScopedStackInit['queryReadable'];
   // Assigned only when the Stack has the method, so its absence carries
   // through. See docs/spec/adapters.md § Adapter capabilities.
-  declare readonly listBlobs?: (query?: BlobsQuery) => Promise<BlobInfo[]>;
+  declare readonly listBlobs?: (query?: DeepReadonly<BlobsQuery>) => Promise<BlobInfo[]>;
   declare readonly head?: () => Promise<string>;
 
   /** Not callable from outside the package — see ScopedStackInit. */

@@ -240,7 +240,7 @@ export class APIAdapter implements StackAdapter {
    * from it alone whether this store can be enumerated.
    * See docs/spec/wire-format.md § Blobs.
    */
-  readonly listBlobs?: (query?: BlobsQuery) => Promise<BlobInfo[]>;
+  readonly listBlobs?: (query?: DeepReadonly<BlobsQuery>) => Promise<BlobInfo[]>;
 
   /**
    * `GET /head`, present only when discovery advertises it, on the same

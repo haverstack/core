@@ -16,8 +16,7 @@
  * See docs/spec/attachments.md § Finding a `fileId`'s metadata records.
  */
 export function firstRecordedAttachment<T extends { id: string; createdAt: Date }>(
-  // eslint-disable-next-line no-restricted-syntax -- generic: hands back the caller's own elements
-  records: readonly T[],
+  records: T[],
 ): T | undefined {
   return records.reduce<T | undefined>(
     (first, record) => (!first || compareRecordedAttachments(record, first) < 0 ? record : first),
@@ -50,8 +49,7 @@ export function compareRecordedAttachments<T extends { id: string; createdAt: Da
 export function resolveReferencedAttachment<
   T extends { id: string; createdAt: Date; createdBy?: { subjectId: string } },
 >(
-  // eslint-disable-next-line no-restricted-syntax -- generic: hands back the caller's own elements
-  records: readonly T[],
+  records: T[],
   opts: { attachmentRecordId?: string; requesterEntityId?: string } = {},
 ): T | undefined {
   if (opts.attachmentRecordId) {

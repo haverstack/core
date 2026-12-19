@@ -35,14 +35,14 @@ import type {
 export const WRITE_EXPECTATION = Symbol('haverstack.writeExpectation');
 
 export type WriteExpectation = {
-  readonly baseId: BaseId;
+  baseId: BaseId;
   /** Checked only on a write that patches content, unless `exact`. */
-  readonly typeId?: TypeId;
+  typeId?: TypeId;
   /** Hold every write to `typeId`, as a typed handle's write is. */
-  readonly exact?: boolean;
+  exact?: boolean;
 };
 
-export type ExpectationOptions = { readonly [WRITE_EXPECTATION]?: WriteExpectation };
+export type ExpectationOptions = { [WRITE_EXPECTATION]?: WriteExpectation };
 
 /**
  * A content write addressed a record stored at another version of the

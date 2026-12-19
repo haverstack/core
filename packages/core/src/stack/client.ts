@@ -211,7 +211,7 @@ export type DefineTypeOptions = {
  * and work equally well with a full Stack or a permission-scoped view.
  */
 export interface StackClient {
-  readonly capabilities: StackCapabilities;
+  capabilities: StackCapabilities;
   /**
    * Typed access to `handle`'s whole family, every record migrated in
    * memory to the handle's version. Throws `StackMigrationError` when the

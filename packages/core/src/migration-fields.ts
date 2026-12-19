@@ -30,7 +30,7 @@ import { validateContent } from './validate.js';
  */
 export type DeclaredOrigin =
   | Exclude<FieldOrigin, { kind: 'derived' }>
-  | { readonly kind: 'derived'; readonly derive: (content: Record<string, unknown>) => unknown };
+  | DeepReadonly<{ kind: 'derived'; derive: (content: Record<string, unknown>) => unknown }>;
 
 declare const originBrand: unique symbol;
 
@@ -39,13 +39,13 @@ declare const originBrand: unique symbol;
  * to the caller: its brand exists only in the types, so no other value
  * fits where one is expected.
  */
-export type Origin<V> = { readonly [originBrand]: V };
+export type Origin<V> = { [originBrand]: V };
 
 declare const fieldsBrand: unique symbol;
 
 /** The declaration `fields()` checks and returns. */
 export type DeclaredFields = DeepReadonly<Record<string, DeclaredOrigin>> & {
-  readonly [fieldsBrand]: true;
+  [fieldsBrand]: true;
 };
 
 /**
@@ -86,8 +86,8 @@ type Remapped<V, M> = V extends readonly (infer E)[]
 
 /** What `fields()` takes: an origin for any of the target's fields, typed by its write type. */
 export type MigrationFields<S, T> = {
-  readonly [K in Exclude<keyof T, MustDeclare<S, T>>]?: Origin<T[K]>;
-} & { readonly [K in MustDeclare<S, T>]: Origin<T[K]> };
+  [K in Exclude<keyof T, MustDeclare<S, T>>]?: Origin<T[K]>;
+} & { [K in MustDeclare<S, T>]: Origin<T[K]> };
 
 /**
  * What `migration()` hands its callback, typed by both handles: `F` is the
@@ -96,15 +96,15 @@ export type MigrationFields<S, T> = {
  * written at `to`. Each origin takes its type from the field it is
  * declared for. See docs/spec/data-model.md § Migration fields.
  */
-export type MigrationBuilder<F, S, T> = {
+export type MigrationBuilder<F, S, T> = DeepReadonly<{
   /** The declaration, one origin per field it names. */
-  readonly fields: (fields: MigrationFields<S, T>) => DeclaredFields;
+  fields: (fields: MigrationFields<S, T>) => DeclaredFields;
   /**
    * The value of the source field `source`, with each value `values` lists
    * replaced by its mapping, element-wise through an array. A stored enum
    * may hold a value no handle lists, and it is carried through.
    */
-  readonly field: <K extends string, const M extends DeepReadonly<Record<string, string>> = never>(
+  field: <K extends string, const M extends DeepReadonly<Record<string, string>> = never>(
     source: K extends keyof S ? K : keyof S & string,
     values?: Unlisted<M, S, K> extends never ? M : Table<S, K>,
   ) => Origin<
@@ -117,16 +117,16 @@ export type MigrationBuilder<F, S, T> = {
       : never
   >;
   /** A constant. */
-  readonly constant: <V>(value: NoInfer<Exclude<V, undefined>>) => Origin<V>;
+  constant: <V>(value: NoInfer<Exclude<V, undefined>>) => Origin<V>;
   /**
    * What `fn` computes from the record as stored at `from`; `undefined`
    * leaves the field absent. The one opaque origin: a field it produces
    * does not translate across versions.
    */
-  readonly derive: <V>(fn: (content: F) => NoInfer<V>) => Origin<V>;
+  derive: <V>(fn: (content: F) => NoInfer<V>) => Origin<V>;
   /** No value: the field is left absent. */
-  readonly absent: () => Origin<undefined>;
-};
+  absent: () => Origin<undefined>;
+}>;
 
 /** The one builder, untyped; `migration()` passes it typed by its handles. */
 export const migrationBuilder: MigrationBuilder<
@@ -207,14 +207,11 @@ export const applyFields = (
  * a source field, its string values possibly remapped; a constant, where
  * `undefined` is no value; or derived, which nothing can see through.
  */
-export type FieldOrigin =
-  | {
-      readonly kind: 'field';
-      readonly field: string;
-      readonly values?: DeepReadonly<Record<string, string>>;
-    }
-  | { readonly kind: 'constant'; readonly value: unknown }
-  | { readonly kind: 'derived' };
+export type FieldOrigin = DeepReadonly<
+  | { kind: 'field'; field: string; values?: Record<string, string> }
+  | { kind: 'constant'; value: unknown }
+  | { kind: 'derived' }
+>;
 
 /**
  * Every top-level field the target declares, by its origin, and every

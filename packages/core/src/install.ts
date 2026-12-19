@@ -39,7 +39,6 @@ import type {
 } from './types/index.js';
 import type { DefineTypeOptions } from './stack/client.js';
 import type { ValidationError } from './validate.js';
-import { copy } from './copy.js';
 
 /** What an app ships: the types it defines and the grants it asks for. */
 export type AppManifest = {
@@ -275,22 +274,6 @@ export function ownTypeIds(manifest: AppManifest): TypeId[] {
   return [...new Set(ids)];
 }
 
-/**
- * A deep-frozen copy of `manifest`, so the plan that holds it applies what
- * was reviewed even if the caller's object changes afterwards.
- */
-export function snapshotManifest(manifest: DeepReadonly<AppManifest>): AppManifest {
-  return deepFreeze(copy(manifest));
-}
-
-function deepFreeze<T>(value: T): T {
-  if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
-    Object.freeze(value);
-    for (const v of Object.values(value)) deepFreeze(v);
-  }
-  return value;
-}
-
 /** Whether two requests ask for the same family and exactly the same actions. */
 export function sameRequest(a: InstallRequest, b: InstallRequest): boolean {
   return a.baseId === b.baseId && sameActions(a.actions, b.actions);
@@ -379,6 +362,5 @@ export async function planFingerprint(plan: Omit<InstallPlan, 'fingerprint'>): P
 }
 
 /** A list read as a set, ordered by a key unique to each member. */
-// eslint-disable-next-line no-restricted-syntax -- generic: hands back the caller's own elements
-const byKey = <T>(items: readonly T[], key: (item: T) => string): T[] =>
+const byKey = <T>(items: T[], key: (item: T) => string): T[] =>
   [...items].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));

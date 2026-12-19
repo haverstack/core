@@ -21,4 +21,4 @@ export const WRITE_GATE = Symbol('haverstack.writeGate');
 /** Throws to refuse the write; asked once per read, after the family check. */
 export type WriteGate = (record: StackRecord) => Promise<void>;
 
-export type GateOptions = { readonly [WRITE_GATE]?: WriteGate };
+export type GateOptions = { [WRITE_GATE]?: WriteGate };

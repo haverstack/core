@@ -114,7 +114,9 @@ const AUTHORITY_ASSOCIATION_KINDS: DeepReadonly<AuthorityAssociation['kind'][]> 
  * line the association verbs refuse to cross.
  * See docs/spec/access-control.md § Record-level permissions.
  */
-export function isAuthorityAssociation(a: Association): a is AuthorityAssociation {
+export function isAuthorityAssociation(
+  a: DeepReadonly<Association>,
+): a is DeepReadonly<AuthorityAssociation> {
   return (AUTHORITY_ASSOCIATION_KINDS as DeepReadonly<string[]>).includes(a.kind);
 }
 

@@ -91,7 +91,9 @@ const SIGNATURE_CACHE_SIZE = 10_000;
  * same `resolveKey` to didVerifier(), so the handshake authenticates
  * exactly the identities chains accept as issuers.
  */
-export const delegationVerifier = (options: ChainOptions = {}): DelegationVerifier => {
+export const delegationVerifier = (
+  options: DeepReadonly<ChainOptions> = {},
+): DelegationVerifier => {
   const verified = new Set<string>();
   return async (chain): Promise<VerifiedDelegation> => {
     const valid = await checkChain(

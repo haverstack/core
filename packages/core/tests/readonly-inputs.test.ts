@@ -176,9 +176,13 @@ describe('every boundary method accepts readonly arguments', () => {
     expectTypeOf<ReadonlyRejecters<IncapableMemoryAdapter>>().toEqualTypeOf<never>();
   });
 
-  test('ReadonlyRejecters names a method that takes a mutable list', () => {
-    type Probe = { rejects(ids: string[]): void; accepts(ids: DeepReadonly<string[]>): void };
-    expectTypeOf<ReadonlyRejecters<Probe>>().toEqualTypeOf<'rejects'>();
+  test('ReadonlyRejecters names a method whose object parameter is not DeepReadonly', () => {
+    type Probe = {
+      list(ids: string[]): void;
+      options(opts: { limit: number }): void;
+      accepts(ids: DeepReadonly<string[]>, opts: DeepReadonly<{ limit: number }>, n: number): void;
+    };
+    expectTypeOf<ReadonlyRejecters<Probe>>().toEqualTypeOf<'list' | 'options'>();
   });
 });
 

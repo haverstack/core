@@ -743,7 +743,7 @@ export class MemoryAdapter implements StackAdapter {
   // Declared as an optional field (not a fixed method) so a test subclass
   // can override it to `undefined`, simulating an adapter that doesn't
   // implement this capability.
-  listBlobs?: (query?: BlobsQuery) => Promise<BlobInfo[]> = async (query) => {
+  listBlobs?: (query?: DeepReadonly<BlobsQuery>) => Promise<BlobInfo[]> = async (query) => {
     return blobWindow(this.blobs.keys(), query).map((fileId) => {
       const blob = this.blobs.get(fileId)!;
       return { fileId, size: blob.data.byteLength, modifiedAt: blob.modifiedAt };
@@ -844,16 +844,17 @@ function matchesRelatedTo(
   });
 }
 
+type Same<A, B> =
+  (<X>() => X extends A ? 1 : 2) extends <X>() => X extends B ? 1 : 2 ? true : false;
 type Borrows<F> = F extends (...args: infer A) => unknown
-  ? { -readonly [I in keyof A]: DeepReadonly<A[I]> } extends A
-    ? true
-    : false
+  ? Same<{ -readonly [I in keyof A]: DeepReadonly<A[I]> }, { -readonly [I in keyof A]: A[I] }>
   : true;
 
 /**
- * The methods of `I` that reject an argument's readonly form: `never` when
- * every one accepts a value written `as const`. For a type test pinning an
- * interface or class to docs/spec.md § Readonly inputs.
+ * The methods of `I` with a parameter not written in its `DeepReadonly`
+ * form: `never` when every one is. Compared by identity, not assignability,
+ * since the compiler ignores `readonly` on a property when assigning. For a
+ * type test pinning an interface or class to docs/spec.md § Readonly inputs.
  */
 export type ReadonlyRejecters<I> = {
   [K in keyof I]-?: Borrows<NonNullable<I[K]>> extends true ? never : K;

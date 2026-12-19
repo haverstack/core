@@ -153,10 +153,10 @@ export type PutAttachmentOptions = {
  * associations, versioning, type definitions, and stack identity.
  */
 export interface StackRecordAdapter {
-  readonly capabilities: StackCapabilities;
+  capabilities: StackCapabilities;
 
   /** DID of the stack owner. Set during adapter initialization. */
-  readonly ownerEntityId: EntityId;
+  ownerEntityId: EntityId;
 
   /**
    * Who writes this store's Records: `'owner'` when this process is their
@@ -166,7 +166,7 @@ export interface StackRecordAdapter {
    * the store, not a capability, so every record adapter states it.
    * See docs/spec/events.md § Where events come from.
    */
-  readonly writers: StoreWriters;
+  writers: StoreWriters;
 
   // Records
   /**

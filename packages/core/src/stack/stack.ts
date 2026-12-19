@@ -269,7 +269,7 @@ export class Stack implements StackClient {
 
   // Assigned only when the adapter has the method, so its absence carries
   // through. See docs/spec/adapters.md § Adapter capabilities.
-  declare readonly listBlobs?: (query?: BlobsQuery) => Promise<BlobInfo[]>;
+  declare readonly listBlobs?: (query?: DeepReadonly<BlobsQuery>) => Promise<BlobInfo[]>;
   declare readonly head?: () => Promise<string>;
 
   /**
@@ -283,7 +283,7 @@ export class Stack implements StackClient {
    */
   declare readonly verifyDelegationChain?: (
     chain: DeepReadonly<Uint8Array[]>,
-    expect: { principalId: EntityId; subjectId?: EntityId },
+    expect: DeepReadonly<{ principalId: EntityId; subjectId?: EntityId }>,
   ) => Promise<VerifiedDelegation>;
 
   private constructor(

@@ -21,7 +21,7 @@ import type { DeclaredFields, MigrationBuilder } from './migration-fields.js';
 // Derived types
 // -------------------------------------------------------
 
-type IsRequired<D> = D extends { readonly required: true } ? true : false;
+type IsRequired<D> = D extends { required: true } ? true : false;
 
 type Simplify<T> = { [K in keyof T]: T[K] } & {};
 
@@ -36,25 +36,25 @@ type Direction = 'read' | 'write';
 export type UnlistedValue = string & {};
 
 type ValueOf<D, M extends Direction> = D extends {
-  readonly kind: 'enum';
-  readonly values: readonly (infer E)[];
+  kind: 'enum';
+  values: readonly (infer E)[];
 }
   ? M extends 'read'
     ? E | UnlistedValue
     : E
-  : D extends { readonly kind: 'string' | 'text' | 'date' | 'record-ref' | 'file-ref' }
+  : D extends { kind: 'string' | 'text' | 'date' | 'record-ref' | 'file-ref' }
     ? string
-    : D extends { readonly kind: 'number' }
+    : D extends { kind: 'number' }
       ? number
-      : D extends { readonly kind: 'boolean' }
+      : D extends { kind: 'boolean' }
         ? boolean
-        : D extends { readonly kind: 'array'; readonly open: true }
+        : D extends { kind: 'array'; open: true }
           ? unknown[]
-          : D extends { readonly kind: 'array'; readonly items: infer I }
+          : D extends { kind: 'array'; items: infer I }
             ? ValueOf<I, M>[]
-            : D extends { readonly kind: 'object'; readonly open: true }
+            : D extends { kind: 'object'; open: true }
               ? Record<string, unknown>
-              : D extends { readonly kind: 'object'; readonly properties: infer P }
+              : D extends { kind: 'object'; properties: infer P }
                 ? P extends DeepReadonly<TypeSchema>
                   ? ContentAs<P, M>
                   : never
@@ -87,13 +87,14 @@ export type StoredContentOf<S extends DeepReadonly<TypeSchema>> = ContentAs<S, '
  * data, so a manifest can carry it as written. See docs/spec/data-model.md
  * § Type handles.
  */
-export type TypeHandle<S extends DeepReadonly<TypeSchema> = DeepReadonly<TypeSchema>> = {
-  readonly id: TypeId;
-  readonly baseId: BaseId;
-  readonly name: string;
-  readonly schema: S;
-  readonly migratesFrom?: TypeId;
-};
+export type TypeHandle<S extends DeepReadonly<TypeSchema> = DeepReadonly<TypeSchema>> =
+  DeepReadonly<{
+    id: TypeId;
+    baseId: BaseId;
+    name: string;
+    schema: S;
+    migratesFrom?: TypeId;
+  }>;
 
 /**
  * Name a Type, its display name, its schema and the version it migrates
@@ -102,17 +103,19 @@ export type TypeHandle<S extends DeepReadonly<TypeSchema> = DeepReadonly<TypeSch
  * one version: `Book.baseId` is the argument a call about the whole family
  * takes.
  */
-export const typeHandle = <const S extends DeepReadonly<TypeSchema>>({
+export const typeHandle = <
+  const O extends DeepReadonly<{
+    id: TypeId;
+    name: string;
+    schema: TypeSchema;
+    migratesFrom?: TypeHandle | TypeId;
+  }>,
+>({
   id,
   name,
   schema,
   migratesFrom,
-}: {
-  id: TypeId;
-  name: string;
-  schema: S;
-  migratesFrom?: TypeHandle | TypeId;
-}): TypeHandle<S> => {
+}: O): TypeHandle<O['schema']> => {
   const parsed = parseTypeId(id);
   if (!parsed) {
     throw new StackBadRequestError(
@@ -123,13 +126,15 @@ export const typeHandle = <const S extends DeepReadonly<TypeSchema>>({
     typeof migratesFrom === 'object' && migratesFrom !== null ? migratesFrom.id : migratesFrom;
   const problem = lineageProblem(id, from);
   if (problem) throw new StackBadRequestError(problem);
+  // The schema is already readonly at every depth, but the compiler cannot
+  // reduce `DeepReadonly` over a type parameter to see it.
   return Object.freeze({
     id,
     baseId: parsed.baseId,
     name,
     schema,
     ...(from !== undefined && { migratesFrom: from }),
-  });
+  }) as TypeHandle<O['schema']>;
 };
 
 // -------------------------------------------------------
@@ -142,11 +147,11 @@ export const typeHandle = <const S extends DeepReadonly<TypeSchema>>({
  * migration fits a list of untyped ones. See docs/spec/data-model.md
  * § Type migrations.
  */
-export type Migration<From = Record<string, unknown>, To = Record<string, unknown>> = {
-  readonly from: TypeId;
-  readonly to: TypeId;
+export type Migration<From = Record<string, unknown>, To = Record<string, unknown>> = DeepReadonly<{
+  from: TypeId;
+  to: TypeId;
   migrate(content: From): To;
-};
+}>;
 
 /**
  * Build the migration from `from` to `to` out of the fields `declare`

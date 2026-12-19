@@ -157,7 +157,7 @@ export abstract class Subscription {
     protected readonly handler: (change: RecordChange) => void,
     opts: DeepReadonly<SubscribeOptions>,
   ) {
-    this.opts = keptOptions(opts);
+    this.opts = copy(opts);
   }
 
   /** Called by the emitter for every change, filtered or not. */
@@ -185,16 +185,6 @@ export abstract class Subscription {
     reportError(err, this.opts);
   }
 }
-
-/**
- * A subscription's options as it keeps them, read on every emission long
- * after `subscribe()` returns. `onError` is a function, which is not data.
- * See docs/spec.md § Readonly inputs.
- */
-const keptOptions = (opts: DeepReadonly<SubscribeOptions>): SubscribeOptions => ({
-  ...opts,
-  filter: opts.filter && copy(opts.filter),
-});
 
 /**
  * Where a handler's error goes. Never into the call stack of the mutation
@@ -232,7 +222,7 @@ export class RelayDelivery {
     private readonly handler: (change: RecordChange) => void,
     opts: DeepReadonly<SubscribeOptions>,
   ) {
-    this.opts = keptOptions(opts);
+    this.opts = copy(opts);
   }
 
   deliver(change: RecordChange): void {

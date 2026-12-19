@@ -25,16 +25,14 @@ export type DeepReadonly<T> = T extends Leaf | ((...args: never) => unknown)
 
 /**
  * `T` with `readonly` removed at every depth: the type of a copy the
- * receiver owns. A function is `never`, since no copy can hold one.
+ * receiver owns. Leaves and functions pass through, as in `DeepReadonly`.
  */
-export type Owned<T> = T extends Leaf
+export type Owned<T> = T extends Leaf | ((...args: never) => unknown)
   ? T
-  : T extends (...args: never) => unknown
-    ? never
-    : T extends readonly (infer E)[]
-      ? number extends T['length']
-        ? Owned<E>[]
-        : { -readonly [K in keyof T]: Owned<T[K]> }
-      : T extends object
-        ? { -readonly [K in keyof T]: Owned<T[K]> }
-        : T;
+  : T extends readonly (infer E)[]
+    ? number extends T['length']
+      ? Owned<E>[]
+      : { -readonly [K in keyof T]: Owned<T[K]> }
+    : T extends object
+      ? { -readonly [K in keyof T]: Owned<T[K]> }
+      : T;

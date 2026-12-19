@@ -29,9 +29,9 @@ import {
   ownTypeIds,
   planFingerprint,
   sameRequest,
-  snapshotManifest,
   validateRequests,
 } from '../install.js';
+import { copy } from '../copy.js';
 import { baseIdOf, diffSchemas, hashSchema, parseTypeId } from '../schema.js';
 import { findAppCardByDid, loadInstallRecords, queryAllPages } from './reads.js';
 import { EVERY_RECORD, SYSTEM_TYPES } from '../types/index.js';
@@ -69,7 +69,9 @@ export async function planInstall(
   opts: { did: EntityId },
 ): Promise<InstallPlan> {
   const { did } = opts;
-  const manifest = snapshotManifest(submitted);
+  // The plan's own copy: an approval re-plans and checks the fingerprint,
+  // so changing either copy afterwards cannot change what is applied.
+  const manifest = copy(submitted);
   checkManifest(manifest, did);
 
   const installs = await loadInstallRecords(stack);
