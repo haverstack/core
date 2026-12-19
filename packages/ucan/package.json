@@ -1,6 +1,6 @@
 {
   "name": "@haverstack/ucan",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "UCAN 1.0 delegations for Haverstack: issue, decode and verify",
   "type": "module",
   "exports": {
