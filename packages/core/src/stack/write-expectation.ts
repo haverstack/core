@@ -57,12 +57,20 @@ export class StoredVersionError extends Error {
 }
 
 /**
+ * Whether a record, or a snapshot of one, is of the family `baseId`. The
+ * one test every family check makes, and the one a collection's history
+ * verbs make of a snapshot.
+ */
+export const inFamily = (stored: Pick<RecordVersion, 'typeId'>, baseId: BaseId): boolean =>
+  baseIdOf(stored.typeId) === baseId;
+
+/**
  * Refuse a record outside the expected family with the answer a typed
  * `get()` of it gives: there is no such record in this family.
  */
 export const checkFamily = (record: StackRecord, opts: ExpectationOptions | undefined): void => {
   const expected = opts?.[WRITE_EXPECTATION];
-  if (expected && baseIdOf(record.typeId) !== expected.baseId) {
+  if (expected && !inFamily(record, expected.baseId)) {
     throw new StackNotFoundError(`Record not found: "${record.id}"`);
   }
 };
@@ -78,7 +86,7 @@ export const checkSnapshotFamily = (
   opts: ExpectationOptions | undefined,
 ): void => {
   const expected = opts?.[WRITE_EXPECTATION];
-  if (expected && baseIdOf(snapshot.typeId) !== expected.baseId) {
+  if (expected && !inFamily(snapshot, expected.baseId)) {
     throw new StackNotFoundError(`Version ${snapshot.version} not found for record "${id}"`);
   }
 };

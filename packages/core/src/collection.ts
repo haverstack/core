@@ -12,17 +12,20 @@
  * so a record the handle cannot represent — one stored at a newer version —
  * is reported as a misfit rather than failing the page it sits on. A
  * content write to a record at an older version commits its migration as a
- * write of its own first. See docs/spec/data-model.md § Type handles.
+ * write of its own first. A record's history reads the same way: each
+ * snapshot migrated in memory to the handle's version, as `restoreVersion()`
+ * would bring it back. See docs/spec/data-model.md § Type handles.
  */
 
 import {
   StackBadRequestError,
   StackMigrationError,
+  StackNotFoundError,
   newerThan,
   unbridgedRefusal,
 } from './errors.js';
 import { baseIdOf, parseTypeId } from './schema.js';
-import { StoredVersionError, WRITE_EXPECTATION } from './stack/write-expectation.js';
+import { StoredVersionError, WRITE_EXPECTATION, inFamily } from './stack/write-expectation.js';
 import type { ExpectingClient, WriteExpectation } from './stack/write-expectation.js';
 import { locateMigration } from './stack/migrations.js';
 import type { MigrationRegistry } from './stack/migrations.js';
@@ -48,10 +51,13 @@ import type {
   DataAssociation,
   DeepReadonly,
   IfVersionOptions,
+  JournalQuery,
   NativeSortField,
   RecordChange,
   RecordFilter,
   RecordId,
+  RecordJournalEntry,
+  RecordVersion,
   StackQuery,
   StackRecord,
   StackType,
@@ -59,6 +65,7 @@ import type {
   TypeId,
   TypeSchema,
   Unsubscribe,
+  VersionsQuery,
 } from './types/index.js';
 
 // -------------------------------------------------------
@@ -102,6 +109,35 @@ export type Misfit = {
   reason: 'newer-version';
   /** Untyped, as stored. */
   record: StackRecord;
+};
+
+/**
+ * A snapshot of a record of the collection, migrated to the handle's
+ * version as `restoreVersion()` would bring it back.
+ */
+export interface CollectionVersion<C> extends Omit<RecordVersion, 'content'> {
+  content: StoredContent<C>;
+}
+
+/**
+ * A snapshot the handle cannot represent: taken while the record was stored
+ * at a version newer than the handle's, it cannot be migrated down.
+ */
+export type VersionMisfit = {
+  version: number;
+  reason: 'newer-version';
+  /** Untyped, as stored. */
+  snapshot: RecordVersion;
+};
+
+/**
+ * A record's history through a collection. Snapshots from before the record
+ * entered the family are not versions of a record in it, so they are left
+ * out of both lists, and the version numbers around them read as a gap.
+ */
+export type CollectionVersions<C> = {
+  versions: CollectionVersion<C>[];
+  misfits: VersionMisfit[];
 };
 
 /**
@@ -212,9 +248,12 @@ export type CollectionChange<C> = Omit<RecordChange, 'record'> & {
 };
 
 /**
- * Typed access to one type family. History (`getVersions`, `getVersion`,
- * `getJournal`) spans versions by nature and stays on `StackClient`. See
- * docs/spec/data-model.md § Type handles.
+ * Typed access to one type family. History reads as every other read does:
+ * a snapshot is migrated to the handle's version, one from a newer version
+ * is a misfit, and one from before the record entered the family is not a
+ * version of a record in the collection. `StackClient` keeps the untyped
+ * history for a type known only at runtime. See docs/spec/data-model.md
+ * § Type handles.
  */
 export interface Collection<C> {
   /** `null` for a missing record, a tombstone, or a record of another family. */
@@ -270,6 +309,27 @@ export interface Collection<C> {
     version: number,
     opts?: DeepReadonly<IfVersionOptions>,
   ): Promise<CollectionRecord<C>>;
+  /**
+   * One snapshot, migrated to the handle's version. `null` for a missing
+   * record, a record of another family, a missing version, or a snapshot
+   * from before the record entered the family. Throws `MisfitError` for a
+   * snapshot newer than the handle.
+   */
+  getVersion(id: RecordId, version: number): Promise<CollectionVersion<C> | null>;
+  /**
+   * The record's snapshots in the `VersionsQuery` window, newest first,
+   * each migrated to the handle's version or reported as a misfit. A
+   * snapshot from before the record entered the family is left out. Throws
+   * `StackNotFoundError` for a missing record or a record of another
+   * family, since an empty history is a different answer.
+   */
+  getVersions(id: RecordId, query?: DeepReadonly<VersionsQuery>): Promise<CollectionVersions<C>>;
+  /**
+   * The record's change journal, as `StackClient.getJournal()` returns it:
+   * an entry carries no content to type. Throws `StackNotFoundError` for a
+   * missing record or a record of another family.
+   */
+  getJournal(id: RecordId, query?: DeepReadonly<JournalQuery>): Promise<RecordJournalEntry[]>;
 }
 
 /**
@@ -280,13 +340,26 @@ export interface Collection<C> {
  */
 export class MisfitError extends Error {
   readonly reason: Misfit['reason'];
+  /** The record as stored: the misfit, or the one whose snapshot is. */
   readonly record: StackRecord;
+  /** The snapshot as stored, when the misfit is one: see `getVersion()`. */
+  readonly snapshot?: RecordVersion;
 
-  constructor(misfit: Misfit, handle: TypeHandle, written = false) {
-    super(newerThan(misfit.record, handle.id) + (written ? '; the write landed.' : '.'));
+  constructor(
+    misfit: Misfit | (VersionMisfit & { record: StackRecord }),
+    handle: TypeHandle,
+    written = false,
+  ) {
+    const stated =
+      'snapshot' in misfit
+        ? `Version ${misfit.version} of record "${misfit.record.id}" was stored at ` +
+          `"${misfit.snapshot.typeId}", newer than "${handle.id}"`
+        : newerThan(misfit.record, handle.id);
+    super(stated + (written ? '; the write landed.' : '.'));
     this.name = 'MisfitError';
     this.reason = misfit.reason;
     this.record = misfit.record;
+    if ('snapshot' in misfit) this.snapshot = misfit.snapshot;
   }
 }
 
@@ -574,6 +647,41 @@ export const createCollection = <S extends DeepReadonly<TypeSchema>>(
     }
   };
 
+  /**
+   * The record `id` when it is of the family, tombstone or not, since its
+   * history outlives a soft delete. A history verb checks it first, as
+   * every write checks the record it addresses.
+   */
+  const familyRecord = async (id: RecordId): Promise<StackRecord | null> => {
+    const record = await client.get(id, { includeDeleted: true });
+    return record && inFamily(record, handle.baseId) ? record : null;
+  };
+
+  const requireFamilyRecord = async (id: RecordId): Promise<StackRecord> => {
+    const record = await familyRecord(id);
+    if (!record) throw new StackNotFoundError(`Record not found: "${id}"`);
+    return record;
+  };
+
+  /**
+   * One snapshot as `classify()` reads a record: migrated to the handle's
+   * version, or the misfit it is. A snapshot from before the record entered
+   * the family is no version of it, as `restoreVersion()` decides.
+   */
+  const classifyVersion = (
+    id: RecordId,
+    snapshot: RecordVersion,
+  ): { version: CollectionVersion<C> } | { misfit: VersionMisfit } | 'outside' => {
+    if (!inFamily(snapshot, handle.baseId)) return 'outside';
+    const carried = registry.carry({ ...snapshot, id }, aim);
+    if (carried === 'newer') {
+      return { misfit: { version: snapshot.version, reason: 'newer-version', snapshot } };
+    }
+    if (carried === 'unbridged') throw unbridgedRefusal({ id, typeId: snapshot.typeId }, handle.id);
+    const { id: _id, ...version } = carried;
+    return { version: version as CollectionVersion<C> };
+  };
+
   return {
     async get(id) {
       const record = await client.get(id);
@@ -688,6 +796,32 @@ export const createCollection = <S extends DeepReadonly<TypeSchema>>(
     },
     async restoreVersion(id, version, opts) {
       return narrow(await writer.restoreVersion(id, version, { ...opts, ...expect() }), true);
+    },
+
+    async getVersion(id, version) {
+      const record = await familyRecord(id);
+      if (!record) return null;
+      const snapshot = await client.getVersion(id, version);
+      if (!snapshot) return null;
+      const result = classifyVersion(id, snapshot);
+      if (result === 'outside') return null;
+      if ('misfit' in result) throw new MisfitError({ ...result.misfit, record }, handle);
+      return result.version;
+    },
+    async getVersions(id, query) {
+      await requireFamilyRecord(id);
+      const history: CollectionVersions<C> = { versions: [], misfits: [] };
+      for (const snapshot of await client.getVersions(id, query)) {
+        const result = classifyVersion(id, snapshot);
+        if (result === 'outside') continue;
+        if ('misfit' in result) history.misfits.push(result.misfit);
+        else history.versions.push(result.version);
+      }
+      return history;
+    },
+    async getJournal(id, query) {
+      await requireFamilyRecord(id);
+      return client.getJournal(id, query);
     },
   };
 };

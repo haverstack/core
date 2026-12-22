@@ -69,11 +69,14 @@ export type {
   CollectionQuery,
   CollectionChange,
   CollectionSubscribeOptions,
+  CollectionVersion,
+  CollectionVersions,
   ContentPatch,
   ContentPathOf,
   Misfit,
   SortableFieldOf,
   StoredContent,
+  VersionMisfit,
 } from './collection.js';
 
 // The error taxonomy
