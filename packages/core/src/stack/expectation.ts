@@ -1,21 +1,21 @@
 /**
- * Stack — Write expectations
+ * Stack — Expectations
  * -------------------------------------------------------
- * What a type handle expects of the record a verb addresses: its
- * family on every write and history read, and its exact version on a write
- * whose content is validated against the stored Type. `Stack` checks it
- * against the read it already makes before writing, so a typed write costs
- * what an untyped one does and is refused before anything lands. A history read carries one so
- * the family is checked inside the verb's own gate, never by a `get()`,
- * whose gate is a different one.
+ * What a type handle expects of the record a verb addresses: its family on
+ * every write and history read, and its exact version on a write whose
+ * content is validated against the stored Type. A write is checked against
+ * the read it already makes, so a typed one costs what an untyped one does
+ * and is refused before anything lands. A history read is checked inside
+ * the verb's own gate, never by a `get()`, whose gate is a different one.
  *
  * Internal by construction: the expectation travels under a module-private
- * symbol key on a write verb's options, which `StackClient` never declares
- * and the wire never carries. It needs no server-side counterpart because a
- * record's family never changes — `typeId` moves only through a migration,
- * and a migration stays within its family. A write that does not re-read
- * the record pins `ifVersion` to the read the check was made against, so a
- * write landing in between is a conflict rather than an unchecked write.
+ * symbol key on a verb's trailing options, which `StackClient` never
+ * declares and the wire never carries. It needs no server-side counterpart
+ * because a record's family never changes — `typeId` moves only through a
+ * migration, and a migration stays within its family. A write that does not
+ * re-read the record pins `ifVersion` to the read the check was made
+ * against, so a write landing in between is a conflict rather than an
+ * unchecked write.
  */
 
 import { StackNotFoundError } from '../errors.js';
@@ -37,9 +37,9 @@ import type {
   VersionsQuery,
 } from '../types/index.js';
 
-export const WRITE_EXPECTATION = Symbol('haverstack.writeExpectation');
+export const EXPECTATION = Symbol('haverstack.expectation');
 
-export type WriteExpectation = {
+export type Expectation = {
   baseId: BaseId;
   /** Checked only on a write that patches content, unless `exact`. */
   typeId?: TypeId;
@@ -47,7 +47,7 @@ export type WriteExpectation = {
   exact?: boolean;
 };
 
-export type ExpectationOptions = { [WRITE_EXPECTATION]?: WriteExpectation };
+export type ExpectationOptions = { [EXPECTATION]?: Expectation };
 
 /**
  * A content write addressed a record stored at another version of the
@@ -70,7 +70,7 @@ export const inFamily = (stored: Pick<RecordVersion, 'typeId'>, baseId: BaseId):
  * `get()` of it gives: there is no such record in this family.
  */
 export const checkFamily = (record: StackRecord, opts: ExpectationOptions | undefined): void => {
-  const expected = opts?.[WRITE_EXPECTATION];
+  const expected = opts?.[EXPECTATION];
   if (expected && !inFamily(record, expected.baseId)) {
     throw new StackNotFoundError(`Record not found: "${record.id}"`);
   }
@@ -86,7 +86,7 @@ export const checkSnapshotFamily = (
   snapshot: RecordVersion,
   opts: ExpectationOptions | undefined,
 ): void => {
-  const expected = opts?.[WRITE_EXPECTATION];
+  const expected = opts?.[EXPECTATION];
   if (expected && !inFamily(snapshot, expected.baseId)) {
     throw new StackNotFoundError(`Version ${snapshot.version} not found for record "${id}"`);
   }
@@ -111,16 +111,16 @@ export const storedVersionDiffers = (
   opts: ExpectationOptions | undefined,
   patchesContent: boolean,
 ): boolean => {
-  const expected = opts?.[WRITE_EXPECTATION];
+  const expected = opts?.[EXPECTATION];
   if (expected?.typeId === undefined || record.typeId === expected.typeId) return false;
   return patchesContent || expected.exact === true;
 };
 
 /**
- * The write and history verbs of `StackClient` as `Stack` and
- * `ScopedStack` implement them, each taking an expectation. Internal: a collection casts its client
- * to this once, so the key stays off the public surface and every call that
- * passes one is still type-checked.
+ * The write and history verbs of `StackClient` as `Stack` and `ScopedStack`
+ * implement them, each taking an expectation. Internal: a collection casts
+ * its client to this once, so the key stays off the public surface and
+ * every call that passes one is still type-checked.
  */
 export type ExpectingClient = Omit<
   StackClient,

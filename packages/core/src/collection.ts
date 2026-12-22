@@ -26,8 +26,8 @@ import {
 } from './errors.js';
 import type { Migrating } from './errors.js';
 import { parseTypeId } from './schema.js';
-import { StoredVersionError, WRITE_EXPECTATION, inFamily } from './stack/write-expectation.js';
-import type { ExpectingClient, WriteExpectation } from './stack/write-expectation.js';
+import { StoredVersionError, EXPECTATION, inFamily } from './stack/expectation.js';
+import type { ExpectingClient, Expectation } from './stack/expectation.js';
 import { locateMigration } from './stack/migrations.js';
 import type { MigrationRegistry } from './stack/migrations.js';
 import type {
@@ -338,8 +338,8 @@ export interface Collection<C> {
 /**
  * A record or snapshot the collection asked for does not fit the handle.
  * Raised only in the app's own process and never on the wire, so it sits
- * outside the `StackError` taxonomy. A write that raises it after writing says so.
- * See docs/spec/wire-format.md § The taxonomy root.
+ * outside the `StackError` taxonomy. A write that raises it after writing
+ * says so. See docs/spec/wire-format.md § The taxonomy root.
  */
 export class MisfitError extends Error {
   readonly reason: Misfit['reason'];
@@ -452,8 +452,8 @@ export const createCollection = <S extends DeepReadonly<TypeSchema>>(
 
   const expecting = client as ExpectingClient;
   const family = { baseId: handle.baseId };
-  const expect = (expectation: WriteExpectation = family) => ({
-    [WRITE_EXPECTATION]: expectation,
+  const expect = (expectation: Expectation = family) => ({
+    [EXPECTATION]: expectation,
   });
   const handleVersion = versionOf(handle.id);
   const aim = { ceiling: handle.id, target: handle.id };

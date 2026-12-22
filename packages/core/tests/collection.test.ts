@@ -444,6 +444,10 @@ describe.each([
     const v3 = view(reopened).collection(BookV3);
     await expect(v3.get(old.id)).rejects.toThrow(StackMigrationError);
     await expect(v3.query()).rejects.toThrow(StackMigrationError);
+
+    await stack.patchContent(old.id, { title: 'Dune Messiah' });
+    await expect(v3.getVersion(old.id, 1)).rejects.toThrow(StackMigrationError);
+    await expect(v3.getVersions(old.id)).rejects.toThrow(StackMigrationError);
   });
 
   // -------------------------------------------------------

@@ -175,9 +175,9 @@ import {
   checkFamily,
   checkSnapshotFamily,
   checkStoredVersion,
-  WRITE_EXPECTATION,
-} from './write-expectation.js';
-import type { ExpectationOptions } from './write-expectation.js';
+  EXPECTATION,
+} from './expectation.js';
+import type { ExpectationOptions } from './expectation.js';
 import { WRITE_GATE } from './write-gate.js';
 import type { GateOptions } from './write-gate.js';
 import type { ContentOf, TypeHandle } from '../type-handle.js';
@@ -1183,7 +1183,7 @@ export class Stack implements StackClient {
       // one read, and the purge is pinned to that read: a write in between
       // is a conflict, never a purge of a record that was not checked.
       let ifVersion = opts.ifVersion;
-      if (opts[WRITE_EXPECTATION]) {
+      if (opts[EXPECTATION]) {
         const current = await this.adapter.getRecord(id);
         if (!current) return { record: null, referencedFileIds: [] };
         checkFamily(current, opts);
@@ -1337,7 +1337,7 @@ export class Stack implements StackClient {
     id: RecordId,
     opts: DeepReadonly<ExpectationOptions>,
   ): Promise<void> {
-    if (opts[WRITE_EXPECTATION]) checkFamily(await this.requireRecord(id), opts);
+    if (opts[EXPECTATION]) checkFamily(await this.requireRecord(id), opts);
   }
 
   /**

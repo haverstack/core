@@ -81,12 +81,8 @@ import {
   splitQuery,
 } from '../query-validation.js';
 import type { SplitQuery } from '../query-validation.js';
-import {
-  checkFamily,
-  storedVersionDiffers,
-  WRITE_EXPECTATION,
-} from '../stack/write-expectation.js';
-import type { ExpectationOptions } from '../stack/write-expectation.js';
+import { checkFamily, storedVersionDiffers, EXPECTATION } from '../stack/expectation.js';
+import type { ExpectationOptions } from '../stack/expectation.js';
 import { WRITE_GATE } from '../stack/write-gate.js';
 import { assertAttachmentSize } from '../stack/limits.js';
 import { validateIdTimestampSkew, validateRecordId } from '../stack/record-id.js';
@@ -851,7 +847,7 @@ export class ScopedStack implements StackClient {
     }
     // Checked against the read above, which the delete is pinned to.
     // Forwarded, it would cost a purge the read `Stack` otherwise skips.
-    const { [WRITE_EXPECTATION]: expectation, ...rest } = opts;
+    const { [EXPECTATION]: expectation, ...rest } = opts;
     const result = await this.stack.delete(id, {
       ...rest,
       ...(expectation && { ifVersion: opts.ifVersion ?? record.version }),
