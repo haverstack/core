@@ -172,7 +172,10 @@ export class MigrationRegistry {
    * or where it stands instead. Each entry point refuses `'newer'` and
    * `'unbridged'` in its own words.
    */
-  carry(record: StackRecord, aim: Aim): StackRecord | 'newer' | 'unbridged' {
+  carry<R extends Migrating & Pick<StackRecord, 'content'>>(
+    record: R,
+    aim: Aim,
+  ): R | 'newer' | 'unbridged' {
     const standing = this.standing(record.typeId, aim);
     if (standing === 'at-target') return record;
     if (typeof standing === 'string') return standing;

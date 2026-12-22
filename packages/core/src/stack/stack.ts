@@ -175,9 +175,9 @@ import {
   checkFamily,
   checkSnapshotFamily,
   checkStoredVersion,
-  WRITE_EXPECTATION,
-} from './write-expectation.js';
-import type { ExpectationOptions } from './write-expectation.js';
+  EXPECTATION,
+} from './expectation.js';
+import type { ExpectationOptions } from './expectation.js';
 import { WRITE_GATE } from './write-gate.js';
 import type { GateOptions } from './write-gate.js';
 import type { ContentOf, TypeHandle } from '../type-handle.js';
@@ -1183,7 +1183,7 @@ export class Stack implements StackClient {
       // one read, and the purge is pinned to that read: a write in between
       // is a conflict, never a purge of a record that was not checked.
       let ifVersion = opts.ifVersion;
-      if (opts[WRITE_EXPECTATION]) {
+      if (opts[EXPECTATION]) {
         const current = await this.adapter.getRecord(id);
         if (!current) return { record: null, referencedFileIds: [] };
         checkFamily(current, opts);
@@ -1298,9 +1298,11 @@ export class Stack implements StackClient {
   async getVersions(
     id: RecordId,
     query: DeepReadonly<VersionsQuery> = {},
+    opts: DeepReadonly<ExpectationOptions> = {},
   ): Promise<RecordVersion[]> {
     this.assertOpen();
     assertValidVersionsQuery(query);
+    await this.checkHistoryFamily(id, opts);
     return this.adapter.getVersions(id, query);
   }
 
@@ -1312,15 +1314,30 @@ export class Stack implements StackClient {
   async getJournal(
     id: RecordId,
     query: DeepReadonly<JournalQuery> = {},
+    opts: DeepReadonly<ExpectationOptions> = {},
   ): Promise<RecordJournalEntry[]> {
     this.assertOpen();
     assertValidJournalQuery(query);
+    await this.checkHistoryFamily(id, opts);
     return this.adapter.getJournal(id, query);
   }
 
-  async getVersion(id: RecordId, version: number): Promise<RecordVersion | null> {
+  async getVersion(
+    id: RecordId,
+    version: number,
+    opts: DeepReadonly<ExpectationOptions> = {},
+  ): Promise<RecordVersion | null> {
     this.assertOpen();
+    await this.checkHistoryFamily(id, opts);
     return this.adapter.getVersion(id, version);
+  }
+
+  /** An untyped history read has no use for the record, so only a typed one reads it. */
+  private async checkHistoryFamily(
+    id: RecordId,
+    opts: DeepReadonly<ExpectationOptions>,
+  ): Promise<void> {
+    if (opts[EXPECTATION]) checkFamily(await this.requireRecord(id), opts);
   }
 
   /**

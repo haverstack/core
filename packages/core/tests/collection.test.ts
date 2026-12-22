@@ -10,10 +10,13 @@ import type {
   CollectionPage,
   CollectionQuery,
   CollectionRecord,
+  CollectionVersion,
+  CollectionVersions,
   ContentPatch,
   ContentPathOf,
   SortableFieldOf,
   StoredContent,
+  VersionMisfit,
 } from '../src/collection.js';
 import {
   StackBadRequestError,
@@ -441,6 +444,128 @@ describe.each([
     const v3 = view(reopened).collection(BookV3);
     await expect(v3.get(old.id)).rejects.toThrow(StackMigrationError);
     await expect(v3.query()).rejects.toThrow(StackMigrationError);
+
+    await stack.patchContent(old.id, { title: 'Dune Messiah' });
+    await expect(v3.getVersion(old.id, 1)).rejects.toThrow(StackMigrationError);
+    await expect(v3.getVersions(old.id)).rejects.toThrow(StackMigrationError);
+  });
+
+  // -------------------------------------------------------
+  // History
+  // -------------------------------------------------------
+
+  /** A record of the family with a snapshot at `@3`, as a newer app leaves it. */
+  const createWithNewerSnapshot = async () => {
+    const book = await books.create({ title: 'Dune', status: 'want' });
+    await stack.commitMigration(book.id, BookV3.id, { title: 'Dune', status: 'want', isbn: 'x' });
+    await stack.restoreVersion(book.id, 1);
+    return book;
+  };
+
+  test("a version's content is the handle's stored content", () => {
+    expectTypeOf<
+      Awaited<ReturnType<typeof books.getVersion>>
+    >().toEqualTypeOf<CollectionVersion<BookContent> | null>();
+    expectTypeOf<CollectionVersion<BookContent>['content']>().toEqualTypeOf<
+      StoredContent<BookContent>
+    >();
+    expectTypeOf<Awaited<ReturnType<typeof books.getVersions>>>().toEqualTypeOf<
+      CollectionVersions<BookContent>
+    >();
+    expectTypeOf<CollectionVersions<BookContent>['misfits']>().toEqualTypeOf<VersionMisfit[]>();
+  });
+
+  test("a snapshot at the handle's version comes back typed", async () => {
+    const book = await books.create({ title: 'Dune', status: 'want' });
+    await books.patchContent(book.id, { pages: 412 });
+    const snapshot = await view(stack).getVersion(book.id, 1);
+    expect(await books.getVersion(book.id, 1)).toEqual(snapshot);
+    expect(await books.getVersions(book.id)).toEqual({ versions: [snapshot], misfits: [] });
+  });
+
+  test("an older snapshot comes back migrated to the handle's version", async () => {
+    const old = await createV1();
+    await books.patchContent(old.id, { pages: 412 });
+    const v1 = await books.getVersion(old.id, 1);
+    expect(v1?.typeId).toBe(Book.id);
+    expect(v1?.content).toEqual({ title: 'Dune', status: 'finished' });
+    const { versions, misfits } = await books.getVersions(old.id);
+    expect(versions.map((v) => [v.version, v.typeId])).toEqual([
+      [2, Book.id],
+      [1, Book.id],
+    ]);
+    expect(misfits).toEqual([]);
+    expect((await adapter.getVersion(old.id, 1))?.typeId).toBe(BookV1.id);
+  });
+
+  test('a newer snapshot throws MisfitError from getVersion() and is a misfit in the list', async () => {
+    const book = await createWithNewerSnapshot();
+    const snapshot = await view(stack).getVersion(book.id, 2);
+    expect(snapshot?.typeId).toBe(BookV3.id);
+
+    const err = await books.getVersion(book.id, 2).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(MisfitError);
+    expect((err as MisfitError).reason).toBe('newer-version');
+    expect((err as MisfitError).snapshot).toEqual(snapshot);
+    expect((err as MisfitError).record).toBeUndefined();
+    expect((err as Error).message).toBe(
+      `Version 2 of record "${book.id}" was stored at "${BookV3.id}", newer than "${Book.id}".`,
+    );
+
+    const { versions, misfits } = await books.getVersions(book.id);
+    expect(versions.map((v) => v.version)).toEqual([1]);
+    expect(misfits).toEqual([{ id: book.id, version: 2, reason: 'newer-version', snapshot }]);
+  });
+
+  test('getVersions() keeps the VersionsQuery window', async () => {
+    const book = await createWithNewerSnapshot();
+    expect(await books.getVersions(book.id, { beforeVersion: 2 })).toEqual({
+      versions: [await books.getVersion(book.id, 1)],
+      misfits: [],
+    });
+    const newest = await books.getVersions(book.id, { limit: 1 });
+    expect(newest.versions).toEqual([]);
+    expect(newest.misfits.map((m) => m.version)).toEqual([2]);
+  });
+
+  test('a missing version is null', async () => {
+    const book = await books.create({ title: 'Dune', status: 'want' });
+    expect(await books.getVersion(book.id, 7)).toBeNull();
+  });
+
+  test('history of a record outside the family is treated as get() treats it', async () => {
+    const shelf = await stack.create(Shelf.id, { name: 'Fiction' });
+    await stack.patchContent(shelf.id, { name: 'Fact' });
+    expect(await books.get(shelf.id)).toBeNull();
+    expect(await books.getVersion(shelf.id, 1)).toBeNull();
+    await expect(books.getVersions(shelf.id)).rejects.toThrow(StackNotFoundError);
+    await expect(books.getJournal(shelf.id)).rejects.toThrow(StackNotFoundError);
+    expect(await books.getVersion('nope', 1)).toBeNull();
+    await expect(books.getVersions('nope')).rejects.toThrow(StackNotFoundError);
+    await expect(books.getJournal('nope')).rejects.toThrow(StackNotFoundError);
+  });
+
+  test("getJournal() returns the client's entries for a record of the family", async () => {
+    const old = await createV1();
+    await books.patchContent(old.id, { pages: 412 });
+    const journal = await books.getJournal(old.id);
+    expect(journal).toEqual(await view(stack).getJournal(old.id));
+    expect(journal.map((e) => e.ops)).toEqual([['create'], ['migrate'], ['patch']]);
+    expect(await books.getJournal(old.id, { afterSeq: 1, limit: 1 })).toEqual(
+      await view(stack).getJournal(old.id, { afterSeq: 1, limit: 1 }),
+    );
+  });
+
+  test('the history of a soft-deleted record stays readable', async () => {
+    const book = await books.create({ title: 'Dune', status: 'want' });
+    await books.patchContent(book.id, { pages: 412 });
+    await books.delete(book.id);
+    expect((await books.getVersion(book.id, 1))?.content).toEqual({
+      title: 'Dune',
+      status: 'want',
+    });
+    expect((await books.getVersions(book.id)).versions).toHaveLength(2);
+    expect(await books.getJournal(book.id)).toHaveLength(3);
   });
 
   // -------------------------------------------------------
@@ -590,7 +715,7 @@ describe.each([
       .editAssociations(newer.id, [{ op: 'add', association: TAG }])
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(MisfitError);
-    expect((err as MisfitError).record.associations).toEqual([TAG]);
+    expect((err as MisfitError).record?.associations).toEqual([TAG]);
     expect((err as Error).message).toMatch(/the write landed/);
   });
 
@@ -702,6 +827,34 @@ describe.each([
       `Version 1 not found for record "${shelf.id}"`,
     );
     expect(await stack.get(shelf.id)).toEqual(before);
+  });
+
+  test('a snapshot from before the record entered the family is no version of it', async () => {
+    const shelf = await stack.create(Shelf.id, { name: 'Fiction' });
+    await stack.patchContent(shelf.id, { name: 'Fact' });
+    await stack.migrateAll(Shelf.baseId);
+    const books = view(stack).collection(Book);
+    await books.patchContent(shelf.id, { pages: 12 });
+
+    expect(await books.getVersion(shelf.id, 1)).toBeNull();
+    expect(await books.getVersion(shelf.id, 2)).toBeNull();
+    expect((await books.getVersion(shelf.id, 3))?.content).toEqual({
+      title: 'Fact',
+      status: 'want',
+    });
+    const { versions, misfits } = await books.getVersions(shelf.id);
+    expect(versions.map((v) => v.version)).toEqual([3]);
+    expect(misfits).toEqual([]);
+  });
+
+  test("the history of a record that left the family is another family's", async () => {
+    const shelf = await stack.create(Shelf.id, { name: 'Fiction' });
+    await stack.migrateAll(Shelf.baseId);
+    const shelves = view(stack).collection(Shelf);
+    expect(await shelves.get(shelf.id)).toBeNull();
+    expect(await shelves.getVersion(shelf.id, 1)).toBeNull();
+    await expect(shelves.getVersions(shelf.id)).rejects.toThrow(StackNotFoundError);
+    await expect(shelves.getJournal(shelf.id)).rejects.toThrow(StackNotFoundError);
   });
 });
 
@@ -934,6 +1087,56 @@ describe('collection()', () => {
     );
     expect(() => stack.asEntity(OWNER).collection(Book)).toThrow(StackMigrationError);
     expect(stack.collection(BookV1)).toBeDefined();
+  });
+});
+
+describe("a collection's history behind ScopedStack's gate", () => {
+  test('passes whoever the untyped history does, a group admin without read included', async () => {
+    const Group = typeHandle({
+      id: '_group@1',
+      name: 'Group',
+      schema: { name: { kind: 'string', required: true } },
+    });
+    const stack = await Stack.open(await MemoryAdapter.open({ ownerEntityId: OWNER }));
+    const group = await stack.create(
+      Group.id,
+      { name: 'Readers' },
+      {
+        associations: [
+          {
+            kind: 'relationship',
+            label: 'admin',
+            target: { kind: 'entity', entityId: MEMBER },
+          },
+        ],
+      },
+    );
+    await stack.patchContent(group.id, { name: 'Reading club' });
+    const admin = stack.asEntity(MEMBER);
+    const groups = admin.collection(Group);
+    const snapshot = await admin.getVersion(group.id, 1);
+
+    expect(await admin.get(group.id)).toBeNull();
+    expect(snapshot?.content).toEqual({ name: 'Readers' });
+    expect(await groups.getVersion(group.id, 1)).toEqual(snapshot);
+    expect((await groups.getVersions(group.id)).versions).toEqual([snapshot]);
+    expect(await groups.getJournal(group.id)).toEqual(await admin.getJournal(group.id));
+  });
+
+  test('refuses a plain reader as the untyped history does, and hides the unreadable', async () => {
+    const stack = await Stack.open(await MemoryAdapter.open({ ownerEntityId: OWNER }));
+    await stack.defineType(BookV1);
+    const content = { title: 'Dune', status: 'want' };
+    const readable = await stack.create(BookV1.id, content, { permissions: [share('read')] });
+    const hidden = await stack.create(BookV1.id, content);
+    const books = stack.asEntity(MEMBER).collection(BookV1);
+
+    await expect(books.getVersion(readable.id, 1)).rejects.toThrow(StackPermissionError);
+    await expect(books.getVersions(readable.id)).rejects.toThrow(StackPermissionError);
+    await expect(books.getJournal(readable.id)).rejects.toThrow(StackPermissionError);
+    expect(await books.getVersion(hidden.id, 1)).toBeNull();
+    await expect(books.getVersions(hidden.id)).rejects.toThrow(StackNotFoundError);
+    await expect(books.getJournal(hidden.id)).rejects.toThrow(StackNotFoundError);
   });
 });
 

@@ -81,12 +81,8 @@ import {
   splitQuery,
 } from '../query-validation.js';
 import type { SplitQuery } from '../query-validation.js';
-import {
-  checkFamily,
-  storedVersionDiffers,
-  WRITE_EXPECTATION,
-} from '../stack/write-expectation.js';
-import type { ExpectationOptions } from '../stack/write-expectation.js';
+import { checkFamily, storedVersionDiffers, EXPECTATION } from '../stack/expectation.js';
+import type { ExpectationOptions } from '../stack/expectation.js';
 import { WRITE_GATE } from '../stack/write-gate.js';
 import { assertAttachmentSize } from '../stack/limits.js';
 import { validateIdTimestampSkew, validateRecordId } from '../stack/record-id.js';
@@ -851,7 +847,7 @@ export class ScopedStack implements StackClient {
     }
     // Checked against the read above, which the delete is pinned to.
     // Forwarded, it would cost a purge the read `Stack` otherwise skips.
-    const { [WRITE_EXPECTATION]: expectation, ...rest } = opts;
+    const { [EXPECTATION]: expectation, ...rest } = opts;
     const result = await this.stack.delete(id, {
       ...rest,
       ...(expectation && { ifVersion: opts.ifVersion ?? record.version }),
@@ -889,9 +885,10 @@ export class ScopedStack implements StackClient {
   async getVersions(
     id: RecordId,
     query: DeepReadonly<VersionsQuery> = {},
+    opts: DeepReadonly<ExpectationOptions> = {},
   ): Promise<RecordVersion[]> {
     const snapshot = await this.#begin();
-    await this.requireUpdatable(id, { mutating: false }, snapshot);
+    await this.requireUpdatable(id, { mutating: false, expect: opts }, snapshot);
     return this.stack.getVersions(id, query);
   }
 
@@ -903,9 +900,10 @@ export class ScopedStack implements StackClient {
   async getJournal(
     id: RecordId,
     query: DeepReadonly<JournalQuery> = {},
+    opts: DeepReadonly<ExpectationOptions> = {},
   ): Promise<RecordJournalEntry[]> {
     const snapshot = await this.#begin();
-    const record = await this.requireUpdatable(id, { mutating: false }, snapshot);
+    const record = await this.requireUpdatable(id, { mutating: false, expect: opts }, snapshot);
     const entries = await this.stack.getJournal(id, query);
     return (await this.#authority.canReshare(record, snapshot))
       ? entries
@@ -913,9 +911,13 @@ export class ScopedStack implements StackClient {
   }
 
   /** See getVersions() — the same mutate-surface gate. */
-  async getVersion(id: RecordId, version: number): Promise<RecordVersion | null> {
+  async getVersion(
+    id: RecordId,
+    version: number,
+    opts: DeepReadonly<ExpectationOptions> = {},
+  ): Promise<RecordVersion | null> {
     const snapshot = await this.#begin();
-    await this.requireUpdatable(id, { mutating: false }, snapshot);
+    await this.requireUpdatable(id, { mutating: false, expect: opts }, snapshot);
     return this.stack.getVersion(id, version);
   }
 

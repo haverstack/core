@@ -7,12 +7,8 @@ import {
   StackNotFoundError,
   StackVersionConflictError,
 } from '../src/errors.js';
-import { StoredVersionError, WRITE_EXPECTATION } from '../src/stack/write-expectation.js';
-import type {
-  ExpectationOptions,
-  ExpectingClient,
-  WriteExpectation,
-} from '../src/stack/write-expectation.js';
+import { StoredVersionError, EXPECTATION } from '../src/stack/expectation.js';
+import type { ExpectationOptions, ExpectingClient, Expectation } from '../src/stack/expectation.js';
 import type { AuthorityAssociation, DataAssociation, RecordId } from '../src/types/index.js';
 
 const OWNER = 'owner-123';
@@ -45,10 +41,10 @@ const SHARE: AuthorityAssociation = {
 };
 
 // The options a collection passes; the verbs' public types never name the key.
-const expecting = <O extends object>(expectation: WriteExpectation, rest?: O) =>
-  ({ ...rest, [WRITE_EXPECTATION]: expectation }) as O & ExpectationOptions;
+const expecting = <O extends object>(expectation: Expectation, rest?: O) =>
+  ({ ...rest, [EXPECTATION]: expectation }) as O & ExpectationOptions;
 
-const BOOK_FAMILY: WriteExpectation = { baseId: Book.baseId, typeId: Book.id };
+const BOOK_FAMILY: Expectation = { baseId: Book.baseId, typeId: Book.id };
 
 type Verb = (client: ExpectingClient, id: RecordId, opts?: ExpectationOptions) => Promise<unknown>;
 
