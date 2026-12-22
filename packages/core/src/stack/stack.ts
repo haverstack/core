@@ -1298,9 +1298,11 @@ export class Stack implements StackClient {
   async getVersions(
     id: RecordId,
     query: DeepReadonly<VersionsQuery> = {},
+    opts: DeepReadonly<ExpectationOptions> = {},
   ): Promise<RecordVersion[]> {
     this.assertOpen();
     assertValidVersionsQuery(query);
+    await this.checkHistoryFamily(id, opts);
     return this.adapter.getVersions(id, query);
   }
 
@@ -1312,15 +1314,30 @@ export class Stack implements StackClient {
   async getJournal(
     id: RecordId,
     query: DeepReadonly<JournalQuery> = {},
+    opts: DeepReadonly<ExpectationOptions> = {},
   ): Promise<RecordJournalEntry[]> {
     this.assertOpen();
     assertValidJournalQuery(query);
+    await this.checkHistoryFamily(id, opts);
     return this.adapter.getJournal(id, query);
   }
 
-  async getVersion(id: RecordId, version: number): Promise<RecordVersion | null> {
+  async getVersion(
+    id: RecordId,
+    version: number,
+    opts: DeepReadonly<ExpectationOptions> = {},
+  ): Promise<RecordVersion | null> {
     this.assertOpen();
+    await this.checkHistoryFamily(id, opts);
     return this.adapter.getVersion(id, version);
+  }
+
+  /** An untyped history read has no use for the record, so only a typed one reads it. */
+  private async checkHistoryFamily(
+    id: RecordId,
+    opts: DeepReadonly<ExpectationOptions>,
+  ): Promise<void> {
+    if (opts[WRITE_EXPECTATION]) checkFamily(await this.requireRecord(id), opts);
   }
 
   /**

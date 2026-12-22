@@ -24,7 +24,8 @@ import {
   newerThan,
   unbridgedRefusal,
 } from './errors.js';
-import { baseIdOf, parseTypeId } from './schema.js';
+import type { Migrating } from './errors.js';
+import { parseTypeId } from './schema.js';
 import { StoredVersionError, WRITE_EXPECTATION, inFamily } from './stack/write-expectation.js';
 import type { ExpectingClient, WriteExpectation } from './stack/write-expectation.js';
 import { locateMigration } from './stack/migrations.js';
@@ -124,6 +125,8 @@ export interface CollectionVersion<C> extends Omit<RecordVersion, 'content'> {
  * at a version newer than the handle's, it cannot be migrated down.
  */
 export type VersionMisfit = {
+  /** The record whose snapshot it is. */
+  id: RecordId;
   version: number;
   reason: 'newer-version';
   /** Untyped, as stored. */
@@ -133,7 +136,7 @@ export type VersionMisfit = {
 /**
  * A record's history through a collection. Snapshots from before the record
  * entered the family are not versions of a record in it, so they are left
- * out of both lists, and the version numbers around them read as a gap.
+ * out: the version numbers around them read as a gap.
  */
 export type CollectionVersions<C> = {
   versions: CollectionVersion<C>[];
@@ -333,33 +336,29 @@ export interface Collection<C> {
 }
 
 /**
- * A record the collection asked for does not fit the handle. Raised only
- * in the app's own process and never on the wire, so it sits outside the
- * `StackError` taxonomy. A write that raises it after writing says so.
+ * A record or snapshot the collection asked for does not fit the handle.
+ * Raised only in the app's own process and never on the wire, so it sits
+ * outside the `StackError` taxonomy. A write that raises it after writing says so.
  * See docs/spec/wire-format.md § The taxonomy root.
  */
 export class MisfitError extends Error {
   readonly reason: Misfit['reason'];
-  /** The record as stored: the misfit, or the one whose snapshot is. */
-  readonly record: StackRecord;
-  /** The snapshot as stored, when the misfit is one: see `getVersion()`. */
+  /** The misfit as stored, when it is a record. */
+  readonly record?: StackRecord;
+  /** The misfit as stored, when it is a snapshot: only `getVersion()` throws one. */
   readonly snapshot?: RecordVersion;
 
-  constructor(
-    misfit: Misfit | (VersionMisfit & { record: StackRecord }),
-    handle: TypeHandle,
-    written = false,
-  ) {
+  constructor(misfit: Misfit | VersionMisfit, handle: TypeHandle, written = false) {
     const stated =
       'snapshot' in misfit
-        ? `Version ${misfit.version} of record "${misfit.record.id}" was stored at ` +
+        ? `Version ${misfit.version} of record "${misfit.id}" was stored at ` +
           `"${misfit.snapshot.typeId}", newer than "${handle.id}"`
         : newerThan(misfit.record, handle.id);
     super(stated + (written ? '; the write landed.' : '.'));
     this.name = 'MisfitError';
     this.reason = misfit.reason;
-    this.record = misfit.record;
     if ('snapshot' in misfit) this.snapshot = misfit.snapshot;
+    else this.record = misfit.record;
   }
 }
 
@@ -451,7 +450,7 @@ export const createCollection = <S extends DeepReadonly<TypeSchema>>(
     );
   }
 
-  const writer = client as ExpectingClient;
+  const expecting = client as ExpectingClient;
   const family = { baseId: handle.baseId };
   const expect = (expectation: WriteExpectation = family) => ({
     [WRITE_EXPECTATION]: expectation,
@@ -460,15 +459,34 @@ export const createCollection = <S extends DeepReadonly<TypeSchema>>(
   const aim = { ceiling: handle.id, target: handle.id };
 
   /**
-   * One record of the family, migrated to the handle's version, or the
-   * misfit it is. An older record with no migration to bridge the gap is
-   * the app's setup, not the record's, and throws.
+   * What is stored, carried to the handle's version. With no migration to
+   * bridge the gap from an older one, that is the app's setup rather than
+   * a misfit, and throws.
    */
+  const carry = <R extends Migrating & Pick<StackRecord, 'content'>>(stored: R): R | 'newer' => {
+    const carried = registry.carry(stored, aim);
+    if (carried === 'unbridged') throw unbridgedRefusal(stored, handle.id);
+    return carried;
+  };
+
+  /** One record of the family, migrated to the handle's version, or the misfit it is. */
   const classify = (record: StackRecord): { record: CollectionRecord<C> } | { misfit: Misfit } => {
-    const carried = registry.carry(record, aim);
+    const carried = carry(record);
     if (carried === 'newer') return { misfit: { id: record.id, reason: 'newer-version', record } };
-    if (carried === 'unbridged') throw unbridgedRefusal(record, handle.id);
     return { record: carried as CollectionRecord<C> };
+  };
+
+  /** One snapshot of the family, read as `classify()` reads a record. */
+  const classifyVersion = (
+    id: RecordId,
+    snapshot: RecordVersion,
+  ): { version: CollectionVersion<C> } | { misfit: VersionMisfit } => {
+    const carried = carry({ ...snapshot, id });
+    if (carried === 'newer') {
+      return { misfit: { id, version: snapshot.version, reason: 'newer-version', snapshot } };
+    }
+    const { id: _id, ...version } = carried;
+    return { version: version as CollectionVersion<C> };
   };
 
   /** A record a write returned, narrowed as `get()` narrows it. */
@@ -500,7 +518,7 @@ export const createCollection = <S extends DeepReadonly<TypeSchema>>(
         { ifVersion: stored.version },
       ),
     );
-    const written = await writer.patchContent(stored.id, patch, {
+    const written = await expecting.patchContent(stored.id, patch, {
       ...opts,
       ifVersion: committed.version,
       ...expect({ ...family, typeId: handle.id }),
@@ -636,7 +654,7 @@ export const createCollection = <S extends DeepReadonly<TypeSchema>>(
     opts: IfVersionOptions = {},
   ): Promise<CollectionRecord<C>> => {
     try {
-      const written = await writer.patchContent(id, patch, {
+      const written = await expecting.patchContent(id, patch, {
         ...opts,
         ...expect({ ...family, typeId: handle.id }),
       });
@@ -647,45 +665,10 @@ export const createCollection = <S extends DeepReadonly<TypeSchema>>(
     }
   };
 
-  /**
-   * The record `id` when it is of the family, tombstone or not, since its
-   * history outlives a soft delete. A history verb checks it first, as
-   * every write checks the record it addresses.
-   */
-  const familyRecord = async (id: RecordId): Promise<StackRecord | null> => {
-    const record = await client.get(id, { includeDeleted: true });
-    return record && inFamily(record, handle.baseId) ? record : null;
-  };
-
-  const requireFamilyRecord = async (id: RecordId): Promise<StackRecord> => {
-    const record = await familyRecord(id);
-    if (!record) throw new StackNotFoundError(`Record not found: "${id}"`);
-    return record;
-  };
-
-  /**
-   * One snapshot as `classify()` reads a record: migrated to the handle's
-   * version, or the misfit it is. A snapshot from before the record entered
-   * the family is no version of it, as `restoreVersion()` decides.
-   */
-  const classifyVersion = (
-    id: RecordId,
-    snapshot: RecordVersion,
-  ): { version: CollectionVersion<C> } | { misfit: VersionMisfit } | 'outside' => {
-    if (!inFamily(snapshot, handle.baseId)) return 'outside';
-    const carried = registry.carry({ ...snapshot, id }, aim);
-    if (carried === 'newer') {
-      return { misfit: { version: snapshot.version, reason: 'newer-version', snapshot } };
-    }
-    if (carried === 'unbridged') throw unbridgedRefusal({ id, typeId: snapshot.typeId }, handle.id);
-    const { id: _id, ...version } = carried;
-    return { version: version as CollectionVersion<C> };
-  };
-
   return {
     async get(id) {
       const record = await client.get(id);
-      if (!record || baseIdOf(record.typeId) !== handle.baseId) return null;
+      if (!record || !inFamily(record, handle.baseId)) return null;
       return narrow(record, false);
     },
 
@@ -748,7 +731,7 @@ export const createCollection = <S extends DeepReadonly<TypeSchema>>(
           // A tombstone's content is `{}` under ScopedStack, so it is never
           // typed as the handle's content on either surface. A record that
           // migrated out of the family matches by its previous typeId.
-          if (!record || record.deletedAt || baseIdOf(record.typeId) !== handle.baseId) {
+          if (!record || record.deletedAt || !inFamily(record, handle.baseId)) {
             return handler(rest);
           }
           let result: ReturnType<typeof classify>;
@@ -773,55 +756,57 @@ export const createCollection = <S extends DeepReadonly<TypeSchema>>(
       patchContent(id, patch as Record<string, unknown | null>, opts),
 
     async setParent(id, parentId, opts) {
-      return narrow(await writer.setParent(id, parentId, { ...opts, ...expect() }), true);
+      return narrow(await expecting.setParent(id, parentId, { ...opts, ...expect() }), true);
     },
     async setUnlisted(id, unlisted, opts) {
-      return narrow(await writer.setUnlisted(id, unlisted, { ...opts, ...expect() }), true);
+      return narrow(await expecting.setUnlisted(id, unlisted, { ...opts, ...expect() }), true);
     },
     async editAssociations(id, edits, opts) {
-      return narrow(await writer.editAssociations(id, edits, { ...opts, ...expect() }), true);
+      return narrow(await expecting.editAssociations(id, edits, { ...opts, ...expect() }), true);
     },
     async setAssociations(id, associations, opts) {
-      return narrow(await writer.setAssociations(id, associations, { ...opts, ...expect() }), true);
+      return narrow(
+        await expecting.setAssociations(id, associations, { ...opts, ...expect() }),
+        true,
+      );
     },
     async editAccess(id, edits, opts) {
-      return narrow(await writer.editAccess(id, edits, { ...opts, ...expect() }), true);
+      return narrow(await expecting.editAccess(id, edits, { ...opts, ...expect() }), true);
     },
     async setAccess(id, permissions, opts) {
-      return narrow(await writer.setAccess(id, permissions, { ...opts, ...expect() }), true);
+      return narrow(await expecting.setAccess(id, permissions, { ...opts, ...expect() }), true);
     },
-    delete: (id, opts) => writer.delete(id, { ...opts, ...expect() }),
+    delete: (id, opts) => expecting.delete(id, { ...opts, ...expect() }),
     async undelete(id, opts) {
-      return narrow(await writer.undelete(id, { ...opts, ...expect() }), true);
+      return narrow(await expecting.undelete(id, { ...opts, ...expect() }), true);
     },
     async restoreVersion(id, version, opts) {
-      return narrow(await writer.restoreVersion(id, version, { ...opts, ...expect() }), true);
+      return narrow(await expecting.restoreVersion(id, version, { ...opts, ...expect() }), true);
     },
 
     async getVersion(id, version) {
-      const record = await familyRecord(id);
-      if (!record) return null;
-      const snapshot = await client.getVersion(id, version);
-      if (!snapshot) return null;
+      let snapshot: RecordVersion | null;
+      try {
+        snapshot = await expecting.getVersion(id, version, expect());
+      } catch (err) {
+        if (err instanceof StackNotFoundError) return null;
+        throw err;
+      }
+      if (!snapshot || !inFamily(snapshot, handle.baseId)) return null;
       const result = classifyVersion(id, snapshot);
-      if (result === 'outside') return null;
-      if ('misfit' in result) throw new MisfitError({ ...result.misfit, record }, handle);
+      if ('misfit' in result) throw new MisfitError(result.misfit, handle);
       return result.version;
     },
     async getVersions(id, query) {
-      await requireFamilyRecord(id);
       const history: CollectionVersions<C> = { versions: [], misfits: [] };
-      for (const snapshot of await client.getVersions(id, query)) {
+      for (const snapshot of await expecting.getVersions(id, query, expect())) {
+        if (!inFamily(snapshot, handle.baseId)) continue;
         const result = classifyVersion(id, snapshot);
-        if (result === 'outside') continue;
         if ('misfit' in result) history.misfits.push(result.misfit);
         else history.versions.push(result.version);
       }
       return history;
     },
-    async getJournal(id, query) {
-      await requireFamilyRecord(id);
-      return client.getJournal(id, query);
-    },
+    getJournal: (id, query) => expecting.getJournal(id, query, expect()),
   };
 };

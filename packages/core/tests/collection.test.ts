@@ -503,14 +503,14 @@ describe.each([
     expect(err).toBeInstanceOf(MisfitError);
     expect((err as MisfitError).reason).toBe('newer-version');
     expect((err as MisfitError).snapshot).toEqual(snapshot);
-    expect((err as MisfitError).record.id).toBe(book.id);
+    expect((err as MisfitError).record).toBeUndefined();
     expect((err as Error).message).toBe(
       `Version 2 of record "${book.id}" was stored at "${BookV3.id}", newer than "${Book.id}".`,
     );
 
     const { versions, misfits } = await books.getVersions(book.id);
     expect(versions.map((v) => v.version)).toEqual([1]);
-    expect(misfits).toEqual([{ version: 2, reason: 'newer-version', snapshot }]);
+    expect(misfits).toEqual([{ id: book.id, version: 2, reason: 'newer-version', snapshot }]);
   });
 
   test('getVersions() keeps the VersionsQuery window', async () => {
@@ -711,7 +711,7 @@ describe.each([
       .editAssociations(newer.id, [{ op: 'add', association: TAG }])
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(MisfitError);
-    expect((err as MisfitError).record.associations).toEqual([TAG]);
+    expect((err as MisfitError).record?.associations).toEqual([TAG]);
     expect((err as Error).message).toMatch(/the write landed/);
   });
 
@@ -1083,6 +1083,56 @@ describe('collection()', () => {
     );
     expect(() => stack.asEntity(OWNER).collection(Book)).toThrow(StackMigrationError);
     expect(stack.collection(BookV1)).toBeDefined();
+  });
+});
+
+describe("a collection's history behind ScopedStack's gate", () => {
+  test('passes whoever the untyped history does, a group admin without read included', async () => {
+    const Group = typeHandle({
+      id: '_group@1',
+      name: 'Group',
+      schema: { name: { kind: 'string', required: true } },
+    });
+    const stack = await Stack.open(await MemoryAdapter.open({ ownerEntityId: OWNER }));
+    const group = await stack.create(
+      Group.id,
+      { name: 'Readers' },
+      {
+        associations: [
+          {
+            kind: 'relationship',
+            label: 'admin',
+            target: { kind: 'entity', entityId: MEMBER },
+          },
+        ],
+      },
+    );
+    await stack.patchContent(group.id, { name: 'Reading club' });
+    const admin = stack.asEntity(MEMBER);
+    const groups = admin.collection(Group);
+    const snapshot = await admin.getVersion(group.id, 1);
+
+    expect(await admin.get(group.id)).toBeNull();
+    expect(snapshot?.content).toEqual({ name: 'Readers' });
+    expect(await groups.getVersion(group.id, 1)).toEqual(snapshot);
+    expect((await groups.getVersions(group.id)).versions).toEqual([snapshot]);
+    expect(await groups.getJournal(group.id)).toEqual(await admin.getJournal(group.id));
+  });
+
+  test('refuses a plain reader as the untyped history does, and hides the unreadable', async () => {
+    const stack = await Stack.open(await MemoryAdapter.open({ ownerEntityId: OWNER }));
+    await stack.defineType(BookV1);
+    const content = { title: 'Dune', status: 'want' };
+    const readable = await stack.create(BookV1.id, content, { permissions: [share('read')] });
+    const hidden = await stack.create(BookV1.id, content);
+    const books = stack.asEntity(MEMBER).collection(BookV1);
+
+    await expect(books.getVersion(readable.id, 1)).rejects.toThrow(StackPermissionError);
+    await expect(books.getVersions(readable.id)).rejects.toThrow(StackPermissionError);
+    await expect(books.getJournal(readable.id)).rejects.toThrow(StackPermissionError);
+    expect(await books.getVersion(hidden.id, 1)).toBeNull();
+    await expect(books.getVersions(hidden.id)).rejects.toThrow(StackNotFoundError);
+    await expect(books.getJournal(hidden.id)).rejects.toThrow(StackNotFoundError);
   });
 });
 

@@ -1,11 +1,13 @@
 /**
  * Stack — Write expectations
  * -------------------------------------------------------
- * What a type handle expects of the record a write addresses: its
- * family on every write, and its exact version on a write whose content is
- * validated against the stored Type. `Stack` checks it against the read it
- * already makes before writing, so a typed write costs what an untyped one
- * does and is refused before anything lands.
+ * What a type handle expects of the record a verb addresses: its
+ * family on every write and history read, and its exact version on a write
+ * whose content is validated against the stored Type. `Stack` checks it
+ * against the read it already makes before writing, so a typed write costs
+ * what an untyped one does and is refused before anything lands. A history read carries one so
+ * the family is checked inside the verb's own gate, never by a `get()`,
+ * whose gate is a different one.
  *
  * Internal by construction: the expectation travels under a module-private
  * symbol key on a write verb's options, which `StackClient` never declares
@@ -26,10 +28,13 @@ import type {
   DataAssociation,
   DeepReadonly,
   IfVersionOptions,
+  JournalQuery,
   RecordId,
+  RecordJournalEntry,
   RecordVersion,
   StackRecord,
   TypeId,
+  VersionsQuery,
 } from '../types/index.js';
 
 export const WRITE_EXPECTATION = Symbol('haverstack.writeExpectation');
@@ -56,11 +61,7 @@ export class StoredVersionError extends Error {
   }
 }
 
-/**
- * Whether a record, or a snapshot of one, is of the family `baseId`. The
- * one test every family check makes, and the one a collection's history
- * verbs make of a snapshot.
- */
+/** Whether a record, or a snapshot of one, is of the family `baseId`. */
 export const inFamily = (stored: Pick<RecordVersion, 'typeId'>, baseId: BaseId): boolean =>
   baseIdOf(stored.typeId) === baseId;
 
@@ -116,8 +117,8 @@ export const storedVersionDiffers = (
 };
 
 /**
- * The write verbs of `StackClient` as `Stack` and `ScopedStack` implement
- * them, each taking an expectation. Internal: a collection casts its client
+ * The write and history verbs of `StackClient` as `Stack` and
+ * `ScopedStack` implement them, each taking an expectation. Internal: a collection casts its client
  * to this once, so the key stays off the public surface and every call that
  * passes one is still type-checked.
  */
@@ -133,6 +134,9 @@ export type ExpectingClient = Omit<
   | 'delete'
   | 'undelete'
   | 'restoreVersion'
+  | 'getVersions'
+  | 'getVersion'
+  | 'getJournal'
 > & {
   patchContent(
     id: RecordId,
@@ -179,6 +183,21 @@ export type ExpectingClient = Omit<
     version: number,
     opts?: DeepReadonly<Expecting>,
   ): Promise<StackRecord>;
+  getVersions(
+    id: RecordId,
+    query?: DeepReadonly<VersionsQuery>,
+    opts?: DeepReadonly<ExpectationOptions>,
+  ): Promise<RecordVersion[]>;
+  getVersion(
+    id: RecordId,
+    version: number,
+    opts?: DeepReadonly<ExpectationOptions>,
+  ): Promise<RecordVersion | null>;
+  getJournal(
+    id: RecordId,
+    query?: DeepReadonly<JournalQuery>,
+    opts?: DeepReadonly<ExpectationOptions>,
+  ): Promise<RecordJournalEntry[]>;
 };
 
 type Expecting = IfVersionOptions & ExpectationOptions;
