@@ -1,5 +1,19 @@
 # @haverstack/core
 
+## 0.49.0
+
+### Minor Changes
+
+- [#513](https://github.com/haverstack/core/pull/513) [`d499fb1`](https://github.com/haverstack/core/commit/d499fb1aba8e968102eb6bd1bbd313ee6a75012e) Thanks [@cuibonobo-agent](https://github.com/apps/cuibonobo-agent)! - A collection reads a record's history. `getVersion()`, `getVersions()` and `getJournal()` join `Collection<C>`, and a snapshot reads as `restoreVersion()` would bring it back: migrated in memory to the handle's version as a `CollectionVersion<C>`. A snapshot at a newer version makes `getVersion()` throw `MisfitError` and appears in `getVersions().misfits` as a `VersionMisfit`. A snapshot from before the record entered the family is `null` from `getVersion()` and left out of `getVersions()`. For a record outside the family, `getVersion()` answers `null` and `getVersions()` and `getJournal()` throw `StackNotFoundError`. `getJournal()` returns `StackClient.getJournal()`'s entries unchanged.
+
+  `MisfitError.record` is now optional: the error carries either the `record` or the `snapshot` that does not fit, so TypeScript code reading `err.record.id` needs a check. Only `getVersion()` throws one with a `snapshot`.
+
+### Patch Changes
+
+- [#515](https://github.com/haverstack/core/pull/515) [`24b9cd0`](https://github.com/haverstack/core/commit/24b9cd0caebedefbedb7bd85a939f54a341f68c9) Thanks [@cuibonobo-agent](https://github.com/apps/cuibonobo-agent)! - The doc comment on `MigrationBuilder.derive` says what deriving a field costs a content query: a filter or sort on that field leaves older versions out, reported through `skipped.older`, until `migrateAll()` migrates them. The README's reading-list example warns that the app is behind on `misfits.length > 0 || page.skipped?.newer`, since a content query reports newer versions through `skipped.newer`.
+
+- [#516](https://github.com/haverstack/core/pull/516) [`017e382`](https://github.com/haverstack/core/commit/017e382e8cb06dcc4545bd854c27cbe7bb3e0604) Thanks [@cuibonobo-agent](https://github.com/apps/cuibonobo-agent)! - The README's reading-list example requests `_attachment` in its manifest, since uploads are `_attachment` records and `putAttachment()` is refused without a create grant. It also says which query reports newer-version records where: an unfiltered one in `misfits`, a content filter or sort through `skipped.newer`. The manifest is typed `DeepReadonly<AppManifest>`, so the example compiles with type handles in `types`.
+
 ## 0.48.0
 
 ### Minor Changes
