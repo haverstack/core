@@ -208,7 +208,14 @@ Migrations belong to neither. They are passed to `Stack.open()` on **every start
 
 ```ts
 import { Stack, migration, typeHandle } from '@haverstack/core';
-import type { AppManifest, Collection, ContentOf, StackClient } from '@haverstack/core';
+import type {
+  AppManifest,
+  Collection,
+  ContentOf,
+  DeepReadonly,
+  InstallRequest,
+  StackClient,
+} from '@haverstack/core';
 
 export const Shelf = typeHandle({
   id: 'com.example.reading/shelf@1',
@@ -280,7 +287,9 @@ export class Library {
   }
 
   // Records at @1 come back migrated to @2. One written by a newer release
-  // of the app can't be migrated down, so it is reported, not thrown.
+  // of the app can't be migrated down, so it is reported, not thrown: an
+  // unfiltered query lists it in `misfits`, while a content filter or sort,
+  // as here, reports it through `skipped.newer`.
   async onShelf(shelfId: string) {
     const page = await this.books.query({
       filter: { content: { shelfId } },
@@ -301,14 +310,20 @@ export async function install(stack: Stack) {
 }
 
 // Install, when the owner doesn't: the same handles, as a request.
-export const manifest: AppManifest = {
+export const manifest: DeepReadonly<AppManifest> = {
   appId: 'com.example.reading',
   name: 'Reading',
   types: [Shelf, BookV1, Book, Review],
-  requests: [Shelf, Book, Review].map((handle) => ({
-    baseId: handle.baseId,
-    actions: ['create', 'read-own', 'update-own', 'delete-own'],
-  })),
+  requests: [
+    ...[Shelf, Book, Review].map(
+      (handle): InstallRequest => ({
+        baseId: handle.baseId,
+        actions: ['create', 'read-own', 'update-own', 'delete-own'],
+      }),
+    ),
+    // Uploads are `_attachment` records, so putAttachment() needs its own grant.
+    { baseId: '_attachment', actions: ['create', 'read-own'] },
+  ],
 };
 ```
 
