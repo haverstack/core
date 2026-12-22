@@ -120,8 +120,10 @@ export type MigrationBuilder<F, S, T> = DeepReadonly<{
   constant: <V>(value: NoInfer<Exclude<V, undefined>>) => Origin<V>;
   /**
    * What `fn` computes from the record as stored at `from`; `undefined`
-   * leaves the field absent. The one opaque origin: a field it produces
-   * does not translate across versions.
+   * leaves the field absent. Opaque, so a content filter or sort on the
+   * field leaves older versions out, reported through `skipped.older`,
+   * until `migrateAll()` migrates them. See docs/spec/data-model.md
+   * § Content queries across versions.
    */
   derive: <V>(fn: (content: F) => NoInfer<V>) => Origin<V>;
   /** No value: the field is left absent. */

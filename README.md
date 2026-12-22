@@ -286,8 +286,8 @@ export class Library {
       filter: { content: { shelfId } },
       sort: { contentField: 'title' },
     });
-    if (page.misfits.length > 0) {
-      console.warn(`${page.misfits.length} books need a newer version of this app`);
+    if (page.misfits.length > 0 || page.skipped?.newer) {
+      console.warn('Some books need a newer version of this app');
     }
     return page.records;
   }

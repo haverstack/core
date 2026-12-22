@@ -491,7 +491,7 @@ A read types an `enum` field as its listed values or any other string (`'want' |
 
 **A misfit is a record of the family the handle cannot represent**: one stored at a version newer than the handle's (`reason: 'newer-version'`), which cannot be migrated down. A misfit is reported, never thrown for a page:
 
-- `query()` returns `{ records, misfits, cursor }`, and `skipped` on the first page. Misfits do not count as records, so a page can hold fewer than `limit` records with a cursor still set: `cursor === null` ends the results, a short page does not. The page and its cursor survive one record the app cannot read.
+- `query()` returns `{ records, misfits, cursor }`, and `skipped` on the first page. Misfits do not count as records, so a page can hold fewer than `limit` records with a cursor still set: `cursor === null` ends the results, a short page does not. The page and its cursor survive one record the app cannot read. Misfits come from a query with no content filter or sort. A content query leaves newer versions out, so its `misfits` is empty and it reports them through [`skipped.newer`](#content-queries-across-versions) on its first page instead. The two are read together: on any query, the app is behind when `misfits.length > 0 || page.skipped?.newer`.
 - `get()` is a read the app asked for by ID, so it throws `MisfitError`, carrying the `reason` and the record as stored.
 - `subscribe()` delivers a change whose record does not fit with `misfit` in place of `record`.
 
