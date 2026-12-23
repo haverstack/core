@@ -88,7 +88,7 @@ It is also what lets [the at-least-one-admin invariant](./identity.md#group) hol
 
 **`restoreVersion()` re-runs reference-creation checks against the snapshot, for non-owner requesters.** Restoring re-attaches whatever file-ref content fields the target snapshot carried. For a write-holder who is not the owner, that could re-convey access to a file they can no longer reach today — the reference was legitimate when created, but access has since moved on. `ScopedStack.restoreVersion()` closes this by applying the same [reference-creation gating](./access-control.md#reference-creation-gating) `editAssociations()`/`create()` apply, against the snapshot's file-ref fields: a file-ref field the requester couldn't currently attach fresh is rejected (`StackPermissionError`). There is no containment or `associations` case to gate: a snapshot carries neither, so a restore introduces neither. The owner acting as itself is exempt, per the same recoverability principle that exempts them from every other write-path gate — but an owner principal acting for someone else is not, since the gate resolves against the subject and it is the subject's reach a restore would widen.
 
-**A restore owes every check a content write owes.** A snapshot that would move or clear an [immutable field](./data-model.md#immutable-fields) is refused, and one that makes a claim — a [binding](./identity.md#did-bindings), or an attachment's `mimeType` restored into the `_attachment` family — is held to the checks `create()` applies. Content rollback is a route to a write, not an exemption from what that write is allowed to be.
+**A restore owes every check a content write owes.** A snapshot that would move or clear an [immutable field](./data-model.md#immutable-fields) is refused, and one that makes a claim — a [binding](./identity.md#did-bindings), or an attachment's `mimeType` restored into the `_attachment` family — is held to the checks `create()` applies. A `_config` snapshot naming a [roster](./identity.md#the-stacks-own-roster) that is no longer a live `_group` is refused too. Content rollback is a route to a write, not an exemption from what that write is allowed to be.
 
 ## Optimistic concurrency (`ifVersion`)
 
@@ -152,6 +152,8 @@ stack.get(id, { includeDeleted: true });
 ```
 
 `get()` follows the same rule as `query()`: a soft-deleted Record is hidden by default, and `get(id)` on one answers `null` — "not here", as far as a normal read is concerned. Any reader may pass `includeDeleted`; the Record's own `permissions` still decide whether they see it, so the flag discloses nothing. Writes stay explicit: [mutating a tombstone throws](#mutations-are-refused-not-applied-to-a-tombstone), because a refusal that explains itself beats a `null` that does not.
+
+**[The stack's own roster](./identity.md#the-stacks-own-roster) is not deletable at either level** while `_config` names it.
 
 ### The tombstone is literal
 
