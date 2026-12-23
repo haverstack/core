@@ -147,7 +147,7 @@ describe('Stack.open', () => {
     expect(schemaA.ownerEntityId).not.toBe(schemaB.ownerEntityId);
   });
 
-  test('_config holds the owner and nothing else', async () => {
+  test('a new stack’s _config holds the owner and nothing else', async () => {
     expect((await stack.get('_config'))?.content).toEqual({ ownerEntityId: 'owner-123' });
   });
 
@@ -3843,7 +3843,7 @@ describe('delete() reports the record it acted on', () => {
 
     await stack.delete(note.id, { purge: true });
 
-    expect(getRecordSpy).not.toHaveBeenCalled();
+    expect(getRecordSpy).not.toHaveBeenCalledWith(note.id);
   });
 
   test('a soft delete reports the resulting tombstone', async () => {

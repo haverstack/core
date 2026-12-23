@@ -13,6 +13,7 @@ describe('who may write each family', () => {
   test.each([
     [SYSTEM_TYPES.GRANT, 'owner-alone'],
     [SYSTEM_TYPES.INSTALL, 'owner-alone'],
+    [SYSTEM_TYPES.CONFIG, 'owner-alone'],
     [SYSTEM_TYPES.GROUP, 'group-managers'],
     [SYSTEM_TYPES.APP, 'ordinary'],
     [SYSTEM_TYPES.ENTITY, 'ordinary'],

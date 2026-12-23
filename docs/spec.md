@@ -90,7 +90,7 @@ A plain-string `ownerEntityId` is also checked against the owner of an existing 
 
 ### The `_config` record
 
-**`_config` says whose stack it is, and nothing else.** Its content is `{ ownerEntityId }`, stored as a singleton `_config@1` record in the records table and written by `open()` when the store is created (see [Adapters § Construction](./spec/adapters.md#construction)). `ownerEntityId` is immutable and every permission check consults it, so each adapter reads it once at open and exposes it as `adapter.ownerEntityId` (and `stack.ownerEntityId`); the API adapter reads it from the discovery endpoint (`GET /.well-known/stack`).
+**`_config` says whose stack it is, and which Group is its roster.** Its content is `{ ownerEntityId, rosterId? }`, stored as a singleton `_config@1` record in the records table and written by `open()` when the store is created (see [Adapters § Construction](./spec/adapters.md#construction)). A new store's `_config` holds `ownerEntityId` alone. `ownerEntityId` is immutable and every permission check consults it, so each adapter reads it once at open and exposes it as `adapter.ownerEntityId` (and `stack.ownerEntityId`); the API adapter reads it from the discovery endpoint (`GET /.well-known/stack`).
 
 **A field is `ownerEntityId` when it can only hold the owner, and `entityId` when it may hold any entity.** So `_config`'s content, the discovery response, every adapter, `Stack` and every `open()` say `ownerEntityId`, and a relationship target or a grantee says `entityId`. The owner has one name wherever it is the owner.
 
@@ -98,6 +98,8 @@ A plain-string `ownerEntityId` is also checked against the owner of an existing 
 
 - **Addressable only by ID.** `get('_config')` works; a generic `query()` never returns it, regardless of filter — matching every other reserved-ID system record, but load-bearing here since `_config` is read at open and consulted by every permission check.
 - **`ownerEntityId` is [immutable](./spec/data-model.md#immutable-fields).** Changing it would silently re-anchor stack ownership out from under a running system, and identity is a DID: the field isn't a label, it's the key the whole stack answers to. Ownership transfer, if ever added, is a deliberate future API with key-custody semantics — not a field write.
+- **`rosterId` is the owner's to change.** It names the `_group` Record that is [the stack's own roster](./spec/identity.md#the-stacks-own-roster), or is absent when the stack has none. It is an ordinary field: `patchContent('_config', { rosterId })` sets or changes it and `{ rosterId: null }` clears it. A value naming no live `_group` in this stack is refused.
+- **Writable only by the owner acting alone.** `ScopedStack` [fences every write](./spec/access-control.md#what-a-grant-covers) to `_config`, as it does a `_grant`.
 - **Never deletable**, soft or purged. `delete('_config')` always throws `StackConflictError`: a soft-deleted config is unreadable through normal paths, and a purged one leaves nothing to reopen the stack against.
 
 ## Readonly inputs

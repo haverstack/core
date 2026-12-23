@@ -55,6 +55,8 @@ const POLICIES: ReadonlyMap<string, FamilyPolicy> = new Map<string, FamilyPolicy
   // Authority itself: see docs/spec/access-control.md § What a grant covers.
   [SYSTEM_TYPES.GRANT, { writers: 'owner-alone' }],
   [SYSTEM_TYPES.INSTALL, { writers: 'owner-alone' }],
+  // See docs/spec/identity.md § The stack's own roster.
+  [SYSTEM_TYPES.CONFIG, { writers: 'owner-alone' }],
   // See docs/spec/access-control.md § Revoking a delegation.
   [SYSTEM_TYPES.REVOCATION, { writers: 'owner-alone' }],
   // Managed, not merely written: see docs/spec/identity.md § Group.

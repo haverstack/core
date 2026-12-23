@@ -197,6 +197,22 @@ What this does **not** promise: that an `admin` is _reachable_. An admin who los
 
 **Open question, deliberately not resolved here:** the roles above describe who may manage the Group _Record_. A Group that holds its own key will eventually need to answer "who may act _as_ the Group" — accept grants on its behalf, speak for it to other stacks. That's a distinct question from record management and isn't foreclosed by this definition.
 
+### The stack's own roster
+
+**`_config.rosterId` names the one `_group` Record that says who the stack's members are.** Any stack may hold many `_group` Records, and nothing about a Group itself marks it as the stack's own; the designation does. It is optional, and a stack without one has an owner and no recorded members.
+
+- **The designated roster is authoritative for the group's membership.** A `_group` with a `stackUrl` in someone's personal stack is a pointer to the collaborative stack, and its associations say nothing about who belongs there.
+- **Its admins manage it as admins of any Group do.** The [management rule](#group) is unchanged by designation, which gives them no owner authority: they cannot change `_config`, or which Group it names.
+- **Every other `_group` in the stack is the owner's own list**, under the same rules as in a stack with no designation.
+- **Designation adds nothing to a delegation.** The roster says who is on it, and roster-derived authority [never counts on the principal's side](./access-control.md#who-a-grant-reaches), this roster's included.
+
+**Only the owner acting alone sets, changes or clears it**, with `patchContent()` on `_config`; clearing is [a patch to `null`](./data-model.md#absent-content-fields). `ScopedStack` refuses everyone else with `StackPermissionError`: a member, an admin of the named Group, and any delegated caller, one acting for the owner included. See [Access control § What a grant covers](./access-control.md#what-a-grant-covers).
+
+**The roster named is a live `_group` in this stack.** Two rules hold that, and `Stack` asks both of every requester:
+
+- **A write to `_config` that leaves a `rosterId`** is refused with `StackValidationError` when the value is not a well-formed Record ID, and with `StackConflictError` when it names no live `_group`: a missing Record, a soft-deleted one, or one of another family. `restoreVersion()` is asked like any other write, so a snapshot naming a Group deleted since cannot be restored.
+- **The designated roster cannot be soft-deleted, purged or migrated out of `_group`** while `_config` names it. Each is refused with `StackConflictError`; clear or change the designation first. The owner does not bypass this, for the reason they do not bypass [the at-least-one-admin invariant](#group): nothing downstream could rely on the rule otherwise.
+
 ## Authentication: challenge–response
 
 Token issuance is not an out-of-band secret handoff, and the handshake that replaces one is a **normative wire contract** — [Wire format § Authentication](./wire-format.md#authentication) pins the endpoints, the signed payload, and the error vocabulary. It has to be normative to be worth anything: a client that must be handed a token by some server-specific means is back to an out-of-band handoff, for every server. In outline:
