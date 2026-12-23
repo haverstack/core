@@ -15,7 +15,7 @@ import { issueDelegation, type DelegationSigner } from './issue.js';
 
 export type SuccessorCommitmentOptions = {
   identity: DelegationSigner;
-  /** An Ed25519 did:key whose private key is kept offline. */
+  /** An Ed25519 did:key whose private key is kept offline. Not checked. */
   successorDid: string;
 };
 
