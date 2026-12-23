@@ -47,7 +47,7 @@ import type {
   RecordVerb,
   StackRecord,
   TypeId,
-  VerifiedDelegation,
+  VerifiedRecordDelegation,
 } from '../types/index.js';
 import type { Stack } from '../stack/stack.js';
 
@@ -86,7 +86,7 @@ export class ScopeAuthority {
     /** Whom this request acts for and attributes writes to — see ScopedStack.subjectId. */
     readonly subjectId: EntityId | null,
     /** Reads the session's delegation chain, or null when it carries none. */
-    private readonly delegation: (() => Promise<VerifiedDelegation>) | null,
+    private readonly delegation: (() => Promise<VerifiedRecordDelegation>) | null,
     /** Stack.query() within a reach — see ScopedStack.query(). */
     private readonly queryReadable: (
       split: DeepReadonly<SplitQuery>,

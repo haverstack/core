@@ -87,6 +87,7 @@ import type {
   TypeSchema,
   Unsubscribe,
   VerifiedDelegation,
+  VerifiedRecordDelegation,
   VersionsQuery,
 } from '../types/index.js';
 
@@ -276,15 +277,16 @@ export class Stack implements StackClient {
    * Validate a delegation chain presented by the key that authenticated as
    * `principalId`, and, given `subjectId`, for that subject: what a server
    * runs at `/auth/token` before issuing a delegated token. It holds when
-   * the verifier accepts it, it names its families, and now falls within
-   * its time bounds with no link revoked here; each refusal is
-   * DelegationRefusedError. Present exactly when the stack was opened with
-   * `verifyDelegation`. See docs/spec/access-control.md § Signed delegations.
+   * the verifier reads it as a record delegation, it names its families,
+   * and now falls within its time bounds with no link revoked here; each
+   * refusal is DelegationRefusedError. Present exactly when the stack was
+   * opened with `verifyDelegation`.
+   * See docs/spec/access-control.md § Signed delegations.
    */
   declare readonly verifyDelegationChain?: (
     chain: DeepReadonly<Uint8Array[]>,
     expect: DeepReadonly<{ principalId: EntityId; subjectId?: EntityId }>,
-  ) => Promise<VerifiedDelegation>;
+  ) => Promise<VerifiedRecordDelegation>;
 
   private constructor(
     private readonly adapter: StackAdapter,
@@ -437,7 +439,7 @@ export class Stack implements StackClient {
   private async readDelegationChain(
     chain: DeepReadonly<Uint8Array[]>,
     expect: { principalId: EntityId; subjectId?: EntityId },
-  ): Promise<VerifiedDelegation> {
+  ): Promise<VerifiedRecordDelegation> {
     this.assertOpen();
     if (!this.delegationVerifier) {
       throw new DelegationRefusedError('This stack was opened without `verifyDelegation`.');
@@ -447,6 +449,9 @@ export class Stack implements StackClient {
       verified = await this.delegationVerifier(chain);
     } catch (cause) {
       throw new DelegationRefusedError('The delegation chain does not validate.', { cause });
+    }
+    if (verified.kind !== 'record') {
+      throw new DelegationRefusedError('The delegation chain does not delegate record verbs.');
     }
     if (verified.principalId !== expect.principalId) {
       throw new DelegationRefusedError(
@@ -472,7 +477,7 @@ export class Stack implements StackClient {
   private scope(
     principalId: EntityId | null,
     subjectId: EntityId | null,
-    delegation: (() => Promise<VerifiedDelegation>) | null = null,
+    delegation: (() => Promise<VerifiedRecordDelegation>) | null = null,
   ): ScopedStack {
     this.assertOpen();
     const queryReadable = this.adapter.queryReadable?.bind(this.adapter);

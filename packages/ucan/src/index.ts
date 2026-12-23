@@ -35,4 +35,15 @@ export {
 } from './delegation.js';
 export { validateChain, type ChainOptions, type ValidChain } from './chain.js';
 export { issueDelegation, type DelegationOptions, type DelegationSigner } from './issue.js';
-export { RECORD_COMMAND, recordCommand, delegationVerifier } from './haverstack.js';
+export {
+  RECORD_COMMAND,
+  SUCCEED_COMMAND,
+  recordCommand,
+  delegationVerifier,
+} from './haverstack.js';
+export {
+  issueSuccessorCommitment,
+  issueSuccession,
+  type SuccessorCommitmentOptions,
+  type SuccessionOptions,
+} from './succession.js';
