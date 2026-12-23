@@ -1,5 +1,18 @@
 # @haverstack/adapter-local
 
+## 0.48.0
+
+### Minor Changes
+
+- Released for a breaking change in `@haverstack/blob-adapter-disk`, `@haverstack/core`, `@haverstack/record-adapter-sqlite`.
+
+### Patch Changes
+
+- Updated dependencies [[`d499fb1`](https://github.com/haverstack/core/commit/d499fb1aba8e968102eb6bd1bbd313ee6a75012e), [`24b9cd0`](https://github.com/haverstack/core/commit/24b9cd0caebedefbedb7bd85a939f54a341f68c9), [`017e382`](https://github.com/haverstack/core/commit/017e382e8cb06dcc4545bd854c27cbe7bb3e0604)]:
+  - @haverstack/core@0.49.0
+  - @haverstack/blob-adapter-disk@0.47.0
+  - @haverstack/record-adapter-sqlite@0.41.0
+
 ## 0.47.0
 
 ### Minor Changes
