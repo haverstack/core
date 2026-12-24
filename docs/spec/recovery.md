@@ -1,0 +1,33 @@
+# Recovery material
+
+**Everything a person writes down to rebuild a key is a [SLIP-39](https://github.com/satoshilabs/slips/blob/master/slip-0039.md) phrase set with an empty passphrase.** SLIP-39 is SatoshiLabs' published standard for writing a secret as one or more phrases of ordinary words, any threshold of which rebuild it. It defines the words, the checksum and the splitting; this document says only how Haverstack uses it.
+
+Core reads and writes none of this, since [key custody is not its job](./identity.md). The form is specified here so the material stays usable without the tool that wrote it, the rule [the portable format](./portability.md#the-portable-format) follows for a stack. `@haverstack/keys` is one implementation.
+
+## The profile
+
+- **The master secret is the key's 32-byte Ed25519 seed**, the private key as [RFC 8032](https://www.rfc-editor.org/rfc/rfc8032#section-5.1.5) defines it. Each phrase is 33 words.
+- **The passphrase is empty.** SLIP-39 cannot tell a wrong passphrase from a right one: it rebuilds a different secret and reports nothing. A passphrase would also be one more thing to lose.
+- **There is one group**, split `k`-of-`n`. A key kept whole is 1-of-1: a single phrase.
+
+## What each phrase set holds
+
+| Phrase set             | Key it holds      | Split      | Who keeps it                  |
+| ---------------------- | ----------------- | ---------- | ----------------------------- |
+| Recovery kit           | the successor key | 1-of-1     | the owner                     |
+| Social-recovery shares | the successor key | `k`-of-`n` | people the owner trusts       |
+| Offline identity key   | the identity key  | 1-of-1     | the owner, apart from the kit |
+
+**The identity key** is the one the owner's DID names. **The successor key** is a separate keypair, made ahead of time to take over if the identity key is lost or leaked, and used for nothing before then. Recovery hands over the successor, so shares held by other people never rebuild the key the owner is using.
+
+**A phrase set does not say which key it holds**, and the three look alike. Write the key's `did:key` and what the set is for beside it. Neither is secret, and the DID is what proves a rebuilt key is the right one.
+
+**A 1-of-1 phrase is the key.** Whoever reads it holds the key, as does any group holding `k` shares.
+
+## Rebuilding a key
+
+1. Combine exactly `k` phrases from one set with any SLIP-39 implementation and an empty passphrase. Phrases from two splits never combine, even of the same key.
+2. The 32 bytes that result are the Ed25519 seed. Derive its public key and encode that as a `did:key`.
+3. Compare it with the DID written beside the set. A different DID means the wrong set, or one made with a passphrase.
+
+**Shares rebuild a key and do nothing else.** The people holding them sign nothing and have no authority together: whoever combines the shares holds the key, whole, from then on.
