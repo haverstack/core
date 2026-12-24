@@ -338,9 +338,9 @@ export class OwnerMismatchError extends Error {
 }
 
 /**
- * Thrown by an adapter's open() when an existing store names a layout other
- * than the one the adapter reads: a store moves to a new layout only by
- * being copied into one. `actual` is undefined when the store names none.
+ * Thrown by an adapter's open() when an existing store names a format version
+ * other than the one the adapter reads: a store moves to a new storage format
+ * only by being copied into one. `actual` is undefined when the store names none.
  * Outside the StackError taxonomy for the same reason as OwnerMismatchError.
  * See docs/spec/adapters.md § Construction.
  */

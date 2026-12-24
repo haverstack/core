@@ -8,7 +8,10 @@ import type { SqlExecutor } from './executor.js';
  * (docs/spec/wire-format.md § Authentication).
  */
 
-/** The layout this code reads and writes: what a new store's `format` row names. */
+/**
+ * The version of the storage format this code reads and writes: what a new
+ * store's `format` row names. See docs/spec/portability.md § The portable format.
+ */
 export const FORMAT_VERSION = 1;
 
 /**
@@ -16,8 +19,8 @@ export const FORMAT_VERSION = 1;
  * of the same name already there fails the create instead of being adopted.
  */
 export const RECORD_SCHEMA_SQL = `
-  -- Which layout this store is, in its one row, so an export names the one
-  -- a reader holds. See docs/spec/portability.md § The portable format.
+  -- Which format version this store is, in its one row, so an export names the
+  -- one a reader holds. See docs/spec/portability.md § The portable format.
   CREATE TABLE format (
     id      INTEGER PRIMARY KEY CHECK (id = 1),
     version INTEGER NOT NULL

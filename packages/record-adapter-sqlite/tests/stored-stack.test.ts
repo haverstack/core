@@ -5,7 +5,7 @@
  * this opens one. Every expected value is written out here, never computed.
  *
  * A failure means existing stacks would break: change the code, not the
- * fixture. See fixtures/stack-layout-1.ts for what it holds.
+ * fixture. See fixtures/stack-format-1.ts for what it holds.
  */
 import { test, expect, beforeEach, afterEach } from 'vitest';
 import { copyFileSync, mkdtempSync, rmSync } from 'fs';
@@ -16,7 +16,7 @@ import { combineAdapters } from '@haverstack/core/adapter';
 import type { StackBlobAdapter } from '@haverstack/core/adapter';
 import { NativeSQLiteRecordAdapter } from '../src/index.js';
 
-const FIXTURE = resolve(__dirname, 'fixtures/stack-layout-1.db');
+const FIXTURE = resolve(__dirname, 'fixtures/stack-format-1.db');
 
 const NOTE_AT_1 = '1kdyyysm0001';
 const ENTITY = '1ke1hbgm0001';
