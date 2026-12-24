@@ -26,6 +26,7 @@ import {
   loadRevokedCids,
   loadInstallRecords,
   loadRosterRoles,
+  loadStackRoster,
   queryAllPages,
 } from '../stack/reads.js';
 import { AuthoritySnapshot } from './authority-snapshot.js';
@@ -110,7 +111,9 @@ export class ScopeAuthority {
           ? Promise.resolve(new Map())
           : loadRosterRoles((q) => this.stack.query(q), subject),
       delegation: () => (this.delegation ? this.delegation() : Promise.resolve(null)),
+      ownerEntityId: this.stack.ownerEntityId,
       revocations: () => loadRevokedCids((q) => this.stack.query(q)),
+      stackRoster: () => loadStackRoster((id) => this.stack.get(id)),
       reach: (verb, snapshot) => this.buildReach(verb, snapshot),
     });
   }

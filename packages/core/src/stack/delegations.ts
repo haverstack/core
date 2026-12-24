@@ -4,32 +4,63 @@
  * A verifier answers what a chain is: who signed it, for whom, what it
  * names. What that conveys, and whether it holds on this stack at this
  * moment, are core's: its families read as grants, its time bounds
- * against one clock, and its links against this stack's revocations. Both the snapshot and Stack.verifyDelegationChain() ask here,
- * so they never disagree about when a delegation ends.
+ * against one clock, its links against this stack's revocations, and one
+ * acting as the owner against the stack's own roster. Both the snapshot
+ * and Stack.verifyDelegationChain() ask here, so they never disagree about
+ * when a delegation ends.
  * See docs/spec/access-control.md § Signed delegations.
  */
 
+import { groupRoleFromAssociations } from '../access.js';
 import { DelegationRefusedError } from '../errors.js';
 import { ACTION_FOR_VERB, familyConveying } from '../grants.js';
-import type { BaseId, RecordVerb, VerifiedDelegation } from '../types/index.js';
+import type {
+  BaseId,
+  DataAssociation,
+  EntityId,
+  RecordVerb,
+  VerifiedDelegation,
+} from '../types/index.js';
 
 /** Clock drift tolerated on each bound, as UCAN recommends. */
 const CLOCK_SKEW_MS = 60_000;
 
-/** Refuse a delegation outside its time bounds or with a revoked link. */
-export function assertDelegationHolds(
+/** What this stack holds that can end a delegation, each read when first asked. */
+export type DelegationConditions = {
+  ownerEntityId: EntityId;
+  /** See loadRevokedCids(). */
+  revocations: () => Promise<ReadonlySet<string>>;
+  /** See loadStackRoster(). */
+  stackRoster: () => Promise<DataAssociation[] | null>;
+};
+
+/**
+ * Refuse a delegation outside its time bounds, with a revoked link, or
+ * acting as the owner for a principal the stack's own roster doesn't name
+ * an admin. Every condition only refuses; none confers anything.
+ * See docs/spec/access-control.md § Acting as the owner.
+ */
+export async function assertDelegationHolds(
   delegation: VerifiedDelegation,
-  revoked: ReadonlySet<string>,
-  now: number,
-): void {
+  conditions: DelegationConditions,
+): Promise<void> {
+  const now = Date.now();
   if (delegation.notBefore && now < delegation.notBefore.getTime() - CLOCK_SKEW_MS) {
     throw new DelegationRefusedError('The delegation chain is not valid yet.');
   }
   if (delegation.expiresAt && now > delegation.expiresAt.getTime() + CLOCK_SKEW_MS) {
     throw new DelegationRefusedError('The delegation chain has expired.');
   }
+  const revoked = await conditions.revocations();
   if (delegation.cids.some((cid) => revoked.has(cid))) {
     throw new DelegationRefusedError('The delegation chain has been revoked.');
+  }
+  if (delegation.subjectId !== conditions.ownerEntityId) return;
+  const roster = await conditions.stackRoster();
+  if (roster && groupRoleFromAssociations(roster, delegation.principalId) !== 'admin') {
+    throw new DelegationRefusedError(
+      "The delegation chain acts as the owner for a key that is not an admin on the stack's roster.",
+    );
   }
 }
 
