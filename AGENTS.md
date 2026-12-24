@@ -55,15 +55,22 @@ Design lives in [`docs/spec.md`](./docs/spec.md) and [`docs/spec/`](./docs/spec/
 - Needing a long comment to explain a rule that isn't in the spec means the spec is missing a section. Add it.
 - **Spec prose states the system as it is, never how it got there.** The no-previous-implementations rule above applies to prose: "is in core now", "this used to be flat", "when #16 lands" date the document and describe a system the reader can't see. Say which layer carries what instead. This covers `docs/commons/` too — a design guide, not a changelog.
 
-## No backward compatibility
+## Backward compatibility
 
-There is **no install base**. Nothing depends on current behavior.
+**The TypeScript API, the adapter contract, and the wire protocol may change in place.** They carry no compatibility promise.
 
-- Don't add compatibility shims, deprecation paths, or decoder branches for formats this codebase never produced.
+- Don't add compatibility shims, deprecation paths, or decoder branches for older shapes.
 - Delete rather than deprecate.
 - Don't use the word "legacy". A third-party implementation of the wire protocol is _foreign_, not legacy.
 
 This is about _our_ history. Genuinely foreign input — a third-party server's response, a stack file from another adapter — is current-behavior handling and stays.
+
+**Stored data may not change in place: it survives upgrades.**
+
+- A change to the SQLite layout bumps `FORMAT_VERSION` and ships, in the same change, a tested way to read a store in the previous layout, so `copyStack()` can carry it into a new one.
+- System types and Draft commons types change under an existing version only by [additive evolution](./docs/spec/data-model.md#schema-drift-detection). Anything else is a new version with a migration. Proposed commons types are docs-only and may change freely.
+
+See [CONTRIBUTING.md § Backward compatibility](./CONTRIBUTING.md#backward-compatibility).
 
 ## Architecture rules
 
