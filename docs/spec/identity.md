@@ -213,6 +213,16 @@ What this does **not** promise: that an `admin` is _reachable_. An admin who los
 - **A write to `_config` that leaves a `rosterId`** is refused with `StackValidationError` when the value is not a well-formed Record ID, and with `StackConflictError` when it names no live `_group`: a missing Record, a soft-deleted one, or one of another family. `restoreVersion()` is asked like any other write, so a snapshot naming a Group deleted since cannot be restored.
 - **The designated roster cannot be soft-deleted, purged or migrated out of `_group`** while `_config` names it. Each is refused with `StackConflictError`; clear or change the designation first. The owner does not bypass this, for the reason they do not bypass [the at-least-one-admin invariant](#group): nothing downstream could rely on the rule otherwise.
 
+#### Finding the roster
+
+**`getStackRoster()` returns the designated `_group` Record, or `null`.** It lives on `StackClient`, because a member needs the roster and cannot get to it otherwise: no query returns `_config`, and reading it is not a member's business. Over the wire it is [`GET /roster`](./wire-format.md#roster).
+
+- **It is gated and presented as `get()` on that Record is.** Designation confers no read, on the roster's members included. A stack whose members should see it gives the Group a `read` permission whose [grantee](./access-control.md#record-level-permissions) is the Group itself, at `role: 'member'`.
+- **A soft-deleted roster is returned**, as [`getEntityByDid()`](#did-bindings) returns a soft-deleted card: [its tombstone](./versioning.md#the-tombstone-is-literal), or the Record whole to the owner acting alone. Only a direct adapter write produces one, since a designated roster cannot be deleted.
+- **`null` never proves there is no roster.** Under `ScopedStack` it means none is designated or the requester cannot read the one that is, and the two are not told apart.
+
+A `Stack` whose adapter has its own `getStackRoster()` asks that: `APIAdapter` connects as a requester who may not read `_config`, so the server resolves the designation.
+
 ## Authentication: challenge–response
 
 Token issuance is not an out-of-band secret handoff, and the handshake that replaces one is a **normative wire contract** — [Wire format § Authentication](./wire-format.md#authentication) pins the endpoints, the signed payload, and the error vocabulary. It has to be normative to be worth anything: a client that must be handed a token by some server-specific means is back to an out-of-band handoff, for every server. In outline:

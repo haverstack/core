@@ -72,6 +72,11 @@ export function combineAdapters(parts: {
       queryReadable: parts.record.queryReadable.bind(parts.record),
     }),
 
+    // Dropping it would have Stack read a `_config` the server may withhold.
+    ...(parts.record.getStackRoster && {
+      getStackRoster: parts.record.getStackRoster.bind(parts.record),
+    }),
+
     // Forwarded on the same terms: dropping it would leave a shared record
     // backend's feed unread, and Stack would refuse to subscribe at all.
     ...(parts.record.subscribeChanges && {

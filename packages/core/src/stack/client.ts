@@ -237,6 +237,14 @@ export interface StackClient {
   /** getEntityByDid() for the one DID every stack reserves: its own owner. */
   getOwnerEntity(): Promise<StackRecord | null>;
   /**
+   * The `_group` Record `_config` names as the stack's own roster, a
+   * soft-deleted one included, as getEntityByDid() finds a card. `null`
+   * covers none designated and, for a requester who cannot read it, one that
+   * is — never evidence there is none.
+   * See docs/spec/identity.md § Finding the roster.
+   */
+  getStackRoster(): Promise<StackRecord | null>;
+  /**
    * Merge a patch into a record's content, one level deep (`null` removes a
    * key). The only content edit, and the one write besides the lifecycle
    * verbs that bumps `version`. See docs/spec/data-model.md § Mutations.

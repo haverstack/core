@@ -538,6 +538,19 @@ export class ScopedStack implements StackClient {
   }
 
   /**
+   * The designation is read unscoped, since a requester has no business
+   * reading `_config`; the Record it names is gated and presented as get()
+   * does. See docs/spec/identity.md § Finding the roster.
+   */
+  async getStackRoster(): Promise<StackRecord | null> {
+    const snapshot = await this.#begin();
+    const roster = await this.stack.getStackRoster();
+    if (!roster) return null;
+    if (!(await this.#authority.canRead(roster, snapshot))) return null;
+    return this.present(roster);
+  }
+
+  /**
    * Query records, among those this request can read: the adapter matches
    * the request's read reach as one more condition of the query, so a page,
    * its cursor and whether one comes back are decided among readable

@@ -57,6 +57,7 @@ import type {
   BlobInfo,
   BlobsQuery,
   ChangeActor,
+  ConfigContent,
   DataAssociation,
   DeepReadonly,
   DelegationVerifier,
@@ -397,6 +398,19 @@ export class Stack implements StackClient {
 
   async getOwnerEntity(): Promise<StackRecord | null> {
     return this.getEntityByDid(this.ownerEntityId);
+  }
+
+  /**
+   * Asks the adapter when it can answer: a server-backed one connects as a
+   * requester who may not read `_config`, so reading the designation here
+   * would find none. See docs/spec/identity.md § Finding the roster.
+   */
+  async getStackRoster(): Promise<StackRecord | null> {
+    this.assertOpen();
+    if (this.adapter.getStackRoster) return this.adapter.getStackRoster();
+    const config = await this.get(SYSTEM_TYPES.CONFIG);
+    const rosterId = (config?.content as ConfigContent | undefined)?.rosterId;
+    return rosterId === undefined ? null : this.get(rosterId, { includeDeleted: true });
   }
 
   get capabilities(): StackCapabilities {
