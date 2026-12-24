@@ -79,7 +79,7 @@ Every package is on `0.x`, where semver puts breaking changes in the **minor** s
 | Renamed or removed exports, changed behavior, a new required option | `minor`        |
 | Nothing ships — tests, CI, repo tooling                             | _no changeset_ |
 
-**Don't select `major`.** It cuts a 1.0 release, which is a decision about the install base (see [No backward compatibility yet](#no-backward-compatibility-yet)), not something a single PR makes.
+**Don't select `major`.** It cuts a 1.0 release, which promises a stable code API (see [Backward compatibility](#backward-compatibility)), not something a single PR decides.
 
 `@haverstack/sqlite-shared` is `private` and has no version to publish. Record a change to it against both packages that bundle it, `@haverstack/record-adapter-sqlite` and `@haverstack/record-adapter-do-sqlite`: each inlines its own copy at build time, so a change to sqlite-shared ships in both and belongs in both changelogs. Naming a private package beside a public one makes Changesets refuse the whole release plan, so `scripts/expand-changesets.mjs` drops the line first — changeset-bot's template is safe to commit unedited. A changeset naming _only_ private packages fails: it would release nowhere.
 
@@ -215,17 +215,26 @@ This applies to the Schema Commons ([`docs/commons/`](./docs/commons/)) as much 
 
 ---
 
-## No backward compatibility yet
+## Backward compatibility
 
-**There is no install base.** Nothing depends on this library's current behavior, so there is nothing to preserve. Prefer changing things in place over carrying compatibility shims:
+**Stored data survives upgrades; the code API may still change.**
 
-- No accepting an older data format "just in case" — no such data exists.
+### Free to change in place
+
+The TypeScript API, the adapter contract, and the wire protocol carry no compatibility promise. Change them in place rather than carrying shims:
+
+- No accepting an older call signature or wire shape "just in case".
 - No deprecation cycles; delete the old thing.
 - No `legacy` branches in decoders, and no `legacy` in prose. A third-party implementation of the wire protocol is _foreign_, not legacy — that distinction is real and worth keeping.
 
-The same policy is written down for the Schema Commons ([`docs/commons/README.md`](./docs/commons/README.md)), which changes definitions in place without version bumps for exactly this reason. When an install base appears, this section is the first thing that should change.
-
 Note that this is about _our_ history, not about inputs we genuinely receive. Handling a foreign server's response shape, or a stack file written by another adapter, is current-behavior compatibility and stays.
+
+### Stored data is kept
+
+People keep real data in stacks, so what is already stored may not be stranded by a change. That covers two things:
+
+- **The SQLite layout**, specified in [`docs/spec/portability.md` § The portable format](./docs/spec/portability.md#the-portable-format). A change to it bumps `FORMAT_VERSION` in `packages/sqlite-shared/src/schema.ts`, and the same change ships a tested way to read a store in the previous layout, so that `copyStack()` can carry it into a new one. An adapter refuses a store in another layout with `FormatMismatchError`, so a bump without that reader leaves existing stores unreadable.
+- **The schemas of system types** (`packages/core/src/stack/system-types.ts`) **and of Draft commons types** (`packages/commons`). Under an existing version they change only by additive evolution, as [`docs/spec/data-model.md` § Schema drift detection](./docs/spec/data-model.md#schema-drift-detection) defines it. Anything else is a new version with a migration. Proposed commons types are docs-only and may change freely; see [`docs/commons/README.md`](./docs/commons/README.md).
 
 ---
 
