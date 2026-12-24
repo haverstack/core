@@ -439,9 +439,9 @@ export class Stack implements StackClient {
   /**
    * verifyDelegationChain() but for what moves after a chain is read —
    * time, revocation and the stack's roster — which a held authority
-   * snapshot checks itself. A
-   * delegated session on a stack with no verifier is refused here, at the
-   * first operation, like any chain that can't be read.
+   * snapshot checks itself. A delegated session on a stack with no verifier
+   * is refused here, at the first operation, like any chain that can't be
+   * read.
    */
   private async readDelegationChain(
     chain: DeepReadonly<Uint8Array[]>,
