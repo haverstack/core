@@ -63,6 +63,7 @@ export {
   parseQueryBody,
   parseChangeParams,
   parseJournalParams,
+  parseGovernanceLogParams,
   parseVersionsParams,
   parseBlobsParams,
   parseGetRecordParams,

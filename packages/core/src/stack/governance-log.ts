@@ -185,7 +185,11 @@ export function pageOf(
 /** The log's window, refused as assertValidJournalQuery() refuses a journal's. */
 export function assertValidGovernanceLogQuery(query: DeepReadonly<GovernanceLogQuery>): void {
   if (query.after !== undefined) decodeCursor(query.after);
-  assertWindowInteger(query.limit, 'governance log limit', 1);
+  assertGovernanceLogLimit(query.limit);
+}
+
+export function assertGovernanceLogLimit(limit: number | undefined): void {
+  assertWindowInteger(limit, 'governance log limit', 1);
 }
 
 function decodeCursor(cursor: string): LogKey {

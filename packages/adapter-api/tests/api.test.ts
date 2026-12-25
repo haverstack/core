@@ -1450,6 +1450,7 @@ describe('a read answering 200 with an empty body', () => {
     ],
     ['listTypes', (a: APIAdapter) => a.listTypes(), 'GET /types'],
     ['getStackRoster', (a: APIAdapter) => a.getStackRoster(), 'GET /roster'],
+    ['getGovernanceLog', (a: APIAdapter) => a.getGovernanceLog(), 'GET /governance'],
   ] as const)('%s reports it as a wire-format failure', async (_name, call, endpoint) => {
     const adapter = await openAdapter();
     mockFetch.mockResolvedValueOnce(emptyOk());

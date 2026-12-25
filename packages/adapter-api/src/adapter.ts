@@ -26,6 +26,8 @@
 
 import { StackError } from '@haverstack/core';
 import type {
+  GovernanceLogPage,
+  GovernanceLogQuery,
   JournalQuery,
   VersionsQuery,
   RecordJournalEntry,
@@ -82,6 +84,7 @@ import type {
   WireVersion,
   WireRecordChange,
   WireJournalResponse,
+  WireGovernanceLogResponse,
   WireBlobsResponse,
   WireHeadResponse,
   WireVersionsResponse,
@@ -106,6 +109,7 @@ import {
   parseType,
   parseVersion,
   parseJournalEntry,
+  parseGovernanceLogEntry,
   parseChange,
   parseBlobInfo,
 } from './parse.js';
@@ -209,6 +213,19 @@ const isFatalFeedError = (err: unknown): boolean => {
 // APIAdapter
 // -------------------------------------------------------
 
+/** One paged list endpoint, and the window of it to read. */
+type PagedRead<C extends number | string, W extends { cursor: C | null }, R, T> = {
+  cursorParam: string;
+  cursor: C | undefined;
+  /** Whether a body's cursor is one this endpoint names; anything else ends the read. */
+  isCursor: (cursor: unknown) => cursor is C;
+  limit: number | undefined;
+  items: (body: W) => R[];
+  parse: (raw: R) => T;
+  /** Whether `next` lands somewhere the read from `prev` has not been. */
+  advances: (next: C, prev: C) => boolean;
+};
+
 export class APIAdapter implements StackAdapter {
   readonly capabilities: StackCapabilities;
   readonly ownerEntityId: string;
@@ -271,7 +288,7 @@ export class APIAdapter implements StackAdapter {
     this.ownerEntityId = ownerEntityId;
     if (blobListing) {
       this.listBlobs = (query = {}) =>
-        this.readPages('/blobs', {
+        this.readList('/blobs', {
           cursorParam: 'afterFileId',
           cursor: query.afterFileId,
           isCursor: isString,
@@ -725,22 +742,13 @@ export class APIAdapter implements StackAdapter {
    * server's own page cap takes. A server may answer a page shorter than
    * the `limit` asked for, and a caller reconstructing a full history would
    * silently get a prefix if this returned the first page. `cursor` is the
-   * only end-of-log signal, exactly as it is on a query.
+   * only end-of-log signal, exactly as it is on a query. The one returned
+   * is where the last page read left off: null at the end of the log.
    */
   private async readPages<C extends number | string, W extends { cursor: C | null }, R, T>(
     path: string,
-    opts: {
-      cursorParam: string;
-      cursor: C | undefined;
-      /** Whether a body's cursor is one this endpoint names; anything else ends the read. */
-      isCursor: (cursor: unknown) => cursor is C;
-      limit: number | undefined;
-      items: (body: W) => R[];
-      parse: (raw: R) => T;
-      /** Whether `next` lands somewhere the read from `prev` has not been. */
-      advances: (next: C, prev: C) => boolean;
-    },
-  ): Promise<T[]> {
+    opts: PagedRead<C, W, R, T>,
+  ): Promise<{ items: T[]; cursor: C | null }> {
     const { cursorParam, isCursor, limit, items, parse, advances } = opts;
     const out: T[] = [];
     let cursor = opts.cursor;
@@ -748,7 +756,7 @@ export class APIAdapter implements StackAdapter {
       // Asks only for what is still outstanding, so a server honoring the
       // limit exactly answers a bounded read in one request.
       const remaining = limit === undefined ? undefined : limit - out.length;
-      if (remaining !== undefined && remaining <= 0) break;
+      if (remaining !== undefined && remaining <= 0) return { items: out, cursor: cursor ?? null };
       const params = new URLSearchParams();
       if (cursor !== undefined) params.set(cursorParam, String(cursor));
       if (remaining !== undefined) params.set('limit', String(remaining));
@@ -757,18 +765,26 @@ export class APIAdapter implements StackAdapter {
       // Appended one at a time rather than spread: a spread is an argument
       // list, and a page may arrive without a ceiling.
       for (const raw of page) out.push(parse(raw));
-      if (page.length === 0) break;
+      if (page.length === 0) return { items: out, cursor: null };
       // A server that omits a cursor, repeats one, or mints one
       // unconditionally ends the read here rather than spinning on it.
       if (!isCursor(body.cursor) || (cursor !== undefined && !advances(body.cursor, cursor))) {
-        break;
+        return { items: out, cursor: null };
       }
       cursor = body.cursor;
     }
+  }
+
+  /** readPages() for a read whose caller is handed the items alone. */
+  private async readList<C extends number | string, W extends { cursor: C | null }, R, T>(
+    path: string,
+    opts: PagedRead<C, W, R, T>,
+  ): Promise<T[]> {
+    const { items } = await this.readPages(path, opts);
     // `limit` is this method's own ceiling, not a request the server is
     // trusted to have honored: a page longer than the one asked for would
     // otherwise hand the caller more than the contract allows.
-    return limit === undefined ? out : out.slice(0, limit);
+    return items.slice(0, opts.limit);
   }
 
   /** See docs/spec/wire-format.md § Versions. */
@@ -776,7 +792,7 @@ export class APIAdapter implements StackAdapter {
     id: RecordId,
     query: DeepReadonly<VersionsQuery> = {},
   ): Promise<RecordVersion[]> {
-    return this.readPages(`/records/${pathSegment(id)}/versions`, {
+    return this.readList(`/records/${pathSegment(id)}/versions`, {
       cursorParam: 'beforeVersion',
       cursor: query.beforeVersion,
       isCursor: isNumber,
@@ -797,7 +813,7 @@ export class APIAdapter implements StackAdapter {
     id: RecordId,
     query: DeepReadonly<JournalQuery> = {},
   ): Promise<RecordJournalEntry[]> {
-    return this.readPages(`/records/${pathSegment(id)}/journal`, {
+    return this.readList(`/records/${pathSegment(id)}/journal`, {
       cursorParam: 'afterSeq',
       cursor: query.afterSeq,
       isCursor: isNumber,
@@ -806,6 +822,26 @@ export class APIAdapter implements StackAdapter {
       parse: parseJournalEntry,
       advances: (next, prev) => next > prev,
     });
+  }
+
+  /**
+   * `GET /governance`, read to the end or to `limit`. A page past the limit
+   * is returned whole: its cursor follows its last entry, so cutting it
+   * would drop entries the next page never repeats.
+   * See docs/spec/wire-format.md § Governance log.
+   */
+  async getGovernanceLog(query: DeepReadonly<GovernanceLogQuery> = {}): Promise<GovernanceLogPage> {
+    const { items, cursor } = await this.readPages('/governance', {
+      cursorParam: 'after',
+      cursor: query.after,
+      isCursor: isString,
+      limit: query.limit,
+      items: (body: WireGovernanceLogResponse) => body.entries,
+      parse: parseGovernanceLogEntry,
+      // Opaque, so all that can be told is that it moved.
+      advances: (next, prev) => next !== prev,
+    });
+    return { entries: items, cursor };
   }
 
   async getVersion(id: RecordId, version: number): Promise<RecordVersion | null> {

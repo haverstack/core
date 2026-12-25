@@ -42,6 +42,7 @@ import {
   listBlobsFixtures,
   getHeadFixtures,
   getRosterFixtures,
+  getGovernanceLogFixtures,
   commitMigrationFixtures,
   installRequestFixtures,
   discoveryFixtures,
@@ -61,7 +62,11 @@ import {
   AUTH_FIXTURE_SUBJECT_DID,
 } from '@haverstack/conformance-fixtures';
 import type { DeepReadonly, AssociationEdit, StackType } from '@haverstack/core';
-import { serializeRecord, serializeType } from '@haverstack/wire-types';
+import {
+  serializeGovernanceLogEntry,
+  serializeRecord,
+  serializeType,
+} from '@haverstack/wire-types';
 import type { WireAuthError, WireVersionsResponse } from '@haverstack/wire-types';
 import {
   Stack,
@@ -80,6 +85,7 @@ import {
   verifyAuthChallenge,
   base64urlDecode,
   didCredentialFromKeypair,
+  parseGovernanceLogParams,
   parseQueryParams,
 } from '@haverstack/core/wire';
 import { generateDidKeypair } from '@haverstack/core/did';
@@ -916,6 +922,34 @@ describe('roster fixtures', () => {
     const roster = await (await Stack.open(adapter)).getStackRoster();
     expect(serializeRecord(roster!)).toEqual(found.responseBody);
   });
+});
+
+describe('governance log fixtures', () => {
+  for (const fixture of getGovernanceLogFixtures) {
+    test(fixture.name, async () => {
+      const adapter = await openAdapter();
+      mockFetch.mockResolvedValueOnce(jsonResponse(fixture.responseBody, fixture.responseStatus));
+      const query = parseGovernanceLogParams(new URL(`${BASE_URL}${fixture.path}`));
+      const attempt = adapter.getGovernanceLog(query);
+
+      const body = fixture.responseBody!;
+      if ('error' in body) {
+        const refusal = {
+          400: StackBadRequestError,
+          403: StackPermissionError,
+          404: StackNotFoundError,
+        }[fixture.responseStatus]!;
+        await expect(attempt).rejects.toThrow(refusal);
+      } else {
+        const { entries, cursor } = await attempt;
+        expect(entries.map(serializeGovernanceLogEntry)).toEqual(body.entries);
+        expect(cursor).toBe(body.cursor);
+      }
+      const [url, init] = mockFetch.mock.calls[1] as [string, RequestInit];
+      expect(url).toBe(`${BASE_URL}${fixture.path}`);
+      expect(init.method).toBe(fixture.method);
+    });
+  }
 });
 
 describe('commitMigration fixtures', () => {

@@ -130,6 +130,7 @@ import {
   validateAssociations,
 } from '../associations/validation.js';
 import {
+  assertGovernanceLogLimit,
   assertValidGovernanceLogQuery,
   loadGovernanceLog,
   noRosterRefusal,
@@ -1360,11 +1361,16 @@ export class Stack implements StackClient {
   }
 
   /**
-   * The governance log whole, ungated.
-   * See docs/spec/journal.md § The governance log.
+   * The governance log whole, ungated. Asks the adapter when it can answer,
+   * as getStackRoster() does, and leaves it `after`: a cursor is read by
+   * whoever minted it. See docs/spec/journal.md § The governance log.
    */
   async getGovernanceLog(query: DeepReadonly<GovernanceLogQuery> = {}): Promise<GovernanceLogPage> {
     this.assertOpen();
+    if (this.adapter.getGovernanceLog) {
+      assertGovernanceLogLimit(query.limit);
+      return this.adapter.getGovernanceLog(query);
+    }
     assertValidGovernanceLogQuery(query);
     const roster = await this.getStackRoster();
     if (!roster) throw noRosterRefusal();

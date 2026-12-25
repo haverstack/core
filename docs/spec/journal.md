@@ -149,11 +149,13 @@ Writes to other `_group` Records, and to grants naming anyone else, are not in i
 
 **With no roster designated the call is refused with `StackNotFoundError`**: there is no governance log, and an empty answer would say nothing had changed. Someone who was never on the roster gets that same refusal unless they can read the roster, and then gets `StackPermissionError`, by the [disclosure rule](./disclosure.md#which-refusal-a-record-answers-with).
 
-**A server-backed `Stack` builds it from what its session may read.** Those reads include `_config`'s journal, so over `APIAdapter` a session other than the owner acting alone is refused rather than handed part of the log.
+**A `Stack` whose adapter has its own `getGovernanceLog()` asks that.** `APIAdapter` connects as a requester who may read neither `_config` nor these journals, so the server answers, at [`GET /governance`](./wire-format.md#governance-log), under the rules above.
 
 ### Order and paging
 
 Entries come oldest first by `at`, ties broken by `recordId` and then `seq`. A page is `{ entries, cursor }`: `cursor` is opaque, `after` takes it to resume past the last entry of that page, and it is `null` when nothing follows. `limit` is a positive integer or absent, and omitting it reads to the end, as on [`getJournal()`](#reading-it). A bad `limit`, or a malformed `after`, is refused with `StackBadRequestError`.
+
+**A server may answer a page shorter than `limit`; `getGovernanceLog()` does not.** `APIAdapter.getGovernanceLog()` follows the server's cursor until it has `limit` entries or reaches the end, so remote and local callers get the same answer. A cursor belongs to whichever side minted it, so over `APIAdapter` it is the server that judges `after`.
 
 ### What it does not audit
 
