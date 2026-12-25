@@ -82,6 +82,41 @@ Haverstack's commands mirror its grant actions: `/haverstack/record/create`, `/h
 
 The stack's owner revokes a delegation by writing a `_revocation` Record naming one of its CIDs, which `verifyDelegationChain()` reports. See [Access control § Revoking a delegation](../../docs/spec/access-control.md#revoking-a-delegation).
 
+## Naming a successor
+
+A `did:key` can't rotate its key. An identity meant to last therefore commits to a successor key when it is created, and that key, kept offline, can later name the identity's new DID. Both are ordinary delegations of `SUCCEED_COMMAND` (`/haverstack/identity/succeed`):
+
+```ts
+import { issueSuccession, issueSuccessorCommitment } from '@haverstack/ucan';
+
+// When the identity is created. Never expires; keep its bytes with the offline key.
+const commitment = await issueSuccessorCommitment({
+  identity, // { did, sign }
+  successorDid, // an Ed25519 did:key
+});
+
+// If the identity's key is lost or compromised, signed by the offline key.
+const succession = await issueSuccession({
+  successor, // { did, sign }
+  identityDid,
+  newDid,
+  exp, // optional, Unix seconds
+});
+
+const chain = await validateChain([commitment, succession]);
+chain.subject; // identityDid
+chain.audience; // newDid
+```
+
+A valid chain doesn't show which commitment came first: someone who steals the identity's key can sign a rival commitment to a successor of their own, and a succession from it validates equally well.
+
+`delegationVerifier()` reads each chain as one of two kinds, named by `kind`:
+
+- **`'succession'`:** every link's command is exactly `SUCCEED_COMMAND`, with an empty policy. It reports the subject, the audience as `principalId`, the time bounds and the CIDs, and no families or verbs.
+- **`'record'`:** no link's command covers `SUCCEED_COMMAND`. It reports families and verbs as well, as above.
+
+Any other chain is refused: one mixing the two commands, a succession with a policy, or a link naming a parent of both, such as `/haverstack` or `/`. A stack refuses a session carrying a succession, so it never authorizes a record verb. Whoever acts on a succession must check its time bounds and revocations, since the verifier checks neither. See [Identity § Successor commitment](../../docs/spec/identity.md#successor-commitment).
+
 ## Readings of the spec
 
 Where the UCAN specs are ambiguous or leave a choice, this package takes the following, pinned by its tests:

@@ -64,7 +64,7 @@ import type {
   TypeId,
   TypeSchema,
   Unsubscribe,
-  VerifiedDelegation,
+  VerifiedRecordDelegation,
   VersionsQuery,
 } from '../types/index.js';
 import {
@@ -132,7 +132,7 @@ export type ScopedStackInit = {
   principalId: EntityId | null;
   subjectId: EntityId | null;
   /** Reads the session's delegation chain, or null when it carries none — see Stack.asActor(). */
-  delegation: (() => Promise<VerifiedDelegation>) | null;
+  delegation: (() => Promise<VerifiedRecordDelegation>) | null;
   idTimestampSkewMs: number | null;
   /**
    * Bytes-storage primitive for putAttachment(), which composes bytes with

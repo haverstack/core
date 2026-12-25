@@ -11,6 +11,7 @@ import type {
   DelegationVerifier,
   RecordVerb,
   VerifiedDelegation,
+  VerifiedRecordDelegation,
 } from '../src/types/index.js';
 
 const OWNER = 'did:key:z6MkOwner';
@@ -44,7 +45,8 @@ const delegation = (
   allowed: [RecordVerb, string][],
   principalId = APP,
   cids = [`zdpu${subjectId.replace(/[^1-9A-HJ-NP-Za-km-z]/g, '')}`],
-): VerifiedDelegation => ({
+): VerifiedRecordDelegation => ({
+  kind: 'record',
   subjectId,
   principalId,
   notBefore: null,
@@ -68,7 +70,7 @@ const refuses = async (s: Stack, cid: string): Promise<boolean> => {
 
 const VERBS: RecordVerb[] = ['create', 'read', 'update', 'delete'];
 /** Every verb on each family named, system families included. */
-const everything = (subjectId: string, families: string[] = []): VerifiedDelegation =>
+const everything = (subjectId: string, families: string[] = []): VerifiedRecordDelegation =>
   delegation(
     subjectId,
     [fam(NOTE), fam(COMMENT), '_grant', '_config', '_revocation', ...families].flatMap((b) =>
@@ -339,7 +341,7 @@ describe('Signed delegations — the session carries the chain', () => {
   test('a revoked link, or a chain outside its time bounds, is refused here', async () => {
     const now = Date.now();
     const at = (ms: number) => new Date(now + ms);
-    const holds = (bounds: Partial<VerifiedDelegation>) =>
+    const holds = (bounds: Partial<VerifiedRecordDelegation>) =>
       stack.verifyDelegationChain!(
         chainFor({ ...delegation(MEMBER, [['read', fam(NOTE)]]), ...bounds }),
         { principalId: APP },
@@ -398,6 +400,34 @@ describe('Signed delegations — the session carries the chain', () => {
     expect(errors).toHaveLength(1);
     expect(errors[0]).toBeInstanceOf(DelegationRefusedError);
   });
+});
+
+// A succession chain says who follows an identity, not what anyone may do,
+// so it is no session's authority, even from the owner to the principal.
+test('a succession chain is refused every record verb', async () => {
+  const note = (await stack.create(NOTE, { text: 'x' })).id;
+  const chain = chainFor({
+    kind: 'succession',
+    subjectId: OWNER,
+    principalId: APP,
+    notBefore: null,
+    expiresAt: null,
+    cids: ['zdpuCommitment', 'zdpuSuccession'],
+  });
+  const view = stack.asActor({ subjectId: OWNER, principalId: APP, delegationChain: chain });
+  const calls: Record<RecordVerb, () => Promise<unknown>> = {
+    create: () => view.create(NOTE, { text: 'y' }),
+    read: () => view.get(note),
+    update: () => view.patchContent(note, { text: 'z' }),
+    delete: () => view.delete(note),
+  };
+  for (const [verb, call] of Object.entries(calls)) {
+    await expect(call(), verb).rejects.toThrow(DelegationRefusedError);
+  }
+  await expect(view.query({})).rejects.toThrow(DelegationRefusedError);
+  await expect(stack.verifyDelegationChain!(chain, { principalId: APP })).rejects.toThrow(
+    DelegationRefusedError,
+  );
 });
 
 // One gate: a refused delegation earns the same 401 from every verb,

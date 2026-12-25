@@ -23,21 +23,21 @@ import type {
   Reach,
   RecordVerb,
   StackRecord,
-  VerifiedDelegation,
+  VerifiedRecordDelegation,
 } from '../types/index.js';
 
 export type AuthoritySources = DelegationConditions & {
   grants: () => Promise<StackRecord[]>;
   roles: RosterRoles;
   /** The session's delegation as its verifier reads it, or null without one. */
-  delegation: () => Promise<VerifiedDelegation | null>;
+  delegation: () => Promise<VerifiedRecordDelegation | null>;
   reach: (verb: RecordVerb, snapshot: AuthoritySnapshot) => Promise<Reach>;
 };
 
 export class AuthoritySnapshot {
   private readonly grantSet: Lazy<StackRecord[]>;
   private readonly roleSet: Lazy<Awaited<ReturnType<RosterRoles>>>;
-  private readonly delegationSet: Lazy<VerifiedDelegation | null>;
+  private readonly delegationSet: Lazy<VerifiedRecordDelegation | null>;
   private readonly revokedSet: Lazy<ReadonlySet<string>>;
   private readonly stackRosterSet: Lazy<DataAssociation[] | null>;
   private readonly reaches = new Map<RecordVerb, Lazy<Reach>>();
@@ -53,14 +53,14 @@ export class AuthoritySnapshot {
   readonly grants = (): Promise<StackRecord[]> => this.grantSet.get();
   readonly roles: RosterRoles = () => this.roleSet.get();
   /** The session's delegation as read, or null without one — see delegationHolding(). */
-  readonly delegation = (): Promise<VerifiedDelegation | null> => this.delegationSet.get();
+  readonly delegation = (): Promise<VerifiedRecordDelegation | null> => this.delegationSet.get();
 
   /**
    * The session's delegation if it holds now, refused with
    * DelegationRefusedError if it doesn't, or null without one. Revocations
    * and the stack's own roster are read only for a session that has one.
    */
-  async delegationHolding(): Promise<VerifiedDelegation | null> {
+  async delegationHolding(): Promise<VerifiedRecordDelegation | null> {
     const delegation = await this.delegationSet.get();
     if (!delegation) return null;
     await assertDelegationHolds(delegation, {

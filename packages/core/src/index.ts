@@ -121,6 +121,8 @@ export type {
   ActorOptions,
   RecordVerb,
   VerifiedDelegation,
+  VerifiedRecordDelegation,
+  VerifiedSuccession,
   DelegationVerifier,
   Session,
   ChangeKind,

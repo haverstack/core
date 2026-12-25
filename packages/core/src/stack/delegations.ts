@@ -19,7 +19,7 @@ import type {
   DataAssociation,
   EntityId,
   RecordVerb,
-  VerifiedDelegation,
+  VerifiedRecordDelegation,
 } from '../types/index.js';
 
 /** Clock drift tolerated on each bound, as UCAN recommends. */
@@ -41,7 +41,7 @@ export type DelegationConditions = {
  * See docs/spec/access-control.md § Acting as the owner.
  */
 export async function assertDelegationHolds(
-  delegation: VerifiedDelegation,
+  delegation: VerifiedRecordDelegation,
   conditions: DelegationConditions,
 ): Promise<void> {
   const now = Date.now();
@@ -72,7 +72,10 @@ const RECORD_VERBS = Object.keys(ACTION_FOR_VERB) as RecordVerb[];
  * actions, through the same familyConveying() a stored grant goes through.
  * See docs/spec/access-control.md § Signed delegations.
  */
-export function familiesDelegated(delegation: VerifiedDelegation, verb: RecordVerb): BaseId[] {
+export function familiesDelegated(
+  delegation: VerifiedRecordDelegation,
+  verb: RecordVerb,
+): BaseId[] {
   const actions = delegation.verbs.map((v) => ACTION_FOR_VERB[v]);
   return delegation.families.flatMap((baseId) => {
     const family = familyConveying({ baseId, actions }, [ACTION_FOR_VERB[verb]]);
@@ -84,7 +87,7 @@ export function familiesDelegated(delegation: VerifiedDelegation, verb: RecordVe
  * Refuse a delegation that conveys nothing by that reading: one a grant of
  * the same families and verbs would be refused as, at the write.
  */
-export function assertDelegationConveys(delegation: VerifiedDelegation): void {
+export function assertDelegationConveys(delegation: VerifiedRecordDelegation): void {
   if (RECORD_VERBS.every((verb) => familiesDelegated(delegation, verb).length === 0)) {
     throw new DelegationRefusedError(
       'The delegation chain conveys nothing: no family and verb it names would be granted.',

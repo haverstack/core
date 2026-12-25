@@ -56,19 +56,32 @@ export type Actor = {
 export type RecordVerb = 'create' | 'read' | 'update' | 'delete';
 
 /**
- * What a delegation verifier reports of a chain whose signatures and links
- * hold: whom it acts for, through whom, when, what it lets the principal
- * do, and the CID of each link. Whether it holds now — its time bounds,
- * this stack's revocations and its roster — is core's to decide.
- * See docs/spec/access-control.md § Signed delegations.
+ * What a delegation verifier reports of any chain whose signatures and
+ * links hold: whom it is about, whom it ends at, when, and the CID of each
+ * link. Whether it holds now — its time bounds, this stack's revocations
+ * and, for one acting as the owner, its roster — is core's to decide.
  */
-export type VerifiedDelegation = {
+type VerifiedChain = {
   subjectId: EntityId;
+  /** The DID the chain's last link names. */
   principalId: EntityId;
   /** The chain's latest start, or null if no link has one. */
   notBefore: Date | null;
   /** The chain's earliest expiry, or null if no link expires. */
   expiresAt: Date | null;
+  /**
+   * Each link's CID, root first: what a `_revocation` names, so revoking
+   * one cuts off the chain through it.
+   */
+  cids: string[];
+};
+
+/**
+ * A chain letting its principal act on the subject's behalf: the only kind
+ * a session may carry. See docs/spec/access-control.md § Signed delegations.
+ */
+export type VerifiedRecordDelegation = VerifiedChain & {
+  kind: 'record';
   /**
    * The families the chain names for the principal to act on, each as a
    * grant names one. What they convey is core's to read, by the grant
@@ -77,12 +90,16 @@ export type VerifiedDelegation = {
   families: BaseId[];
   /** The verbs allowed on every family named. */
   verbs: RecordVerb[];
-  /**
-   * Each link's CID, root first: what a `_revocation` names, so revoking
-   * one cuts off the chain through it.
-   */
-  cids: string[];
 };
+
+/**
+ * A chain naming `principalId` as the identity succeeding `subjectId`. It
+ * authorizes no record verb. See docs/spec/identity.md § Successor commitment.
+ */
+export type VerifiedSuccession = VerifiedChain & { kind: 'succession' };
+
+/** What a verified chain is, by `kind`: every chain is exactly one of these. */
+export type VerifiedDelegation = VerifiedRecordDelegation | VerifiedSuccession;
 
 /**
  * Decodes an encoded delegation chain, root first, and checks its
