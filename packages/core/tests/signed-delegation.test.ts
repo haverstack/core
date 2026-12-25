@@ -460,6 +460,7 @@ test('every scoped verb refuses a delegation that no longer holds', async () => 
     ['undelete', () => view.undelete(note)],
     ['getVersions', () => view.getVersions(note)],
     ['getJournal', () => view.getJournal(note)],
+    ['getGovernanceLog', () => view.getGovernanceLog()],
     ['getVersion', () => view.getVersion(note, 1)],
     ['restoreVersion', () => view.restoreVersion(note, 1)],
     ['commitMigration', () => view.commitMigration(note, NOTE, { text: 'z' })],

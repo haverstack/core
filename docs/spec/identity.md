@@ -205,6 +205,7 @@ What this does **not** promise: that an `admin` is _reachable_. An admin who los
 - **Its admins manage it as admins of any Group do.** The [management rule](#group) is unchanged by designation, which gives them no owner authority: they cannot change `_config`, or which Group it names.
 - **Every other `_group` in the stack is the owner's own list**, under the same rules as in a stack with no designation.
 - **Its admins are the only ones who may act as the owner by signed delegation.** A signed delegation whose subject is the stack's owner [holds only while its principal is an `admin` here](./access-control.md#acting-as-the-owner), so removing someone cuts theirs off without the owner's key. That only withdraws authority: issuing the delegation still needs the key, and roster-derived authority [never counts on the principal's side](./access-control.md#who-a-grant-reaches), this roster's included.
+- **Its members can read the governance changes made while they were members**: [the governance log](./journal.md#the-governance-log) covers this roster, the grants naming it, and each change of designation.
 
 **Only the owner acting alone sets, changes or clears it**, with `patchContent()` on `_config`; clearing is [a patch to `null`](./data-model.md#absent-content-fields). `ScopedStack` refuses everyone else with `StackPermissionError`: a member, an admin of the named Group, and any delegated caller, one acting for the owner included. See [Access control § What a grant covers](./access-control.md#what-a-grant-covers).
 
