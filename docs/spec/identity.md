@@ -29,16 +29,17 @@ type EntityContent = {
   did: string; // The identity this profile is about, e.g. "did:key:z6Mk..."
   name: string; // Display name — human-friendly, not necessarily unique. May contain spaces and punctuation. e.g. "Jane Smith"
   handle?: string; // Short, conventionally URL-safe label. e.g. "janesmith". Optional.
+  successor?: string; // The identity's successor commitment, one base64url UCAN envelope. Optional.
 };
 ```
 
-`name`/`handle` are _this stack owner's_ labels for that DID — the petname pattern (Zooko's triangle: global, human-readable, decentralized — pick two; the escape is names local to the observer). Two stacks holding `_entity` cards with different display names for the same `did:key:...` is correct behavior: each is its owner's own contact card for that identity. Cross-stack ID collisions are a non-issue mechanically — DIDs are globally unique by construction, unlike a `RecordId` (unique within a stack only; see [Record IDs](./data-model.md#record-ids)).
+`successor` is the identity's own signed statement rather than a label, and [only the owner or that identity may set it](#recording-it-on-a-card). `name`/`handle` are _this stack owner's_ labels for that DID — the petname pattern (Zooko's triangle: global, human-readable, decentralized — pick two; the escape is names local to the observer). Two stacks holding `_entity` cards with different display names for the same `did:key:...` is correct behavior: each is its owner's own contact card for that identity. Cross-stack ID collisions are a non-issue mechanically — DIDs are globally unique by construction, unlike a `RecordId` (unique within a stack only; see [Record IDs](./data-model.md#record-ids)).
 
 **`handle` is a label, not a key, and nothing enforces its uniqueness — deliberately.** The petname model makes global uniqueness incoherent: a handle is one observer's name for a DID, so two stacks are free to use the same handle for different people, or different handles for the same person. Uniqueness _within_ a stack is coherent but pointless, since `did` already identifies the profile and nothing in the library ever resolves an entity by handle. Two cards labeled `janesmith` are a display problem for the app that allowed it, not a data-integrity violation — and forbidding them would reject ordinary states like a half-finished rename or a contact import. The URL-safe, no-spaces shape is likewise conventional: `_entity@1` declares `handle` as a plain string and validates nothing beyond that.
 
 An app that wants handle lookup anyway builds it on `query({ filter: { content: { handle } } })` and must handle duplicates itself. Note that filtering on `content` requires the adapter to declare a `filter.content` reach, which a server behind `adapter-api` may decline (see [Adapters](./adapters.md#adapter-capabilities)) — another reason not to design a lookup around it.
 
-The Stack has a designated owner, identified by `_config.ownerEntityId` (a DID) — not by pointing at any particular `_entity` record's `RecordId`. The owner's own `_entity` record (`content.did === ownerEntityId`) is created automatically by `Stack.open(adapter, { ownerProfile })` if one doesn't exist yet — idempotent, safe to pass on every open. Anything the [binding rules](#did-bindings) count as holding the owner's `did` counts as existing here too, or the bootstrap would mint a card those rules then refuse and reopening with `ownerProfile` would fail: a soft-deleted card still reserves the `did`, and so does one migrated to a later `_entity` version, since uniqueness spans the whole type family. Restoring a deleted owner card is `undelete()`'s job, not reopening's. `Stack.open()`'s bootstrap writes the card unscoped, so it carries no `createdBy` — the same convention as every other Record an unscoped `Stack` writes.
+The Stack has a designated owner, identified by `_config.ownerEntityId` (a DID) — not by pointing at any particular `_entity` record's `RecordId`. The owner's own `_entity` record (`content.did === ownerEntityId`) is created automatically by `Stack.open(adapter, { ownerProfile })` if one doesn't exist yet — idempotent, safe to pass on every open. Anything the [binding rules](#did-bindings) count as holding the owner's `did` counts as existing here too, or the bootstrap would mint a card those rules then refuse and reopening with `ownerProfile` would fail: a soft-deleted card still reserves the `did`, and so does one migrated to a later `_entity` version, since uniqueness spans the whole type family. Restoring a deleted owner card is `undelete()`'s job, not reopening's. `ownerProfile` takes `name`, `handle` and `successor`, and a card that already exists is left as it is: adding a `successor` to one is a `patchContent()`. `Stack.open()`'s bootstrap writes the card unscoped, so it carries no `createdBy` — the same convention as every other Record an unscoped `Stack` writes.
 
 ## App
 
@@ -99,24 +100,25 @@ Both fields are also **bindings** in the sense defined next, which is where immu
 
 ## DID bindings
 
-Two system types carry fields that are **lookup keys rather than display values**: something resolves _through_ them to reach a name the owner chose.
+Two system types carry fields that are **lookup keys rather than display values**: something resolves _through_ them to reach a name the owner chose, or the key an identity chose to follow it.
 
-| Field         | What resolves through it                        | Unique |
-| ------------- | ----------------------------------------------- | ------ |
-| `_entity.did` | an Actor's `subjectId` → who it names           | yes    |
-| `_app.did`    | an Actor's `principalId` → which app wrote it   | yes    |
-| `_app.appId`  | a verified principal → the `appId` it may claim | no     |
+| Field               | What resolves through it                                                     | Unique |
+| ------------------- | ---------------------------------------------------------------------------- | ------ |
+| `_entity.did`       | an Actor's `subjectId` → who it names                                        | yes    |
+| `_entity.successor` | an identity → the key that [may name its successor](#recording-it-on-a-card) | no     |
+| `_app.did`          | an Actor's `principalId` → which app wrote it                                | yes    |
+| `_app.appId`        | a verified principal → the `appId` it may claim                              | no     |
 
 A binding is not a value a card happens to hold; it is what makes the card _about_ something. Two rules follow:
 
 - **Immutable once set** — every field in the table, under the rule every [immutable field](./data-model.md#immutable-fields) follows. Adopting a value is a one-way step a card carrying none can still take, but a card that holds one never moves off it. This is the rule that stops an existing card being _moved_ onto a value — repointed at another key, or relabelled to claim another app's `appId` — which is impersonation by a quieter route than minting a card.
 - **Unique within a stack** — the two `did` fields, the ones a lookup resolves _by_. A second card claiming a value already in use is refused with `StackConflictError`, on create and on update. A soft-deleted card keeps its claim: a deleted card is `undelete()`-able, so releasing the value on delete would let a new card take it and the old one come back beside it. Without uniqueness, "the Record whose `did` matches" has no single answer — and ambiguity is all an impersonating card needs.
 
-**`_app.appId` is immutable but not unique**, and the asymmetry is load-bearing. Nothing resolves a card _by_ `appId`: the cross-check finds the card by `content.did` and only compares `appId` to what the principal claimed, so `_app.did` being unique already gives that lookup its single answer. Uniqueness on `appId` would add no disambiguation and would forbid a state the stack has to be able to reach — two cards naming the same software under different keys. `appId` is required, so a card for an app's new key necessarily repeats it, and without the exemption the replacement card that [key rotation](#deferred-key-rotation) calls for could not be written at all, nor the same app registered on a second device. Both cards are the owner's own to write, `_app` being ungrantable; what stays refused is moving an _existing_ card onto an `appId` it did not have.
+**`_app.appId` is immutable but not unique**, and the asymmetry is load-bearing. Nothing resolves a card _by_ `appId`: the cross-check finds the card by `content.did` and only compares `appId` to what the principal claimed, so `_app.did` being unique already gives that lookup its single answer. Uniqueness on `appId` would add no disambiguation and would forbid a state the stack has to be able to reach — two cards naming the same software under different keys. `appId` is required, so a card for an app's new key necessarily repeats it, and without the exemption the replacement card that [key rotation](#deferred-key-rotation) calls for could not be written at all, nor the same app registered on a second device. Both cards are the owner's own to write, `_app` being ungrantable; what stays refused is moving an _existing_ card onto an `appId` it did not have. `_entity.successor` needs no uniqueness either: a commitment is its card's own `did`'s, which is already unique.
 
 A subject whose key changes therefore gets a new card, matching this document's deferral of [key rotation](#deferred-key-rotation) — a new key is a new identity, not the same one relabelled. Records written under the old key keep pointing at the old card, which is what makes their attribution still resolvable.
 
-**`_entity` stays grantable; `_app` does not.** Naming people is ordinary app work — a contacts app creates and relabels cards — so `_entity` cards are reachable by grant and only the two binding rules fence them. Naming software is a trust decision about who may speak as what, so `_app` adds the owner-only rule above. The asymmetry is deliberate: both registries resolve a name, but only one of them is deciding whether to believe a claim.
+**`_entity` stays grantable; `_app` does not.** Naming people is ordinary app work — a contacts app creates and relabels cards — so `_entity` cards are reachable by grant, fenced by the two binding rules and by who may set two values: the owner's own DID, below, and a [`successor`](#recording-it-on-a-card). Naming software is a trust decision about who may speak as what, so `_app` adds the owner-only rule above. The asymmetry is deliberate: both registries resolve a name, but only one of them is deciding whether to believe a claim.
 
 Note the contrast with `handle`, where duplicates are explicitly fine on both `_entity` and `_group`. A handle is a display label nothing resolves by; the fields above are lookup keys a trust decision reads.
 
@@ -261,9 +263,27 @@ A `did:key` can't change its key, so an identity meant to last names its success
 
 **A succession is a delegation chain like any other.** `[commitment, succession]`, root first, runs from the old DID as its subject to the new DID as its audience, and is validated by the same signature and link checks. `delegationVerifier()` reports it with `kind: 'succession'`, its subject, its audience as `principalId`, its time bounds and each link's CID. Its bounds and the stack's [`_revocation` Records](./access-control.md#revoking-a-delegation) apply as they do to every chain. The verifier reports what they are checked against and enforces neither, so whoever acts on a succession must check both. The commitment alone is also such a chain, ending at the successor key itself.
 
-**A valid chain doesn't show which commitment came first.** Someone who steals the identity's key can sign a rival commitment to a successor of their own, and a succession from it validates equally well. Nothing in either chain says which commitment is the original, so a valid succession alone doesn't settle who follows a compromised identity.
+**A valid chain doesn't show which commitment came first.** Someone who steals the identity's key can sign a rival commitment to a successor of their own, and a succession from it validates equally well. Nothing in either chain says which commitment is the original, so a valid succession alone doesn't settle who follows a compromised identity. What a stack can hold it against is the commitment [it recorded on the identity's card](#recording-it-on-a-card).
 
 **It authorizes no record verb.** A chain is [one kind or the other](./access-control.md#one-kind-of-chain), and a session carrying a succession is refused with `DelegationRefusedError`.
+
+### Recording it on a card
+
+**An `_entity` card's `successor` holds the commitment for the DID it names**: the one envelope, base64url-encoded as a [delegation chain's links are on the wire](./wire-format.md#the-handshake). A stack that records it when it first cards an identity has an answer to which commitment came first, as far as that stack saw.
+
+**It is a [binding](#did-bindings), under the rules every binding follows.** A card without one may adopt one once. After that, every write that would change or remove it is refused with `StackConflictError`, `restoreVersion()` of a snapshot without it included, so a card stays on the commitment it recorded. A write carrying it unchanged is not setting it.
+
+**Only two requesters may set it: the owner, and the DID the card names, each [acting alone](./access-control.md#delegation-principal-and-subject).** `ScopedStack` refuses everyone else with `StackPermissionError`, a grantee who may write the card's other fields and any delegated caller included. This is a fence on top of the ordinary write gate, so the identity still needs `write` on its card, or a grant, to reach it.
+
+**The value is checked when it is set**, with the `verifyDelegation` callback the stack was opened with. The write is refused with `StackConflictError` unless all of these hold:
+
+- The stack was opened with `verifyDelegation`. One without it can't check a commitment, so it refuses every write that sets one. A card already carrying one stays writable there.
+- The card's `did` is a `did:key`. A method that rotates its keys keeps its DID and needs no successor.
+- The value reads as a succession of exactly one link, whose subject is the card's `did`.
+
+A commitment's time bounds and revocations are not checked here: as with any succession, they are for whoever acts on it.
+
+**Residual, stated rather than fixed: the first commitment a stack records is not always the first one signed.** A stack that first cards an identity after its key leaked, or whose card for it carries no `successor` yet, may record an attacker's commitment. It is signed by the identity's real key, so nothing in it gives that away, and immutability then keeps it. Recording the commitment when the identity is created, with `ownerProfile` for the owner's own, is what closes the window.
 
 ## Deferred: key rotation
 

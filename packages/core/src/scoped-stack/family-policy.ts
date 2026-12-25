@@ -28,13 +28,21 @@ import type { EntityId, TypeId } from '../types/index.js';
  */
 export type FamilyWriters = 'ordinary' | 'owner-alone' | 'group-managers';
 
+/**
+ * Content fields only the owner acting alone may set, and when: `any`
+ * change, or only a value naming the owner's own DID. `orNamedBy` is a
+ * content field whose DID may set them too, acting alone.
+ */
+type OwnerFieldRule = {
+  fields: string[];
+  when: 'any' | 'owner-did';
+  orNamedBy?: string;
+  message: string;
+};
+
 type FamilyPolicy = {
   writers: FamilyWriters;
-  /**
-   * Content fields only the owner acting alone may set, and when: `any`
-   * change, or only a value naming the owner's own DID.
-   */
-  ownerFields?: { fields: string[]; when: 'any' | 'owner-did'; message: string };
+  ownerFields?: OwnerFieldRule[];
   /**
    * A content field naming a file a non-owner create must already be able
    * to read through some other Record — see docs/spec/attachments.md
@@ -66,22 +74,33 @@ const POLICIES: ReadonlyMap<string, FamilyPolicy> = new Map<string, FamilyPolicy
     SYSTEM_TYPES.APP,
     {
       writers: 'ordinary',
-      ownerFields: {
-        fields: [...bindingFieldsOf(SYSTEM_TYPES.APP)],
-        when: 'any',
-        message: 'Only the stack owner may set an _app record’s did or appId',
-      },
+      ownerFields: [
+        {
+          fields: [...bindingFieldsOf(SYSTEM_TYPES.APP)],
+          when: 'any',
+          message: 'Only the stack owner may set an _app record’s did or appId',
+        },
+      ],
     },
   ],
   [
     SYSTEM_TYPES.ENTITY,
     {
       writers: 'ordinary',
-      ownerFields: {
-        fields: ['did'],
-        when: 'owner-did',
-        message: 'Only the stack owner may claim the owner’s own did',
-      },
+      ownerFields: [
+        {
+          fields: ['did'],
+          when: 'owner-did',
+          message: 'Only the stack owner may claim the owner’s own did',
+        },
+        {
+          fields: ['successor'],
+          when: 'any',
+          orNamedBy: 'did',
+          message:
+            'Only the stack owner, or the identity the card names, may set an _entity record’s successor',
+        },
+      ],
     },
   ],
   [SYSTEM_TYPES.ATTACHMENT, { writers: 'ordinary', createNamesFile: 'fileId' }],
@@ -95,19 +114,22 @@ export const familyPolicy = (typeId: TypeId): FamilyPolicy =>
  * The refusal a write owes when it moves content only the owner acting
  * alone may set, or null when it moves none. Compared value-wise between
  * `before` (absent at create) and `after`, so re-sending a value a Record
- * already holds claims nothing.
+ * already holds claims nothing. `actingAs` is the requester's DID when it
+ * acts alone, and null otherwise.
  */
 export const ownerFieldRefusal = (
   typeId: TypeId,
   before: Record<string, unknown> | undefined,
   after: Record<string, unknown>,
   ownerEntityId: EntityId,
+  actingAs: EntityId | null,
 ): string | null => {
-  const rule = familyPolicy(typeId).ownerFields;
-  if (!rule) return null;
-  const moved = rule.fields.some(
-    (field) =>
-      after[field] !== before?.[field] && (rule.when === 'any' || after[field] === ownerEntityId),
-  );
-  return moved ? rule.message : null;
+  const refusing = familyPolicy(typeId).ownerFields?.find(({ fields, when, orNamedBy }) => {
+    if (orNamedBy !== undefined && after[orNamedBy] === actingAs) return false;
+    return fields.some(
+      (field) =>
+        after[field] !== before?.[field] && (when === 'any' || after[field] === ownerEntityId),
+    );
+  });
+  return refusing?.message ?? null;
 };

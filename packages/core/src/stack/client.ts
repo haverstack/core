@@ -94,10 +94,11 @@ export type BackdatableCreateRecordOptions = CreateRecordOptions & {
 export type StackOptions = {
   /**
    * Ensures the owner's own `_entity` profile record exists, creating it on
-   * first run. Idempotent — safe to pass on every open. See
+   * first run. Idempotent — safe to pass on every open, and an existing card
+   * is left as it is. `successor` needs `verifyDelegation`. See
    * docs/spec/identity.md § Entity.
    */
-  ownerProfile?: { name: string; handle?: string };
+  ownerProfile?: { name: string; handle?: string; successor?: string };
   /**
    * Clock-skew tolerance (ms) between a client-supplied `id`'s timestamp
    * and the current time (a live scoped create) or an explicit `createdAt`
@@ -113,9 +114,10 @@ export type StackOptions = {
    */
   migrations?: Migration[];
   /**
-   * Validates the delegation chains sessions carry. A stack opened without
-   * one scopes no delegated session. See docs/spec/access-control.md
-   * § Signed delegations.
+   * Validates the delegation chains sessions carry and the successor
+   * commitments `_entity` cards record. A stack opened without one scopes no
+   * delegated session and refuses to set a `successor`. See
+   * docs/spec/access-control.md § Signed delegations.
    */
   verifyDelegation?: DelegationVerifier;
 };

@@ -382,7 +382,9 @@ export class Stack implements StackClient {
    * would mint one they then refuse and the stack would not reopen.
    * See docs/spec/identity.md § Entity.
    */
-  private async ensureOwnerEntity(profile: { name: string; handle?: string }): Promise<void> {
+  private async ensureOwnerEntity(
+    profile: DeepReadonly<NonNullable<StackOptions['ownerProfile']>>,
+  ): Promise<void> {
     const entityTypeId = `${SYSTEM_TYPES.ENTITY}@1`;
     const existing = await this.getEntityByDid(this.ownerEntityId);
     if (existing) return;
@@ -391,6 +393,7 @@ export class Stack implements StackClient {
       did: this.ownerEntityId,
       name: profile.name,
       ...(profile.handle && { handle: profile.handle }),
+      ...(profile.successor && { successor: profile.successor }),
     });
   }
 
@@ -773,7 +776,12 @@ export class Stack implements StackClient {
 
     assertContentSize(content, this.capabilities.limits.contentBytes, 'Content');
 
-    await checkContentWrite(this, typeId, content as Record<string, unknown>);
+    await checkContentWrite(
+      this,
+      this.delegationVerifier,
+      typeId,
+      content as Record<string, unknown>,
+    );
 
     await checkAttachmentAssociationPointers(this.readRecord, opts.associations);
 
@@ -922,7 +930,7 @@ export class Stack implements StackClient {
     const contentErrors = typedContentErrors(existing.typeId, merged, type.schema);
     if (contentErrors.length > 0) throw new StackValidationError(contentErrors);
 
-    await checkContentWrite(this, existing.typeId, merged, existing);
+    await checkContentWrite(this, this.delegationVerifier, existing.typeId, merged, existing);
     return merged;
   }
 
@@ -1407,7 +1415,7 @@ export class Stack implements StackClient {
 
     // Restoring is a write like any other, so it owes the checks every
     // content write pays. See docs/spec/versioning.md § Restore semantics.
-    await checkContentWrite(this, target.typeId, target.content, existing);
+    await checkContentWrite(this, this.delegationVerifier, target.typeId, target.content, existing);
 
     // A restore adds no containment edge and takes none away, so there is
     // no cycle for it to close and nothing for the destination checks to
@@ -1485,7 +1493,7 @@ export class Stack implements StackClient {
       );
     }
 
-    await checkContentWrite(this, toTypeId, content, existing);
+    await checkContentWrite(this, this.delegationVerifier, toTypeId, content, existing);
 
     const change = new PendingChange('migrate', {
       actor: normalizeActor(opts.actor),

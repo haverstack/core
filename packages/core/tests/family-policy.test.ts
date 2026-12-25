@@ -39,25 +39,35 @@ describe('content only the owner acting alone may set', () => {
   const entity = `${SYSTEM_TYPES.ENTITY}@1`;
 
   test('any change to an _app binding, at create or after', () => {
-    expect(ownerFieldRefusal(app, undefined, { did: OTHER }, OWNER)).not.toBeNull();
-    expect(ownerFieldRefusal(app, { appId: 'a' }, { appId: 'b' }, OWNER)).not.toBeNull();
-    expect(ownerFieldRefusal(app, { did: OTHER }, { did: null }, OWNER)).not.toBeNull();
+    expect(ownerFieldRefusal(app, undefined, { did: OTHER }, OWNER, null)).not.toBeNull();
+    expect(ownerFieldRefusal(app, { appId: 'a' }, { appId: 'b' }, OWNER, null)).not.toBeNull();
+    expect(ownerFieldRefusal(app, { did: OTHER }, { did: null }, OWNER, null)).not.toBeNull();
   });
 
   test('re-sending the value a card holds moves nothing', () => {
     expect(
-      ownerFieldRefusal(app, { did: OTHER, name: 'a' }, { did: OTHER, name: 'b' }, OWNER),
+      ownerFieldRefusal(app, { did: OTHER, name: 'a' }, { did: OTHER, name: 'b' }, OWNER, null),
     ).toBeNull();
-    expect(ownerFieldRefusal(entity, { did: OWNER }, { did: OWNER }, OWNER)).toBeNull();
+    expect(ownerFieldRefusal(entity, { did: OWNER }, { did: OWNER }, OWNER, null)).toBeNull();
   });
 
   test("an _entity card claiming the owner's own DID, and no other", () => {
-    expect(ownerFieldRefusal(entity, undefined, { did: OWNER }, OWNER)).not.toBeNull();
-    expect(ownerFieldRefusal(entity, {}, { did: OWNER }, OWNER)).not.toBeNull();
-    expect(ownerFieldRefusal(entity, undefined, { did: OTHER }, OWNER)).toBeNull();
+    expect(ownerFieldRefusal(entity, undefined, { did: OWNER }, OWNER, null)).not.toBeNull();
+    expect(ownerFieldRefusal(entity, {}, { did: OWNER }, OWNER, null)).not.toBeNull();
+    expect(ownerFieldRefusal(entity, undefined, { did: OTHER }, OWNER, null)).toBeNull();
+  });
+
+  test("an _entity card's successor, to all but the DID it names", () => {
+    const set = { did: OTHER, successor: 'x' };
+    expect(ownerFieldRefusal(entity, { did: OTHER }, set, OWNER, null)).not.toBeNull();
+    expect(ownerFieldRefusal(entity, { did: OTHER }, set, OWNER, 'did:key:third')).not.toBeNull();
+    expect(ownerFieldRefusal(entity, { did: OTHER }, set, OWNER, OTHER)).toBeNull();
+    expect(ownerFieldRefusal(entity, set, set, OWNER, null)).toBeNull();
   });
 
   test('an ordinary family reserves nothing', () => {
-    expect(ownerFieldRefusal('com.example/note@1', undefined, { did: OWNER }, OWNER)).toBeNull();
+    expect(
+      ownerFieldRefusal('com.example/note@1', undefined, { did: OWNER }, OWNER, null),
+    ).toBeNull();
   });
 });

@@ -20,8 +20,10 @@ import type { DeepReadonly } from '../types/index.js';
  */
 export const isUnset = (value: unknown): boolean => value === undefined || value === '';
 
+export type BindingField = 'did' | 'appId' | 'successor';
+
 interface Binding {
-  field: 'did' | 'appId';
+  field: BindingField;
   unique: boolean;
 }
 
@@ -29,7 +31,8 @@ interface Binding {
  * Content fields that are lookup keys rather than display values: a card
  * claims one, and something later resolves through it. The unique ones are
  * those an Actor is resolved *by*; `_app.appId` is not, since nothing
- * resolves by it and a new key's card must repeat it.
+ * resolves by it and a new key's card must repeat it, and nor is
+ * `_entity.successor`, which names the card's own unique `did`.
  * See docs/spec/identity.md § DID bindings.
  */
 const BINDINGS: ReadonlyMap<string, DeepReadonly<Binding[]>> = new Map([
@@ -40,14 +43,20 @@ const BINDINGS: ReadonlyMap<string, DeepReadonly<Binding[]>> = new Map([
       { field: 'appId', unique: false },
     ],
   ],
-  [SYSTEM_TYPES.ENTITY, [{ field: 'did', unique: true }]],
+  [
+    SYSTEM_TYPES.ENTITY,
+    [
+      { field: 'did', unique: true },
+      { field: 'successor', unique: false },
+    ],
+  ],
   // One install answers for each app; see docs/spec/apps.md § The `_install` record.
   [SYSTEM_TYPES.INSTALL, [{ field: 'appId', unique: true }]],
 ]);
 
 export const bindingsOf = (family: string): DeepReadonly<Binding[]> => BINDINGS.get(family) ?? [];
 
-export const bindingFieldsOf = (family: string): DeepReadonly<('did' | 'appId')[]> =>
+export const bindingFieldsOf = (family: string): DeepReadonly<BindingField[]> =>
   bindingsOf(family).map(({ field }) => field);
 
 /** The immutable fields that are not bindings. */

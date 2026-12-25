@@ -157,7 +157,7 @@ stack.editAssociations(bookId, [
 | Family        | Fields                       | Why                                                                     |
 | ------------- | ---------------------------- | ----------------------------------------------------------------------- |
 | `_config`     | `ownerEntityId`              | [it defines whose stack it is](../spec.md#the-_config-record)           |
-| `_entity`     | `did`                        | [a binding](./identity.md#did-bindings)                                 |
+| `_entity`     | `did`, `successor`           | [bindings](./identity.md#did-bindings)                                  |
 | `_app`        | `did`, `appId`               | [bindings](./identity.md#did-bindings)                                  |
 | `_install`    | `appId`                      | [a binding](./apps.md#the-_install-record)                              |
 | `_attachment` | `fileId`, `mimeType`, `size` | [they describe the bytes](./attachments.md#the-_attachment-record-type) |
