@@ -58,8 +58,8 @@ export type RecordVerb = 'create' | 'read' | 'update' | 'delete';
 /**
  * What a delegation verifier reports of a chain whose signatures and links
  * hold: whom it acts for, through whom, when, what it lets the principal
- * do, and the CID of each link. Whether it holds now — its time bounds and
- * this stack's revocations — is core's to decide.
+ * do, and the CID of each link. Whether it holds now — its time bounds,
+ * this stack's revocations and its roster — is core's to decide.
  * See docs/spec/access-control.md § Signed delegations.
  */
 export type VerifiedDelegation = {

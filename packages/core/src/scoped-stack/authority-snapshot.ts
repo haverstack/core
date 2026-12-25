@@ -3,27 +3,34 @@
  * -------------------------------------------------------
  * The authority one request acts with, read once: the `_grant` Records,
  * the roles the subject holds on rosters, the session's delegation, the
- * revoked CIDs, and the reach each verb builds from them — each loaded on
- * first use and shared after, so an operation reads each at most once
- * however many Records it decides. An operation takes its own and drops it
- * when done; a subscription holds one for its life. Events clear what
- * Record writes move. Whether the session's delegation still holds is
- * asked of delegationHolding() as each operation, and each delivery,
- * begins. See docs/spec/access-control.md § Reach.
+ * revoked CIDs and the stack's own roster that can end it, and the reach
+ * each verb builds from them — each loaded on first use and shared after,
+ * so an operation reads each at most once however many Records it decides.
+ * An operation takes its own and drops it when done; a subscription holds
+ * one for its life. Events clear what Record writes move. Whether the
+ * session's delegation still holds is asked of delegationHolding() as each
+ * operation, and each delivery, begins. See docs/spec/access-control.md
+ * § Reach.
  */
 
 import { Lazy } from '../lazy.js';
 import { assertDelegationHolds } from '../stack/delegations.js';
+import type { DelegationConditions } from '../stack/delegations.js';
 import { SYSTEM_TYPES } from '../types/index.js';
 import type { RosterRoles } from '../access.js';
-import type { Reach, RecordVerb, StackRecord, VerifiedDelegation } from '../types/index.js';
+import type {
+  DataAssociation,
+  Reach,
+  RecordVerb,
+  StackRecord,
+  VerifiedDelegation,
+} from '../types/index.js';
 
-export type AuthoritySources = {
+export type AuthoritySources = DelegationConditions & {
   grants: () => Promise<StackRecord[]>;
   roles: RosterRoles;
   /** The session's delegation as its verifier reads it, or null without one. */
   delegation: () => Promise<VerifiedDelegation | null>;
-  revocations: () => Promise<ReadonlySet<string>>;
   reach: (verb: RecordVerb, snapshot: AuthoritySnapshot) => Promise<Reach>;
 };
 
@@ -32,6 +39,7 @@ export class AuthoritySnapshot {
   private readonly roleSet: Lazy<Awaited<ReturnType<RosterRoles>>>;
   private readonly delegationSet: Lazy<VerifiedDelegation | null>;
   private readonly revokedSet: Lazy<ReadonlySet<string>>;
+  private readonly stackRosterSet: Lazy<DataAssociation[] | null>;
   private readonly reaches = new Map<RecordVerb, Lazy<Reach>>();
 
   constructor(private readonly sources: AuthoritySources) {
@@ -39,6 +47,7 @@ export class AuthoritySnapshot {
     this.roleSet = new Lazy(sources.roles);
     this.delegationSet = new Lazy(sources.delegation);
     this.revokedSet = new Lazy(sources.revocations);
+    this.stackRosterSet = new Lazy(sources.stackRoster);
   }
 
   readonly grants = (): Promise<StackRecord[]> => this.grantSet.get();
@@ -49,12 +58,16 @@ export class AuthoritySnapshot {
   /**
    * The session's delegation if it holds now, refused with
    * DelegationRefusedError if it doesn't, or null without one. Revocations
-   * are read only for a session that has one.
+   * and the stack's own roster are read only for a session that has one.
    */
   async delegationHolding(): Promise<VerifiedDelegation | null> {
     const delegation = await this.delegationSet.get();
     if (!delegation) return null;
-    assertDelegationHolds(delegation, await this.revokedSet.get(), Date.now());
+    await assertDelegationHolds(delegation, {
+      ownerEntityId: this.sources.ownerEntityId,
+      revocations: () => this.revokedSet.get(),
+      stackRoster: () => this.stackRosterSet.get(),
+    });
     return delegation;
   }
 
@@ -74,7 +87,10 @@ export class AuthoritySnapshot {
    */
   invalidateFor(typeFamily: string): void {
     if (typeFamily === SYSTEM_TYPES.GRANT) this.grantSet.clear();
-    else if (typeFamily === SYSTEM_TYPES.GROUP) this.roleSet.clear();
+    else if (typeFamily === SYSTEM_TYPES.GROUP) {
+      this.roleSet.clear();
+      this.stackRosterSet.clear();
+    } else if (typeFamily === SYSTEM_TYPES.CONFIG) this.stackRosterSet.clear();
     else if (typeFamily === SYSTEM_TYPES.REVOCATION) this.revokedSet.clear();
     else return;
     this.reaches.clear();

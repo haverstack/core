@@ -137,7 +137,7 @@ import {
   validateIdTimestampSkew,
   DEFAULT_ID_TIMESTAMP_SKEW_MS,
 } from './record-id.js';
-import { queryAllPages, lookupEntityByDid, loadRevokedCids } from './reads.js';
+import { queryAllPages, lookupEntityByDid, loadRevokedCids, loadStackRoster } from './reads.js';
 import { assertDelegationConveys, assertDelegationHolds } from './delegations.js';
 import { contentEqual } from '../record-changes.js';
 import {
@@ -279,8 +279,9 @@ export class Stack implements StackClient {
    * Validate a delegation chain presented by the key that authenticated as
    * `principalId`, and, given `subjectId`, for that subject: what a server
    * runs at `/auth/token` before issuing a delegated token. It holds when
-   * the verifier accepts it, it names its families, and now falls within
-   * its time bounds with no link revoked here; each refusal is
+   * the verifier accepts it, it names its families, now falls within its
+   * time bounds with no link revoked here, and, when it acts as the owner,
+   * the stack's own roster allows it; each refusal is
    * DelegationRefusedError. Present exactly when the stack was opened with
    * `verifyDelegation`. See docs/spec/access-control.md § Signed delegations.
    */
@@ -310,7 +311,11 @@ export class Stack implements StackClient {
     if (delegationVerifier) {
       this.verifyDelegationChain = async (chain, expect) => {
         const verified = await this.readDelegationChain(chain, expect);
-        assertDelegationHolds(verified, await loadRevokedCids((q) => this.query(q)), Date.now());
+        await assertDelegationHolds(verified, {
+          ownerEntityId: this.ownerEntityId,
+          revocations: () => loadRevokedCids((q) => this.query(q)),
+          stackRoster: () => loadStackRoster((id) => this.get(id)),
+        });
         return verified;
       };
     }
@@ -432,10 +437,11 @@ export class Stack implements StackClient {
   }
 
   /**
-   * verifyDelegationChain() but for what moves after a chain is read, time
-   * and revocation, which a held authority snapshot checks itself. A
-   * delegated session on a stack with no verifier is refused here, at the
-   * first operation, like any chain that can't be read.
+   * verifyDelegationChain() but for what moves after a chain is read —
+   * time, revocation and the stack's roster — which a held authority
+   * snapshot checks itself. A delegated session on a stack with no verifier
+   * is refused here, at the first operation, like any chain that can't be
+   * read.
    */
   private async readDelegationChain(
     chain: DeepReadonly<Uint8Array[]>,

@@ -195,7 +195,7 @@ What this does **not** promise: that an `admin` is _reachable_. An admin who los
 
 **Roster resolution is `ScopedStack`'s**: it fetches the `_group` Record and walks its `relationship` associations, so a server built on it inherits the rule. A `_group` Record in a different stack from the Record it governs is not resolved — see [Access control § Known limitation](./access-control.md#known-limitation).
 
-**Open question, deliberately not resolved here:** the roles above describe who may manage the Group _Record_. A Group that holds its own key will eventually need to answer "who may act _as_ the Group" — accept grants on its behalf, speak for it to other stacks. That's a distinct question from record management and isn't foreclosed by this definition.
+**Open question, deliberately not resolved here:** the roles above describe who may manage the Group _Record_. In the stack a Group owns, who may act as it is settled by [the delegations its key signs](./access-control.md#acting-as-the-owner). A Group that holds its own key will eventually need to answer the same elsewhere — who may accept grants on its behalf, or speak for it to other stacks. That's a distinct question from record management and isn't foreclosed by this definition.
 
 ### The stack's own roster
 
@@ -204,7 +204,7 @@ What this does **not** promise: that an `admin` is _reachable_. An admin who los
 - **The designated roster is authoritative for the group's membership.** A `_group` with a `stackUrl` in someone's personal stack is a pointer to the collaborative stack, and its associations say nothing about who belongs there.
 - **Its admins manage it as admins of any Group do.** The [management rule](#group) is unchanged by designation, which gives them no owner authority: they cannot change `_config`, or which Group it names.
 - **Every other `_group` in the stack is the owner's own list**, under the same rules as in a stack with no designation.
-- **Designation adds nothing to a delegation.** The roster says who is on it, and roster-derived authority [never counts on the principal's side](./access-control.md#who-a-grant-reaches), this roster's included.
+- **Its admins are the only ones who may act as the owner by signed delegation.** A signed delegation whose subject is the stack's owner [holds only while its principal is an `admin` here](./access-control.md#acting-as-the-owner), so removing someone cuts theirs off without the owner's key. That only withdraws authority: issuing the delegation still needs the key, and roster-derived authority [never counts on the principal's side](./access-control.md#who-a-grant-reaches), this roster's included.
 
 **Only the owner acting alone sets, changes or clears it**, with `patchContent()` on `_config`; clearing is [a patch to `null`](./data-model.md#absent-content-fields). `ScopedStack` refuses everyone else with `StackPermissionError`: a member, an admin of the named Group, and any delegated caller, one acting for the owner included. See [Access control § What a grant covers](./access-control.md#what-a-grant-covers).
 
