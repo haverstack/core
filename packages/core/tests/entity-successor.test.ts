@@ -41,6 +41,7 @@ const commitmentOf = (subjectId: string, cids = ['zdpuCommitment']): string =>
     notBefore: null,
     expiresAt: null,
     cids,
+    issuers: [subjectId],
   });
 const recordDelegationOf = (subjectId: string): string =>
   encode({
@@ -52,6 +53,7 @@ const recordDelegationOf = (subjectId: string): string =>
     families: ['com.example.test/note'],
     verbs: ['read'],
     cids: ['zdpuRecord'],
+    issuers: [subjectId],
   });
 
 let adapter: MemoryAdapter;

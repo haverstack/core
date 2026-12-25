@@ -117,4 +117,13 @@ export const systemTypeDefinitions = (): DefineTypeOptions[] => [
       cid: { kind: 'string', required: true },
     },
   },
+  {
+    id: `${SYSTEM_TYPES.SUCCESSION}@1`,
+    name: 'Succession',
+    schema: {
+      from: { kind: 'string', required: true },
+      to: { kind: 'string', required: true },
+      commitment: { kind: 'string', required: true },
+    },
+  },
 ];

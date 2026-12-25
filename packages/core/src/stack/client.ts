@@ -34,6 +34,7 @@ import type {
   StackRecord,
   StackType,
   SubscribeOptions,
+  SuccessionContent,
   TypeId,
   TypeSchema,
   Unsubscribe,
@@ -117,8 +118,9 @@ export type StackOptions = {
   migrations?: Migration[];
   /**
    * Validates the delegation chains sessions carry and the successor
-   * commitments `_entity` cards record. A stack opened without one scopes no
-   * delegated session and refuses to set a `successor`. See
+   * commitments `_entity` cards record, and the chains succeed() acts on. A
+   * stack opened without one scopes no delegated session, refuses to set a
+   * `successor` and records no succession. See
    * docs/spec/access-control.md § Signed delegations.
    */
   verifyDelegation?: DelegationVerifier;
@@ -248,6 +250,20 @@ export interface StackClient {
    * See docs/spec/identity.md § Finding the roster.
    */
   getStackRoster(): Promise<StackRecord | null>;
+  /**
+   * Record that a succession chain's audience follows its subject, and end
+   * the subject's delegations. `chain` is `[commitment, succession, ...]`,
+   * encoded, and under `ScopedStack` is presented by its audience. Safe to
+   * retry. See docs/spec/identity.md § Succession.
+   */
+  succeed(chain: DeepReadonly<Uint8Array[]>): Promise<StackRecord & { content: SuccessionContent }>;
+  /**
+   * The succession `did` has gone through, for following an old DID to the
+   * one after it. `null` covers none and, for a requester who cannot read
+   * `did`'s card, one there is — never evidence there is none.
+   * See docs/spec/identity.md § Following an old DID.
+   */
+  getSuccession(did: EntityId): Promise<{ from: EntityId; to: EntityId } | null>;
   /**
    * Merge a patch into a record's content, one level deep (`null` removes a
    * key). The only content edit, and the one write besides the lifecycle

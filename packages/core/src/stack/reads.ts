@@ -28,6 +28,7 @@ import type {
   GroupRole,
   InstallContent,
   RevocationContent,
+  SuccessionContent,
   QueryResult,
   RecordId,
   StackQuery,
@@ -167,6 +168,43 @@ export async function loadRevokedCids(
     filter: { typeId: `${SYSTEM_TYPES.REVOCATION}@1`, includeUnlisted: true },
   });
   return new Set(records.map((r) => (r.content as RevocationContent).cid));
+}
+
+/**
+ * Every DID a live `_succession` names as `from`, read as loadRevokedCids()
+ * reads revocations. See docs/spec/identity.md § Succession.
+ */
+export async function loadSucceededDids(
+  run: (query: StackQuery) => Promise<QueryResult>,
+): Promise<ReadonlySet<EntityId>> {
+  const records = await queryAllPages(run, {
+    filter: { typeId: `${SYSTEM_TYPES.SUCCESSION}@1`, includeUnlisted: true },
+  });
+  return new Set(records.map((r) => (r.content as SuccessionContent).from));
+}
+
+/**
+ * The `_succession` naming `did` on one side, deleted ones included, since a
+ * deleted one keeps its claim as a card does. Takes the unscoped Stack, as
+ * findAppCardByDid(). See docs/spec/identity.md § Succession.
+ */
+export async function findSuccession(
+  stack: Stack,
+  side: 'from' | 'to',
+  did: EntityId,
+): Promise<(StackRecord & { content: SuccessionContent }) | undefined> {
+  const record = await findFirstMatch(
+    (q) => stack.query(q),
+    {
+      filter: {
+        baseId: SYSTEM_TYPES.SUCCESSION,
+        ...EVERY_RECORD,
+        ...(filtersContent(stack.capabilities) && { content: { [side]: did } }),
+      },
+    },
+    (r) => (r.content as SuccessionContent)[side] === did,
+  );
+  return record as (StackRecord & { content: SuccessionContent }) | undefined;
 }
 
 /**

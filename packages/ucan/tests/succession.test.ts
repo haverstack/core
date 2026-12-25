@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Stack, StackConflictError } from '@haverstack/core';
+import { DelegationRefusedError, Stack, StackConflictError } from '@haverstack/core';
 import { MemoryAdapter } from '@haverstack/core/testing';
 import { base64urlEncode } from '@haverstack/core/wire';
 import {
@@ -62,7 +62,7 @@ describe('the helpers', () => {
 });
 
 describe('delegationVerifier() reads a chain as one kind', () => {
-  it('a succession reports its subject, audience, bounds and CIDs, and nothing else', async () => {
+  it('a succession reports its subject, audience, bounds, CIDs and issuers, and nothing else', async () => {
     const chain = [await commit(), await succeed(NOW)];
     expect(await read(chain)).toEqual({
       kind: 'succession',
@@ -71,6 +71,7 @@ describe('delegationVerifier() reads a chain as one kind', () => {
       notBefore: null,
       expiresAt: new Date(NOW * 1000),
       cids: chain.map((d) => d.cid),
+      issuers: [identity.did, successor.did],
     });
   });
 
@@ -85,6 +86,7 @@ describe('delegationVerifier() reads a chain as one kind', () => {
       families: ['com.example.test/note'],
       verbs: ['create', 'read', 'update', 'delete'],
       cids: [d.cid],
+      issuers: [identity.did],
     });
   });
 
@@ -173,5 +175,36 @@ describe('a commitment on an _entity card', () => {
     ]) {
       await expect(stack.create('_entity@1', content)).rejects.toThrow(StackConflictError);
     }
+  });
+});
+
+describe('Stack.succeed()', () => {
+  it('records a real chain and ends the delegations the old DID issued', async () => {
+    const [commitment, succession] = [await commit(), await succeed()];
+    const stack = await Stack.open(await MemoryAdapter.open({ ownerEntityId: makeSigner().did }), {
+      verifyDelegation: delegationVerifier(),
+    });
+    await stack.create('_entity@1', {
+      did: identity.did,
+      name: 'Alice',
+      successor: base64urlEncode(commitment.bytes),
+    });
+    const app = makeSigner();
+    const delegation = await issue(identity, {
+      audience: app.did,
+      cmd: RECORD_COMMAND,
+      pol: NOTES,
+    });
+    const session = stack.asActor({
+      subjectId: identity.did,
+      principalId: app.did,
+      delegationChain: [delegation.bytes],
+    });
+    await session.query({});
+
+    await expect(stack.succeed([commitment.bytes])).rejects.toThrow(DelegationRefusedError);
+    const { content } = await stack.succeed([commitment.bytes, succession.bytes]);
+    expect(content).toEqual({ from: identity.did, to: newDid, commitment: commitment.cid });
+    await expect(session.query({})).rejects.toThrow(DelegationRefusedError);
   });
 });

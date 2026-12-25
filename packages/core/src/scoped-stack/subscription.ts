@@ -49,8 +49,9 @@ export class ScopedSubscription extends Subscription {
   /**
    * A held snapshot outlives the write that revokes it unless something
    * clears it. Every Record write that can move it — a `_grant`, a
-   * `_group` roster, a `_revocation`, the roster `_config` names — arrives
-   * here as an ordinary event; the snapshot checks the clock itself.
+   * `_group` roster, a `_revocation`, a `_succession`, the roster `_config`
+   * names — arrives here as an ordinary event; the snapshot checks the clock
+   * itself.
    */
   private invalidateFor(emission: EmittedChange): void {
     this.snapshot.invalidateFor(baseIdOf(emission.change.typeId));
