@@ -235,7 +235,7 @@ describe('open create modes', () => {
     },
   );
 
-  // A store moves to a new layout only by being copied into one.
+  // A store moves to a new storage format only by being copied into one.
   // See docs/spec/adapters.md § Construction.
   test.each([
     ['another version', 'UPDATE format SET version = 2', 2],
@@ -255,7 +255,7 @@ describe('open create modes', () => {
     },
   );
 
-  test('a store in another layout is refused before anything is written to it', async () => {
+  test('a store in another storage format is refused before anything is written to it', async () => {
     await (await initAdapter()).close();
     const db = new DatabaseSync(dbPath);
     db.exec('UPDATE format SET version = 2; DROP TABLE content_index;');

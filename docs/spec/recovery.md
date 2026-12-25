@@ -18,9 +18,11 @@ Core reads and writes none of this, since [key custody is not its job](./identit
 | Social-recovery shares | the successor key | `k`-of-`n` | people the owner trusts       |
 | Offline identity key   | the identity key  | 1-of-1     | the owner, apart from the kit |
 
-**The identity key** is the one the owner's DID names. **The successor key** is a separate keypair, made ahead of time to take over if the identity key is lost or leaked, and used for nothing before then. Recovery hands over the successor, so shares held by other people never rebuild the key the owner is using.
+**The identity key** is the one the owner's DID names. **The successor key** is a separate keypair the identity [commits to](./identity.md#successor-commitment) when it is created. If the identity key is lost or leaked, the successor key signs the delegation naming the identity's new DID, and it signs nothing before then. Social recovery rebuilds the successor key, so shares held by other people never rebuild the key the owner is using.
 
 **A phrase set does not say which key it holds**, and the three look alike. Write the key's `did:key` and what the set is for beside it. Neither is secret, and the DID is what proves a rebuilt key is the right one.
+
+**The successor key's phrases don't hold the commitment naming it**, and a succession can't be proven without that commitment. It isn't secret either, so keep a copy with the kit and with each share.
 
 **A 1-of-1 phrase is the key.** Whoever reads it holds the key, as does any group holding `k` shares.
 

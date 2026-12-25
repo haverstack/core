@@ -64,7 +64,7 @@ import type {
   TypeId,
   TypeSchema,
   Unsubscribe,
-  VerifiedDelegation,
+  VerifiedRecordDelegation,
   VersionsQuery,
 } from '../types/index.js';
 import {
@@ -132,7 +132,7 @@ export type ScopedStackInit = {
   principalId: EntityId | null;
   subjectId: EntityId | null;
   /** Reads the session's delegation chain, or null when it carries none — see Stack.asActor(). */
-  delegation: (() => Promise<VerifiedDelegation>) | null;
+  delegation: (() => Promise<VerifiedRecordDelegation>) | null;
   idTimestampSkewMs: number | null;
   /**
    * Bytes-storage primitive for putAttachment(), which composes bytes with
@@ -535,6 +535,19 @@ export class ScopedStack implements StackClient {
   /** getEntityByDid() for the owner, gated by it. */
   async getOwnerEntity(): Promise<StackRecord | null> {
     return this.getEntityByDid(this.stack.ownerEntityId);
+  }
+
+  /**
+   * The designation is read unscoped, since a requester has no business
+   * reading `_config`; the Record it names is gated and presented as get()
+   * does. See docs/spec/identity.md § Finding the roster.
+   */
+  async getStackRoster(): Promise<StackRecord | null> {
+    const snapshot = await this.#begin();
+    const roster = await this.stack.getStackRoster();
+    if (!roster) return null;
+    if (!(await this.#authority.canRead(roster, snapshot))) return null;
+    return this.present(roster);
   }
 
   /**

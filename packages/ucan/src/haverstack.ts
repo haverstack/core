@@ -15,6 +15,11 @@
  * what it names conveys anything is core's question, asked by the grant
  * rules, not this verifier's.
  *
+ * One command sits outside that set: `/haverstack/identity/succeed`, by
+ * which an identity names its successor. A chain of it is a succession
+ * rather than a record delegation, and no chain is both.
+ * See docs/spec/identity.md § Successor commitment.
+ *
  * delegationVerifier() is what `Stack.open({ verifyDelegation })` takes:
  * core hands it each session's chain, once per operation.
  * See docs/spec/access-control.md § Signed delegations.
@@ -35,6 +40,9 @@ import { decodeDelegation } from './delegation.js';
 
 /** Proves every record verb, and only those. */
 export const RECORD_COMMAND = '/haverstack/record';
+
+/** Names the audience as the identity succeeding the subject. */
+export const SUCCEED_COMMAND = '/haverstack/identity/succeed';
 
 export const recordCommand = (verb: RecordVerb): string => `${RECORD_COMMAND}/${verb}`;
 
@@ -79,17 +87,31 @@ const named = (chain: DeepReadonly<Delegation[]>): { families: string[]; verbs: 
   };
 };
 
+/**
+ * Whether a chain is a succession, refusing one that reaches SUCCEED_COMMAND
+ * without being wholly that: mixed with another command, delegated through a
+ * parent such as `/`, or narrowed by a policy.
+ */
+const isSuccession = (chain: DeepReadonly<Delegation[]>): boolean => {
+  if (!chain.some((link) => commandCovers(link.cmd, SUCCEED_COMMAND))) return false;
+  if (chain.every((link) => link.cmd === SUCCEED_COMMAND && link.policy.length === 0)) return true;
+  throw new UcanError(
+    'unsupported',
+    `A delegation chain covering ${SUCCEED_COMMAND} must name exactly that in every link, with no policy.`,
+  );
+};
+
 /** How many did:key signatures a verifier remembers, oldest dropped first. */
 const SIGNATURE_CACHE_SIZE = 10_000;
 
 /**
  * A DelegationVerifier for UCAN Delegation 1.0 chains: signatures, the
- * links from subject to audience, and what the chain names. Time bounds and
- * revocation are core's, against its own clock and Records. A did:key
- * link's signature is checked once and remembered by CID, as UCAN
- * recommends, so revalidating on every operation costs little. Pass the
- * same `resolveKey` to didVerifier(), so the handshake authenticates
- * exactly the identities chains accept as issuers.
+ * links from subject to audience, which kind of chain it is, and what a
+ * record delegation names. Time bounds and revocation are core's, against
+ * its own clock and Records. A did:key link's signature is checked once and
+ * remembered by CID, as UCAN recommends, so revalidating on every operation
+ * costs little. Pass the same `resolveKey` to didVerifier(), so the
+ * handshake authenticates exactly the identities chains accept as issuers.
  */
 export const delegationVerifier = (
   options: DeepReadonly<ChainOptions> = {},
@@ -106,13 +128,15 @@ export const delegationVerifier = (
       verified.delete(cid);
     }
     const seconds = (s: number | null) => (s === null ? null : new Date(s * 1000));
-    return {
+    const read = {
       subjectId: valid.subject,
       principalId: valid.audience,
       notBefore: seconds(valid.notBefore),
       expiresAt: seconds(valid.expiresAt),
-      ...named(valid.delegations),
       cids: valid.delegations.map((d) => d.cid),
     };
+    return isSuccession(valid.delegations)
+      ? { kind: 'succession', ...read }
+      : { kind: 'record', ...read, ...named(valid.delegations) };
   };
 };

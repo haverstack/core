@@ -12,13 +12,16 @@
  * None of these is a public API.
  */
 
-import { groupRoleFromAssociations } from '../access.js';
+import { groupRoleFromAssociations, isGroupRecord } from '../access.js';
+import type { RecordResolver } from '../access.js';
 import { StackBadRequestError } from '../errors.js';
 import { filtersContent } from '../query-validation.js';
 import { EVERY_RECORD, SYSTEM_TYPES } from '../types/index.js';
 import type { Stack } from './stack.js';
 import type {
   AppContent,
+  ConfigContent,
+  DataAssociation,
   EntityContent,
   EntityId,
   GrantContent,
@@ -164,6 +167,21 @@ export async function loadRevokedCids(
     filter: { typeId: `${SYSTEM_TYPES.REVOCATION}@1`, includeUnlisted: true },
   });
   return new Set(records.map((r) => (r.content as RevocationContent).cid));
+}
+
+/**
+ * The associations of the stack's own roster, or null when `_config` names
+ * none. A designated Record that is not a live `_group` names nobody, so
+ * it reads as an empty roster, never as no roster. `read` hides deleted
+ * Records, as Stack.get() does. See docs/spec/identity.md
+ * § The stack's own roster.
+ */
+export async function loadStackRoster(read: RecordResolver): Promise<DataAssociation[] | null> {
+  const config = await read(SYSTEM_TYPES.CONFIG);
+  const rosterId = (config?.content as ConfigContent | undefined)?.rosterId;
+  if (rosterId === undefined) return null;
+  const roster = await read(rosterId);
+  return roster && isGroupRecord(roster) ? (roster.associations ?? []) : [];
 }
 
 /**

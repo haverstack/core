@@ -67,7 +67,7 @@ This is about _our_ history. Genuinely foreign input — a third-party server's 
 
 **Stored data may not change in place: it survives upgrades.**
 
-- A change to the SQLite layout bumps `FORMAT_VERSION` and ships, in the same change, a tested way to read a store in the previous layout, so `copyStack()` can carry it into a new one.
+- A change to the storage format of a stack's SQLite database bumps the format version, `FORMAT_VERSION`, and ships, in the same change, a tested way to read a store in the previous storage format, so `copyStack()` can carry it into a new one.
 - System types and Draft commons types change under an existing version only by [additive evolution](./docs/spec/data-model.md#schema-drift-detection). Anything else is a new version with a migration. Proposed commons types are docs-only and may change freely.
 
 See [CONTRIBUTING.md § Backward compatibility](./CONTRIBUTING.md#backward-compatibility).

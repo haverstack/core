@@ -41,6 +41,7 @@ import {
   getJournalFixtures,
   listBlobsFixtures,
   getHeadFixtures,
+  getRosterFixtures,
   commitMigrationFixtures,
   installRequestFixtures,
   discoveryFixtures,
@@ -60,8 +61,10 @@ import {
   AUTH_FIXTURE_SUBJECT_DID,
 } from '@haverstack/conformance-fixtures';
 import type { DeepReadonly, AssociationEdit, StackType } from '@haverstack/core';
+import { serializeRecord, serializeType } from '@haverstack/wire-types';
 import type { WireAuthError, WireVersionsResponse } from '@haverstack/wire-types';
 import {
+  Stack,
   StackPermissionError,
   StackNotFoundError,
   StackConflictError,
@@ -81,6 +84,7 @@ import {
 } from '@haverstack/core/wire';
 import { generateDidKeypair } from '@haverstack/core/did';
 import { resolveQuery } from '@haverstack/core/adapter';
+import { MemoryAdapter } from '@haverstack/core/testing';
 import type { AdapterQuery, PlainQuery } from '@haverstack/core/adapter';
 
 useFetchMock();
@@ -876,6 +880,42 @@ describe('head fixtures', () => {
       expect(init.method).toBe(fixture.method);
     });
   }
+});
+
+describe('roster fixtures', () => {
+  for (const fixture of getRosterFixtures) {
+    test(fixture.name, async () => {
+      const adapter = await openAdapter();
+      mockFetch.mockResolvedValueOnce(jsonResponse(fixture.responseBody, fixture.responseStatus));
+      const roster = await adapter.getStackRoster();
+
+      const body = fixture.responseBody!;
+      if ('error' in body) {
+        expect(roster).toBeNull();
+      } else {
+        expect(serializeRecord(roster!)).toEqual(body);
+      }
+      const [url, init] = mockFetch.mock.calls[1] as [string, RequestInit];
+      expect(url).toBe(`${BASE_URL}${fixture.path}`);
+      expect(init.method).toBe(fixture.method);
+    });
+  }
+
+  // A member's session cannot read `_config`, so the server is asked.
+  test('a Stack over APIAdapter answers from GET /roster', async () => {
+    const adapter = await openAdapter();
+    const found = getRosterFixtures.find((f) => f.name === 'get-roster-found')!;
+    const host = await MemoryAdapter.open({ ownerEntityId: DISCOVERY.ownerEntityId });
+    await Stack.open(host);
+    mockFetch.mockImplementation(async (url: string) => {
+      const path = decodeURIComponent(url.slice(BASE_URL.length));
+      if (path === '/roster') return jsonResponse(found.responseBody);
+      const type = path.startsWith('/types/') && (await host.getType(path.slice(7)));
+      return type ? jsonResponse(serializeType(type)) : jsonResponse(undefined, 404);
+    });
+    const roster = await (await Stack.open(adapter)).getStackRoster();
+    expect(serializeRecord(roster!)).toEqual(found.responseBody);
+  });
 });
 
 describe('commitMigration fixtures', () => {

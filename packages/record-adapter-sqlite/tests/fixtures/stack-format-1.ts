@@ -1,15 +1,15 @@
 /**
- * Wrote stack-layout-1.db, the saved stack that stored-stack.test.ts opens.
+ * Wrote stack-format-1.db, the saved stack that stored-stack.test.ts opens.
  *
  * The fixture is never regenerated to make a failing test pass. It stands
  * for every stack file already on someone's disk: a failure means that
  * existing stacks would break, and the change that caused it is what has to
  * move. This script is kept to show what the file holds and how it was made.
- * A new layout version gets a fixture and a script of its own.
+ * A new format version gets a fixture and a script of its own.
  *
  * It refuses to overwrite a file. After `pnpm run build`, from this package:
  *
- *   node tests/fixtures/stack-layout-1.ts <new file>
+ *   node tests/fixtures/stack-format-1.ts <new file>
  *
  * Node 22 before 22.18 also needs --experimental-strip-types. The clock is
  * mocked and every id is given, so the test can name each value it expects.
@@ -21,7 +21,7 @@ import type { StackBlobAdapter } from '@haverstack/core/adapter';
 import { NativeSQLiteRecordAdapter } from '../../dist/index.js';
 
 const path = process.argv[2];
-if (!path) throw new Error('Usage: node tests/fixtures/stack-layout-1.ts <new file>');
+if (!path) throw new Error('Usage: node tests/fixtures/stack-format-1.ts <new file>');
 
 const OWNER = 'did:key:owner';
 const ALICE = 'did:key:alice';

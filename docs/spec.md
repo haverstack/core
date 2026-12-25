@@ -11,7 +11,7 @@ The spec is split into focused documents:
 | Document                                      | Covers                                                                       |
 | --------------------------------------------- | ---------------------------------------------------------------------------- |
 | [Data model](./spec/data-model.md)            | Records, IDs, associations, types, schemas, migrations, queries              |
-| [Identity](./spec/identity.md)                | DIDs, entities, apps, groups, authentication, key rotation                   |
+| [Identity](./spec/identity.md)                | DIDs, entities, apps, groups, authentication, successors, key rotation       |
 | [Recovery material](./spec/recovery.md)       | What a person writes down to rebuild a key, as SLIP-39 phrases               |
 | [Access control](./spec/access-control.md)    | Record-level permissions, type-level grants, `ScopedStack` enforcement       |
 | [App installs](./spec/apps.md)                | Manifests, the `_install` record, and migration by an installed app          |
@@ -76,6 +76,7 @@ A plain-string `ownerEntityId` is also checked against the owner of an existing 
 | ----------- | -------------------------------------------------------------------------------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | Read        | `get`, `query`                                                                   | Read records the caller may see                      | [Data model § Queries](./spec/data-model.md#queries)                                           |
 |             | `getEntityByDid`, `getOwnerEntity`                                               | Resolve a DID to its `_entity` card                  | [Identity § DID bindings](./spec/identity.md#did-bindings)                                     |
+|             | `getStackRoster`                                                                 | Find the stack's own roster                          | [Identity § Finding the roster](./spec/identity.md#finding-the-roster)                         |
 | Content     | `create`                                                                         | Write a new record                                   | [Data model § Records](./spec/data-model.md#records)                                           |
 |             | `patchContent`                                                                   | Merge a patch into a record's content                | [Data model § Mutations](./spec/data-model.md#mutations)                                       |
 |             | `commitMigration`                                                                | Move a record to another type with new content       | [Data model § Type migrations](./spec/data-model.md#type-migrations)                           |

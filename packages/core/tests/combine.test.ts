@@ -322,6 +322,17 @@ describe('combineAdapters', () => {
       expect(adapter.listBlobs).toBeUndefined();
     });
 
+    test('getStackRoster is present exactly when the record adapter implements it', async () => {
+      const blob = makeBlobAdapter();
+      const without = combineAdapters({ record: makeRecordAdapter(), blob });
+      expect(without.getStackRoster).toBeUndefined();
+      const withIt = combineAdapters({
+        record: makeRecordAdapter({ getStackRoster: async () => null }),
+        blob,
+      });
+      expect(await withIt.getStackRoster!()).toBeNull();
+    });
+
     test('subscribeChanges is present when the record adapter implements it', async () => {
       let received: SubscribeOptions | undefined;
       const stop = () => {};

@@ -332,6 +332,14 @@ export interface StackRecordAdapter {
   ): Promise<StackRecord[]>;
 
   /**
+   * The stack's own roster, as the server behind this adapter answers it.
+   * Optional, and absent on every local adapter: Stack reads the designation
+   * off `_config` itself, which a server may withhold from its client.
+   * See docs/spec/identity.md § Finding the roster.
+   */
+  getStackRoster?(): Promise<StackRecord | null>;
+
+  /**
    * Relay changes that originated elsewhere — the inverse direction from
    * `Stack`, which emits every change made through it. Optional, and
    * absent on every local adapter: exactly one process owns a stack's
@@ -441,6 +449,7 @@ export type StoreReadMember =
   | 'getRecord'
   | 'queryRecords'
   | 'queryReadable'
+  | 'getStackRoster'
   | 'getVersions'
   | 'getVersion'
   | 'getJournal'

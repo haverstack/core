@@ -76,6 +76,7 @@ import {
 } from '@haverstack/wire-types';
 import type {
   WireRecord,
+  WireRosterResponse,
   WireQueryResponse,
   WireType,
   WireVersion,
@@ -535,6 +536,15 @@ export class APIAdapter implements StackAdapter {
     const raw = await this.requestNullable<WireRecord>(
       `/records/${pathSegment(id)}?includeDeleted=true`,
     );
+    return raw ? parseRecord(raw) : null;
+  }
+
+  /**
+   * `GET /roster`: null when the stack designates no roster or this session
+   * cannot read it. See docs/spec/wire-format.md § Roster.
+   */
+  async getStackRoster(): Promise<StackRecord | null> {
+    const raw = await this.requestNullable<WireRosterResponse>('/roster');
     return raw ? parseRecord(raw) : null;
   }
 

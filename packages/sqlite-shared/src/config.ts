@@ -47,8 +47,8 @@ export const writeNewStore = (exec: SqlExecutor, seed: DeepReadonly<StoreSeed>):
  * The `_config` content a store holds, or null when the database holds no store.
  * Stores are written whole, so the `format` table alone says whether one is
  * there; a store must name FORMAT_VERSION, or it is refused — a store moves
- * to another layout only by being copied into one. Reads only, so a refused
- * store is left untouched. See docs/spec/adapters.md § Construction.
+ * to another storage format only by being copied into one. Reads only, so a
+ * refused store is left untouched. See docs/spec/adapters.md § Construction.
  */
 export const readStoredConfig = (exec: SqlExecutor, where: string): ConfigContent | null => {
   const hasFormat =
@@ -74,8 +74,8 @@ export type OpenStoreOptions = {
  * Every SQLite engine's open, after it holds a connection: read what the
  * store holds, judge `mode` by it, check the owner a caller expects, and
  * create a missing store from `seed` or a fresh one; a seed never opens one. The one read answers
- * whether a store is present, its layout and its owner, so those checks
- * cannot disagree. See docs/spec/adapters.md § Construction.
+ * whether a store is present, its format version and its owner, so those
+ * checks cannot disagree. See docs/spec/adapters.md § Construction.
  */
 export const openStore = async (
   exec: SqlExecutor,

@@ -6,7 +6,13 @@ import {
   StackValidationError,
 } from '../src/errors.js';
 import { MemoryAdapter } from '../src/testing.js';
-import type { DelegationVerifier, RecordVerb, VerifiedDelegation } from '../src/types/index.js';
+import type {
+  DataAssociation,
+  DelegationVerifier,
+  RecordVerb,
+  VerifiedDelegation,
+  VerifiedRecordDelegation,
+} from '../src/types/index.js';
 
 const OWNER = 'did:key:z6MkOwner';
 const MEMBER = 'did:key:z6MkMember';
@@ -39,7 +45,8 @@ const delegation = (
   allowed: [RecordVerb, string][],
   principalId = APP,
   cids = [`zdpu${subjectId.replace(/[^1-9A-HJ-NP-Za-km-z]/g, '')}`],
-): VerifiedDelegation => ({
+): VerifiedRecordDelegation => ({
+  kind: 'record',
   subjectId,
   principalId,
   notBefore: null,
@@ -63,7 +70,7 @@ const refuses = async (s: Stack, cid: string): Promise<boolean> => {
 
 const VERBS: RecordVerb[] = ['create', 'read', 'update', 'delete'];
 /** Every verb on each family named, system families included. */
-const everything = (subjectId: string, families: string[] = []): VerifiedDelegation =>
+const everything = (subjectId: string, families: string[] = []): VerifiedRecordDelegation =>
   delegation(
     subjectId,
     [fam(NOTE), fam(COMMENT), '_grant', '_config', '_revocation', ...families].flatMap((b) =>
@@ -334,7 +341,7 @@ describe('Signed delegations — the session carries the chain', () => {
   test('a revoked link, or a chain outside its time bounds, is refused here', async () => {
     const now = Date.now();
     const at = (ms: number) => new Date(now + ms);
-    const holds = (bounds: Partial<VerifiedDelegation>) =>
+    const holds = (bounds: Partial<VerifiedRecordDelegation>) =>
       stack.verifyDelegationChain!(
         chainFor({ ...delegation(MEMBER, [['read', fam(NOTE)]]), ...bounds }),
         { principalId: APP },
@@ -395,6 +402,34 @@ describe('Signed delegations — the session carries the chain', () => {
   });
 });
 
+// A succession chain says who follows an identity, not what anyone may do,
+// so it is no session's authority, even from the owner to the principal.
+test('a succession chain is refused every record verb', async () => {
+  const note = (await stack.create(NOTE, { text: 'x' })).id;
+  const chain = chainFor({
+    kind: 'succession',
+    subjectId: OWNER,
+    principalId: APP,
+    notBefore: null,
+    expiresAt: null,
+    cids: ['zdpuCommitment', 'zdpuSuccession'],
+  });
+  const view = stack.asActor({ subjectId: OWNER, principalId: APP, delegationChain: chain });
+  const calls: Record<RecordVerb, () => Promise<unknown>> = {
+    create: () => view.create(NOTE, { text: 'y' }),
+    read: () => view.get(note),
+    update: () => view.patchContent(note, { text: 'z' }),
+    delete: () => view.delete(note),
+  };
+  for (const [verb, call] of Object.entries(calls)) {
+    await expect(call(), verb).rejects.toThrow(DelegationRefusedError);
+  }
+  await expect(view.query({})).rejects.toThrow(DelegationRefusedError);
+  await expect(stack.verifyDelegationChain!(chain, { principalId: APP })).rejects.toThrow(
+    DelegationRefusedError,
+  );
+});
+
 // One gate: a refused delegation earns the same 401 from every verb,
 // before any standing is asked, rather than a 403 from verbs that ask
 // standing first or an answer from verbs that ask nothing.
@@ -412,6 +447,7 @@ test('every scoped verb refuses a delegation that no longer holds', async () => 
     ['get', () => view.get(note)],
     ['getEntityByDid', () => view.getEntityByDid(OWNER)],
     ['getOwnerEntity', () => view.getOwnerEntity()],
+    ['getStackRoster', () => view.getStackRoster()],
     ['query', () => view.query({})],
     ['patchContent', () => view.patchContent(note, { text: 'z' })],
     ['setParent', () => view.setParent(note, null)],
@@ -500,5 +536,147 @@ describe('_revocation — the owner refusing a delegation', () => {
     await stack.patchContent(record.id, { cid: ROOT });
     expect(await refuses(stack, LEAF)).toBe(false);
     expect(await refuses(stack, ROOT)).toBe(true);
+  });
+});
+
+// See docs/spec/access-control.md § Acting as the owner.
+describe('the stack’s own roster bounds a delegation acting as the owner', () => {
+  const KEEPER = 'did:key:z6MkKeeper';
+  const rostered = (label: 'admin' | 'member', entityId = APP): DataAssociation => ({
+    kind: 'relationship',
+    label,
+    target: { kind: 'entity', entityId },
+  });
+  /** A `_group` that keeps an admin of its own, whoever else is on it. */
+  const makeGroup = async (...associations: DataAssociation[]): Promise<string> =>
+    (
+      await stack.create(
+        '_group@1',
+        { name: 'Group' },
+        { associations: [rostered('admin', KEEPER), ...associations] },
+      )
+    ).id;
+  const designate = (rosterId: string | null) => stack.patchContent('_config', { rosterId });
+  const removeApp = (groupId: string) =>
+    stack
+      .asEntity(KEEPER)
+      .editAssociations(groupId, [{ op: 'remove', association: rostered('admin') }]);
+
+  /** One session for the whole test, asked both ways: a verb of the view, and the chain itself. */
+  const session = (verified = everything(OWNER)) => {
+    const { subjectId, principalId } = verified;
+    const chain = chainFor(verified);
+    const view = stack.asActor({ subjectId, principalId, delegationChain: chain });
+    const asks = [() => view.query({}), () => stack.verifyDelegationChain!(chain, { principalId })];
+    return {
+      view,
+      holds: async () => {
+        for (const ask of asks) await expect(ask()).resolves.toBeDefined();
+      },
+      refused: async () => {
+        for (const ask of asks) await expect(ask()).rejects.toThrow(DelegationRefusedError);
+      },
+    };
+  };
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  test('it holds for an admin, until they are removed', async () => {
+    const roster = await makeGroup(rostered('admin'));
+    await designate(roster);
+    const { view, holds, refused } = session();
+    await holds();
+    await view.create(COMMENT, { text: 'as the owner' });
+    await removeApp(roster);
+    await refused();
+    await expect(view.create(COMMENT, { text: 'too late' })).rejects.toThrow(
+      DelegationRefusedError,
+    );
+  });
+
+  test('a member, or an admin of another group, is refused', async () => {
+    await makeGroup(rostered('admin'));
+    const { refused } = session();
+    await designate(await makeGroup());
+    await refused();
+    await designate(await makeGroup(rostered('member')));
+    await refused();
+  });
+
+  test('designating another roster moves the condition to it', async () => {
+    const { holds, refused } = session();
+    await designate(await makeGroup(rostered('admin')));
+    await holds();
+    await designate(await makeGroup());
+    await refused();
+  });
+
+  test('with no roster designated, no roster is asked', async () => {
+    const { holds } = session();
+    await holds();
+    await designate(await makeGroup());
+    await designate(null);
+    await holds();
+  });
+
+  test('a delegation from any other subject is unaffected', async () => {
+    await designate(await makeGroup());
+    const { view, holds } = session(everything(MEMBER));
+    await holds();
+    await view.create(COMMENT, { text: 'hi' });
+  });
+
+  test('an unlisted roster counts, and one deleted under the stack names nobody', async () => {
+    const adapter = await MemoryAdapter.open({ ownerEntityId: OWNER });
+    stack = await Stack.open(adapter, { verifyDelegation: fakeVerifier });
+    const roster = await makeGroup(rostered('admin'));
+    await designate(roster);
+    await stack.setUnlisted(roster, true);
+    const { holds, refused } = session();
+    await holds();
+    await adapter.deleteRecord(roster, {});
+    await refused();
+  });
+
+  test('a revocation refuses the chain of a roster admin', async () => {
+    await designate(await makeGroup(rostered('admin')));
+    const verified = everything(OWNER);
+    const { holds, refused } = session(verified);
+    await holds();
+    await stack.create('_revocation@1', { cid: verified.cids[0]! });
+    await refused();
+  });
+
+  test('being an admin confers nothing the chain does not', async () => {
+    await designate(await makeGroup(rostered('admin')));
+    const { view } = session(delegation(OWNER, [['read', fam(COMMENT)]]));
+    await expect(view.create(COMMENT, { text: 'hi' })).rejects.toThrow(StackPermissionError);
+    const unchained = stack.asActor({ subjectId: OWNER, principalId: APP });
+    await expect(unchained.create(COMMENT, { text: 'hi' })).rejects.toThrow(StackPermissionError);
+  });
+
+  // Filtered to comments, the subscription is delivered neither the roster
+  // edit nor the designation, and must act on them all the same.
+  test.each([
+    ['the principal is removed', (roster: string) => removeApp(roster)],
+    ['another roster is designated', async () => designate(await makeGroup())],
+  ])('a live subscription ends at the first delivery after %s', async (_name, change) => {
+    const roster = await makeGroup(rostered('admin'));
+    await designate(roster);
+    const seen: string[] = [];
+    const errors: unknown[] = [];
+    await session().view.subscribe((event) => void seen.push(event.typeId), {
+      filter: { baseId: fam(COMMENT) },
+      onError: (err) => void errors.push(err),
+    });
+    await stack.create(COMMENT, { text: 'before' });
+    await settle();
+    expect(seen).toEqual([COMMENT]);
+    await change(roster);
+    await stack.create(COMMENT, { text: 'after' });
+    await stack.create(COMMENT, { text: 'later' });
+    await settle();
+    expect(seen).toEqual([COMMENT]);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toBeInstanceOf(DelegationRefusedError);
   });
 });

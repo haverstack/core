@@ -33,6 +33,8 @@ export { serializeBlobInfo, supportsBlobListing } from './blobs.js';
 export type { DiscoveryHead, WireHeadResponse } from './head.js';
 export { supportsHead } from './head.js';
 
+export type { WireRosterResponse } from './roster.js';
+
 export type { WireErrorCode, WireError } from './errors.js';
 export {
   WIRE_ERROR_STATUS,

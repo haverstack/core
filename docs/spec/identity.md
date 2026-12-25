@@ -195,7 +195,7 @@ What this does **not** promise: that an `admin` is _reachable_. An admin who los
 
 **Roster resolution is `ScopedStack`'s**: it fetches the `_group` Record and walks its `relationship` associations, so a server built on it inherits the rule. A `_group` Record in a different stack from the Record it governs is not resolved — see [Access control § Known limitation](./access-control.md#known-limitation).
 
-**Open question, deliberately not resolved here:** the roles above describe who may manage the Group _Record_. A Group that holds its own key will eventually need to answer "who may act _as_ the Group" — accept grants on its behalf, speak for it to other stacks. That's a distinct question from record management and isn't foreclosed by this definition.
+**Open question, deliberately not resolved here:** the roles above describe who may manage the Group _Record_. In the stack a Group owns, who may act as it is settled by [the delegations its key signs](./access-control.md#acting-as-the-owner). A Group that holds its own key will eventually need to answer the same elsewhere — who may accept grants on its behalf, or speak for it to other stacks. That's a distinct question from record management and isn't foreclosed by this definition.
 
 ### The stack's own roster
 
@@ -204,7 +204,7 @@ What this does **not** promise: that an `admin` is _reachable_. An admin who los
 - **The designated roster is authoritative for the group's membership.** A `_group` with a `stackUrl` in someone's personal stack is a pointer to the collaborative stack, and its associations say nothing about who belongs there.
 - **Its admins manage it as admins of any Group do.** The [management rule](#group) is unchanged by designation, which gives them no owner authority: they cannot change `_config`, or which Group it names.
 - **Every other `_group` in the stack is the owner's own list**, under the same rules as in a stack with no designation.
-- **Designation adds nothing to a delegation.** The roster says who is on it, and roster-derived authority [never counts on the principal's side](./access-control.md#who-a-grant-reaches), this roster's included.
+- **Its admins are the only ones who may act as the owner by signed delegation.** A signed delegation whose subject is the stack's owner [holds only while its principal is an `admin` here](./access-control.md#acting-as-the-owner), so removing someone cuts theirs off without the owner's key. That only withdraws authority: issuing the delegation still needs the key, and roster-derived authority [never counts on the principal's side](./access-control.md#who-a-grant-reaches), this roster's included.
 
 **Only the owner acting alone sets, changes or clears it**, with `patchContent()` on `_config`; clearing is [a patch to `null`](./data-model.md#absent-content-fields). `ScopedStack` refuses everyone else with `StackPermissionError`: a member, an admin of the named Group, and any delegated caller, one acting for the owner included. See [Access control § What a grant covers](./access-control.md#what-a-grant-covers).
 
@@ -212,6 +212,16 @@ What this does **not** promise: that an `admin` is _reachable_. An admin who los
 
 - **A write to `_config` that leaves a `rosterId`** is refused with `StackValidationError` when the value is not a well-formed Record ID, and with `StackConflictError` when it names no live `_group`: a missing Record, a soft-deleted one, or one of another family. `restoreVersion()` is asked like any other write, so a snapshot naming a Group deleted since cannot be restored.
 - **The designated roster cannot be soft-deleted, purged or migrated out of `_group`** while `_config` names it. Each is refused with `StackConflictError`; clear or change the designation first. The owner does not bypass this, for the reason they do not bypass [the at-least-one-admin invariant](#group): nothing downstream could rely on the rule otherwise.
+
+#### Finding the roster
+
+**`getStackRoster()` returns the designated `_group` Record, or `null`.** It lives on `StackClient`, because a member needs the roster and cannot get to it otherwise: no query returns `_config`, and reading it is not a member's business. Over the wire it is [`GET /roster`](./wire-format.md#roster).
+
+- **It is gated and presented as `get()` on that Record is.** Designation confers no read, on the roster's members included. A stack whose members should see it gives the Group a `read` permission whose [grantee](./access-control.md#record-level-permissions) is the Group itself, at `role: 'member'`.
+- **A soft-deleted roster is returned**, as [`getEntityByDid()`](#did-bindings) returns a soft-deleted card: [its tombstone](./versioning.md#the-tombstone-is-literal), or the Record whole to the owner acting alone. Only a direct adapter write produces one, since a designated roster cannot be deleted.
+- **`null` never proves there is no roster.** Under `ScopedStack` it means none is designated or the requester cannot read the one that is, and the two are not told apart.
+
+A `Stack` whose adapter has its own `getStackRoster()` asks that: `APIAdapter` connects as a requester who may not read `_config`, so the server resolves the designation.
 
 ## Authentication: challenge–response
 
@@ -233,8 +243,30 @@ Token issuance is not an out-of-band secret handoff, and the handshake that repl
 
 **Verified-but-ungranted is distinguishable from anonymous.** Verification establishes "this requester controls the key behind this identifier, and will be the same someone next time" — exactly the line a Grant's `{ kind: 'authenticated' }` tier depends on. Concretely: anonymous → **401**; verified-but-ungranted → **403** (see [Wire format § Error responses](./wire-format.md#error-responses)). Verified ≠ trusted, or even human — DIDs are free to mint, so this is about stability and accountability of the identifier, not vetting of the person. Default grants remain appropriate only for low-stakes actions; anything of consequence should be granted to specific known DIDs. Servers SHOULD log the requester DID on denied-but-verified requests — actionable signal that plain anonymous noise isn't.
 
+## Successor commitment
+
+A `did:key` can't change its key, so an identity meant to last names its successor while it still can: when it is created, it signs a delegation to a second key that is kept offline. If the first key is lost or compromised, the second names the identity's new DID. Both statements are [UCAN delegations](./access-control.md#signed-delegations) of one command, `/haverstack/identity/succeed`, so there is no format of Haverstack's own to sign or verify:
+
+| Field        | The commitment                                      | The succession                        |
+| ------------ | --------------------------------------------------- | ------------------------------------- |
+| `iss`        | the identity's DID                                  | the successor key's DID               |
+| `sub`        | the identity's DID                                  | the identity's DID                    |
+| `aud`        | the successor key's DID, an Ed25519 `did:key`       | the new DID                           |
+| `cmd`        | `/haverstack/identity/succeed`                      | `/haverstack/identity/succeed`        |
+| `pol`        | empty                                               | empty                                 |
+| `exp`, `nbf` | neither, since it may be needed at any time         | `exp` allowed                         |
+| Signed       | when the identity is created, by the identity's key | when it is needed, by the offline key |
+
+`@haverstack/ucan` issues them with `issueSuccessorCommitment()` and `issueSuccession()`. The offline key signs nothing until it is needed, and the commitment holds no secret, but the succession can't be proven without it, so it has to be kept where losing the identity's key doesn't lose it too.
+
+**A succession is a delegation chain like any other.** `[commitment, succession]`, root first, runs from the old DID as its subject to the new DID as its audience, and is validated by the same signature and link checks. `delegationVerifier()` reports it with `kind: 'succession'`, its subject, its audience as `principalId`, its time bounds and each link's CID. Its bounds and the stack's [`_revocation` Records](./access-control.md#revoking-a-delegation) apply as they do to every chain. The verifier reports what they are checked against and enforces neither, so whoever acts on a succession must check both. The commitment alone is also such a chain, ending at the successor key itself.
+
+**A valid chain doesn't show which commitment came first.** Someone who steals the identity's key can sign a rival commitment to a successor of their own, and a succession from it validates equally well. Nothing in either chain says which commitment is the original, so a valid succession alone doesn't settle who follows a compromised identity.
+
+**It authorizes no record verb.** A chain is [one kind or the other](./access-control.md#one-kind-of-chain), and a session carrying a succession is refused with `DelegationRefusedError`.
+
 ## Deferred: key rotation
 
-With pure `did:key`, identity _is_ the key: lose it and you're a new identity. For individuals and small groups who know each other, that's a recoverable social event ("new key, it's me" over a trusted channel; contacts card the new key), not a protocol failure. Carding it is a new `_entity` record rather than an edit to the old one — [`did` is immutable once set](#did-bindings), which is the same rule that lets an app's replacement card carry the `appId` its predecessor already claimed. Rotation is a property of a DID method rather than of the stack: a method that rotates keeps one DID across its keys, so `did` stays immutable and the card, grants and roster entries naming it stay put. Such DIDs are already valid `entityId` values, and core verifies them through a resolver the caller supplies (`verifyAuthChallenge()`'s `verifyDid`), decoding only `did:key` itself. Multi-device works without rotation in the meantime: the identity key bootstraps a session per device via challenge–response; devices hold revocable tokens, never the key.
+With pure `did:key`, identity _is_ the key: lose it and you're a new identity. For individuals and small groups who know each other, that's a recoverable social event ("new key, it's me" over a trusted channel; contacts card the new key), not a protocol failure. Carding it is a new `_entity` record rather than an edit to the old one — [`did` is immutable once set](#did-bindings), which is the same rule that lets an app's replacement card carry the `appId` its predecessor already claimed. A [successor commitment](#successor-commitment) lets the old identity's own signature say which new one follows it, but it rotates nothing: the new DID is a different identity, and no stack moves a card, grant or roster entry to it. Rotation is a property of a DID method rather than of the stack: a method that rotates keeps one DID across its keys, so `did` stays immutable and the card, grants and roster entries naming it stay put. Such DIDs are already valid `entityId` values, and core verifies them through a resolver the caller supplies (`verifyAuthChallenge()`'s `verifyDid`), decoding only `did:key` itself. Multi-device works without rotation in the meantime: the identity key bootstraps a session per device via challenge–response; devices hold revocable tokens, never the key.
 
 **Deferred alongside it: proving a server↔owner binding.** A server states which owner's stack it hosts and signs nothing, because it holds none of the owner's keys ([Wire format § Identity is trusted on transport](./wire-format.md#identity-is-trusted-on-transport)). Closing that needs a delegation the owner signs, naming a key the server holds, so the server speaks for the owner without holding the owner's key. Until then a client's recourse is `APIAdapter`'s `ownerEntityId` option: state the DID you expect, and refuse a server that reports a different one.

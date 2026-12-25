@@ -49,8 +49,8 @@ export class ScopedSubscription extends Subscription {
   /**
    * A held snapshot outlives the write that revokes it unless something
    * clears it. Every Record write that can move it — a `_grant`, a
-   * `_group` roster, a `_revocation` — arrives here as an ordinary event;
-   * the snapshot checks Types and the clock itself.
+   * `_group` roster, a `_revocation`, the roster `_config` names — arrives
+   * here as an ordinary event; the snapshot checks the clock itself.
    */
   private invalidateFor(emission: EmittedChange): void {
     this.snapshot.invalidateFor(baseIdOf(emission.change.typeId));
@@ -59,8 +59,8 @@ export class ScopedSubscription extends Subscription {
   private async filterAndDeliver(emission: EmittedChange): Promise<void> {
     if (this.isClosed) return;
     try {
-      // Each delivery begins as each operation does, so expiry and
-      // revocation reach a subscription by the same check.
+      // Each delivery begins as each operation does, so whatever ends a
+      // delegation reaches a subscription by the same check.
       await this.snapshot.delegationHolding();
       if (!(await this.canRead(emission.record, this.snapshot))) return;
     } catch (err) {

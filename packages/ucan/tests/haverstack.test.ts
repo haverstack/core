@@ -19,7 +19,7 @@ const BOTH = [
   ],
 ];
 const issue = (issuer: TestSigner, overrides: Partial<DelegationOptions> = {}) =>
-  issueAny(issuer, { pol: BOTH, ...overrides });
+  issueAny(issuer, { cmd: '/haverstack/record', pol: BOTH, ...overrides });
 
 const openStack = async (ownerDid: string) =>
   Stack.open(await MemoryAdapter.open({ ownerEntityId: ownerDid }), {
@@ -262,7 +262,7 @@ describe('what a chain allows', () => {
 
   it('may be named by any one link, the others leaving it alone', async () => {
     const root = await issueAny(member, { audience: app.did, cmd: '/haverstack/record' });
-    const leaf = await issue(app, { audience: device.did, subject: member.did, cmd: '/' });
+    const leaf = await issue(app, { audience: device.did, subject: member.did });
     expect((await allowed([root.bytes, leaf.bytes], device.did)).length).toBe(2);
   });
 

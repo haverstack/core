@@ -26,6 +26,7 @@ import {
   loadRevokedCids,
   loadInstallRecords,
   loadRosterRoles,
+  loadStackRoster,
   queryAllPages,
 } from '../stack/reads.js';
 import { AuthoritySnapshot } from './authority-snapshot.js';
@@ -47,7 +48,7 @@ import type {
   RecordVerb,
   StackRecord,
   TypeId,
-  VerifiedDelegation,
+  VerifiedRecordDelegation,
 } from '../types/index.js';
 import type { Stack } from '../stack/stack.js';
 
@@ -86,7 +87,7 @@ export class ScopeAuthority {
     /** Whom this request acts for and attributes writes to — see ScopedStack.subjectId. */
     readonly subjectId: EntityId | null,
     /** Reads the session's delegation chain, or null when it carries none. */
-    private readonly delegation: (() => Promise<VerifiedDelegation>) | null,
+    private readonly delegation: (() => Promise<VerifiedRecordDelegation>) | null,
     /** Stack.query() within a reach — see ScopedStack.query(). */
     private readonly queryReadable: (
       split: DeepReadonly<SplitQuery>,
@@ -110,7 +111,9 @@ export class ScopeAuthority {
           ? Promise.resolve(new Map())
           : loadRosterRoles((q) => this.stack.query(q), subject),
       delegation: () => (this.delegation ? this.delegation() : Promise.resolve(null)),
+      ownerEntityId: this.stack.ownerEntityId,
       revocations: () => loadRevokedCids((q) => this.stack.query(q)),
+      stackRoster: () => loadStackRoster((id) => this.stack.get(id)),
       reach: (verb, snapshot) => this.buildReach(verb, snapshot),
     });
   }

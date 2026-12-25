@@ -57,6 +57,7 @@ import type {
   BlobInfo,
   BlobsQuery,
   ChangeActor,
+  ConfigContent,
   DataAssociation,
   DeepReadonly,
   DelegationVerifier,
@@ -87,6 +88,7 @@ import type {
   TypeSchema,
   Unsubscribe,
   VerifiedDelegation,
+  VerifiedRecordDelegation,
   VersionsQuery,
 } from '../types/index.js';
 
@@ -137,7 +139,7 @@ import {
   validateIdTimestampSkew,
   DEFAULT_ID_TIMESTAMP_SKEW_MS,
 } from './record-id.js';
-import { queryAllPages, lookupEntityByDid, loadRevokedCids } from './reads.js';
+import { queryAllPages, lookupEntityByDid, loadRevokedCids, loadStackRoster } from './reads.js';
 import { assertDelegationConveys, assertDelegationHolds } from './delegations.js';
 import { contentEqual } from '../record-changes.js';
 import {
@@ -279,15 +281,16 @@ export class Stack implements StackClient {
    * Validate a delegation chain presented by the key that authenticated as
    * `principalId`, and, given `subjectId`, for that subject: what a server
    * runs at `/auth/token` before issuing a delegated token. It holds when
-   * the verifier accepts it, it names its families, and now falls within
-   * its time bounds with no link revoked here; each refusal is
+   * the verifier reads it as a record delegation, it names its families,
+   * now falls within its time bounds with no link revoked here, and, when
+   * it acts as the owner, the stack's own roster allows it; each refusal is
    * DelegationRefusedError. Present exactly when the stack was opened with
    * `verifyDelegation`. See docs/spec/access-control.md § Signed delegations.
    */
   declare readonly verifyDelegationChain?: (
     chain: DeepReadonly<Uint8Array[]>,
     expect: DeepReadonly<{ principalId: EntityId; subjectId?: EntityId }>,
-  ) => Promise<VerifiedDelegation>;
+  ) => Promise<VerifiedRecordDelegation>;
 
   private constructor(
     private readonly adapter: StackAdapter,
@@ -310,7 +313,11 @@ export class Stack implements StackClient {
     if (delegationVerifier) {
       this.verifyDelegationChain = async (chain, expect) => {
         const verified = await this.readDelegationChain(chain, expect);
-        assertDelegationHolds(verified, await loadRevokedCids((q) => this.query(q)), Date.now());
+        await assertDelegationHolds(verified, {
+          ownerEntityId: this.ownerEntityId,
+          revocations: () => loadRevokedCids((q) => this.query(q)),
+          stackRoster: () => loadStackRoster((id) => this.get(id)),
+        });
         return verified;
       };
     }
@@ -399,6 +406,19 @@ export class Stack implements StackClient {
     return this.getEntityByDid(this.ownerEntityId);
   }
 
+  /**
+   * Asks the adapter when it can answer: a server-backed one connects as a
+   * requester who may not read `_config`, so reading the designation here
+   * would find none. See docs/spec/identity.md § Finding the roster.
+   */
+  async getStackRoster(): Promise<StackRecord | null> {
+    this.assertOpen();
+    if (this.adapter.getStackRoster) return this.adapter.getStackRoster();
+    const config = await this.get(SYSTEM_TYPES.CONFIG);
+    const rosterId = (config?.content as ConfigContent | undefined)?.rosterId;
+    return rosterId === undefined ? null : this.get(rosterId, { includeDeleted: true });
+  }
+
   get capabilities(): StackCapabilities {
     return this.adapter.capabilities;
   }
@@ -432,15 +452,16 @@ export class Stack implements StackClient {
   }
 
   /**
-   * verifyDelegationChain() but for what moves after a chain is read, time
-   * and revocation, which a held authority snapshot checks itself. A
-   * delegated session on a stack with no verifier is refused here, at the
-   * first operation, like any chain that can't be read.
+   * verifyDelegationChain() but for what moves after a chain is read —
+   * time, revocation and the stack's roster — which a held authority
+   * snapshot checks itself. A delegated session on a stack with no verifier
+   * is refused here, at the first operation, like any chain that can't be
+   * read.
    */
   private async readDelegationChain(
     chain: DeepReadonly<Uint8Array[]>,
     expect: { principalId: EntityId; subjectId?: EntityId },
-  ): Promise<VerifiedDelegation> {
+  ): Promise<VerifiedRecordDelegation> {
     this.assertOpen();
     if (!this.delegationVerifier) {
       throw new DelegationRefusedError('This stack was opened without `verifyDelegation`.');
@@ -450,6 +471,9 @@ export class Stack implements StackClient {
       verified = await this.delegationVerifier(chain);
     } catch (cause) {
       throw new DelegationRefusedError('The delegation chain does not validate.', { cause });
+    }
+    if (verified.kind !== 'record') {
+      throw new DelegationRefusedError('The delegation chain does not delegate record verbs.');
     }
     if (verified.principalId !== expect.principalId) {
       throw new DelegationRefusedError(
@@ -475,7 +499,7 @@ export class Stack implements StackClient {
   private scope(
     principalId: EntityId | null,
     subjectId: EntityId | null,
-    delegation: (() => Promise<VerifiedDelegation>) | null = null,
+    delegation: (() => Promise<VerifiedRecordDelegation>) | null = null,
   ): ScopedStack {
     this.assertOpen();
     const queryReadable = this.adapter.queryReadable?.bind(this.adapter);
