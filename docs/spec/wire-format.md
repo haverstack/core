@@ -193,6 +193,8 @@ Empty is not an encoding of anything — nor is a literal `null`. Absence is `40
 
 **A body that is not JSON is the same failure.** A non-empty body that will not parse means something other than this server answered with a success status — a proxy's error page, a captive portal's redirect. `APIAdapter` reports that as an `APIAdapterError` too, carrying the status and an excerpt of what arrived, so it stays inside the error hierarchy a caller catches rather than surfacing as a bare `SyntaxError` naming a parse offset.
 
+**So is a page whose `cursor` cannot be followed.** On every list `APIAdapter` reads to the end — versions, the journal, blobs and the governance log — `null` is the end, and any other `cursor` names a place further along. One that is missing, or that does not move the read on, is an `APIAdapterError` naming the endpoint: ending the read there would pass a prefix off as the whole list.
+
 ## Error responses
 
 | Status  | Meaning                  | When                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
@@ -237,6 +239,7 @@ A server built on core reaches this through the wire parsers in `@haverstack/cor
 | `POST /records/:id/migrate`                           | `parseMigrationBody()`          |
 | `POST /records/:id/associations` and `/permissions`   | `parseAssociationEditsBody()`   |
 | `GET /records/:id/journal`                            | `parseJournalParams()`          |
+| `GET /governance`                                     | `parseGovernanceLogParams()`    |
 | `GET /records/:id/versions`                           | `parseVersionsParams()`         |
 | `GET /records/:id/associations`                       | `parseAssociationParams()`      |
 | `GET /changes`                                        | `parseChangeParams()`           |
@@ -813,6 +816,62 @@ What [`getStackRoster()`](./identity.md#finding-the-roster) answers locally. Mem
 **`404` (code `not_found`) means there is no roster this requester can read.** A stack that designates none and a requester who cannot read the one designated get the same answer, and a server MUST NOT tell them apart in its status, code or message: the difference would confirm that a roster exists, and a message naming its ID would hand over the ID as well. `APIAdapter.getStackRoster()` reads it as `null`.
 
 A server built on `ScopedStack` answers from `ScopedStack.getStackRoster()`, which makes both decisions, and sends `404` for its `null`.
+
+## Governance log
+
+The wire encoding of [the governance log](./journal.md#the-governance-log): the changes made to who governs the stack, for the people on [its roster](./identity.md#the-stacks-own-roster). What counts as one, who sees which entries and their order are that section's; what follows is what this endpoint adds.
+
+```
+GET /governance               — the log, oldest first
+GET /governance?after=WzE3…   — entries after an earlier page's cursor
+GET /governance?limit=50      — at most 50 entries
+```
+
+```json
+{
+  "entries": [
+    {
+      "recordId": "1hk153x00001",
+      "entry": {
+        "seq": 2,
+        "at": "2026-08-13T12:00:00.000Z",
+        "kind": "changed",
+        "ops": ["associate"],
+        "version": 1,
+        "typeId": "_group@1",
+        "actor": { "subjectId": "did:key:z6Mk..." },
+        "associations": [
+          {
+            "op": "add",
+            "association": {
+              "kind": "relationship",
+              "label": "member",
+              "target": { "kind": "entity", "entityId": "did:key:z6Mk..." }
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "cursor": null
+}
+```
+
+Each `entry` is spelled as [the journal endpoint](#journal) spells one, and `recordId` names the Record whose journal holds it. **Entries are whole**: the authority elements the journal endpoint omits for a requester who may not reshare are served here.
+
+**`cursor` is the only end-of-log signal**, as on [the journal](#journal). A server MAY answer a page shorter than the `limit` asked for, or than the whole log when `limit` is absent, and never one longer than `limit`. `cursor` is what to send back as `after`, and is `null` once nothing follows; a page that carries one holds at least one entry. It is opaque: the entries come from several journals, so no `seq` could place one, and only the server that minted it reads it. `APIAdapter.getGovernanceLog()` follows it until it has `limit` entries or reaches the end.
+
+| Status  | Code          | When                                                                                                                                                |
+| ------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **400** | `bad_request` | A `limit` that is not a positive integer, or an `after` the server cannot decode. Decided before the two below, so it says nothing about the roster |
+| **403** | `permission`  | An app acting for someone else, whether or not there is a roster; or a requester who was never on the roster and can read it                        |
+| **404** | `not_found`   | No roster is designated; or the requester was never on it and cannot read it                                                                        |
+
+**The two `404`s are one answer.** A server MUST NOT tell them apart in its status, code or message, as on [`GET /roster`](#roster). With no roster designated the answer is never an empty log, which would say nothing had changed.
+
+**This endpoint is not optional**, for the reason [the journal's](#journal) is not: `StackClient` requires the method behind it.
+
+A server built on `ScopedStack` answers from `ScopedStack.getGovernanceLog()`, which makes each of these decisions. `parseGovernanceLogParams()` in `@haverstack/core/wire` decodes both params. Neither has a default: a server that caps its pages passes its own cap as the `limit` when none was asked for, and the `cursor` says that more follows.
 
 ## Change feed
 

@@ -8,6 +8,7 @@ import {
 } from '../src/errors.js';
 import { MemoryAdapter } from '../src/testing.js';
 import type { StackClient } from '../src/stack/client.js';
+import type { StackAdapter } from '../src/adapter/index.js';
 import type {
   AuthorityAssociation,
   DataAssociation,
@@ -412,4 +413,15 @@ describe('the window', () => {
       await expect(client.getGovernanceLog(query)).rejects.toThrow(StackBadRequestError);
     }
   });
+});
+
+test('an adapter that answers for its server is asked instead, with its own cursor', async () => {
+  const page = { entries: [], cursor: null };
+  const getGovernanceLog = vi.fn(async () => page);
+  (adapter as StackAdapter).getGovernanceLog = getGovernanceLog;
+  const query = { after: 'a cursor core never minted', limit: 2 };
+  expect(await stack.getGovernanceLog(query)).toBe(page);
+  expect(getGovernanceLog).toHaveBeenCalledWith(query);
+  await expect(stack.getGovernanceLog({ limit: 0 })).rejects.toThrow(StackBadRequestError);
+  expect(getGovernanceLog).toHaveBeenCalledTimes(1);
 });

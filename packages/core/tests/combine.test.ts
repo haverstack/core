@@ -333,6 +333,18 @@ describe('combineAdapters', () => {
       expect(await withIt.getStackRoster!()).toBeNull();
     });
 
+    test('getGovernanceLog is present exactly when the record adapter implements it', async () => {
+      const blob = makeBlobAdapter();
+      const without = combineAdapters({ record: makeRecordAdapter(), blob });
+      expect(without.getGovernanceLog).toBeUndefined();
+      const page = { entries: [], cursor: null };
+      const withIt = combineAdapters({
+        record: makeRecordAdapter({ getGovernanceLog: async () => page }),
+        blob,
+      });
+      expect(await withIt.getGovernanceLog!()).toBe(page);
+    });
+
     test('subscribeChanges is present when the record adapter implements it', async () => {
       let received: SubscribeOptions | undefined;
       const stop = () => {};

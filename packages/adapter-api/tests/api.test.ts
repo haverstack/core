@@ -1450,6 +1450,7 @@ describe('a read answering 200 with an empty body', () => {
     ],
     ['listTypes', (a: APIAdapter) => a.listTypes(), 'GET /types'],
     ['getStackRoster', (a: APIAdapter) => a.getStackRoster(), 'GET /roster'],
+    ['getGovernanceLog', (a: APIAdapter) => a.getGovernanceLog(), 'GET /governance'],
   ] as const)('%s reports it as a wire-format failure', async (_name, call, endpoint) => {
     const adapter = await openAdapter();
     mockFetch.mockResolvedValueOnce(emptyOk());
@@ -1650,32 +1651,28 @@ describe('getJournal', () => {
     expect(log.map((e) => e.seq)).toEqual([1, 2]);
   });
 
-  test('stops on an empty page rather than spinning on a cursor that never advances', async () => {
+  test('reports a cursor that never advances, even on empty pages', async () => {
     const adapter = await openAdapter();
-    mockFetch.mockResolvedValue(jsonResponse({ entries: [], cursor: 9 }));
+    mockFetch.mockImplementation(async () => jsonResponse({ entries: [], cursor: 9 }));
 
-    await expect(adapter.getJournal('1hk153x00001')).resolves.toEqual([]);
-    expect(mockFetch.mock.calls.filter(([u]) => String(u).includes('/journal'))).toHaveLength(1);
+    await expect(adapter.getJournal('1hk153x00001')).rejects.toThrow(APIAdapterError);
+    expect(mockFetch.mock.calls.filter(([u]) => String(u).includes('/journal'))).toHaveLength(2);
   });
 
-  test('stops on a page carrying no cursor at all', async () => {
+  test('reports a page carrying no cursor at all', async () => {
     const adapter = await openAdapter();
     mockFetch.mockResolvedValue(jsonResponse({ entries: [entry(1)] }));
 
-    const log = await adapter.getJournal('1hk153x00001');
-
-    expect(log.map((e) => e.seq)).toEqual([1]);
+    await expect(adapter.getJournal('1hk153x00001')).rejects.toThrow(APIAdapterError);
     expect(mockFetch.mock.calls.filter(([u]) => String(u).includes('/journal'))).toHaveLength(1);
   });
 
-  test('stops on a cursor that does not pass the window already asked for', async () => {
+  test('reports a cursor that does not pass the window already asked for', async () => {
     const adapter = await openAdapter();
     mockFetch.mockResolvedValueOnce(jsonResponse({ entries: [entry(1), entry(2)], cursor: 2 }));
     mockFetch.mockResolvedValue(jsonResponse({ entries: [entry(3)], cursor: 2 }));
 
-    const log = await adapter.getJournal('1hk153x00001');
-
-    expect(log.map((e) => e.seq)).toEqual([1, 2, 3]);
+    await expect(adapter.getJournal('1hk153x00001')).rejects.toThrow(APIAdapterError);
     expect(mockFetch.mock.calls.filter(([u]) => String(u).includes('/journal'))).toHaveLength(2);
   });
 

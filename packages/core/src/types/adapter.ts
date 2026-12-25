@@ -12,7 +12,13 @@ import type {
 import type { StackCapabilities } from './capabilities.js';
 import type { RecordChange, Unsubscribe, SubscribeOptions } from './events.js';
 import type { RecordId, TypeId, BaseId, FileId, AppId, EntityId, Actor } from './ids.js';
-import type { JournalEntryInput, RecordJournalEntry, JournalQuery } from './journal.js';
+import type {
+  GovernanceLogPage,
+  GovernanceLogQuery,
+  JournalEntryInput,
+  RecordJournalEntry,
+  JournalQuery,
+} from './journal.js';
 import type { StackQuery, QuerySort, QueryResult } from './query.js';
 import type { StackRecord, RecordVersion, VersionsQuery } from './records.js';
 import type { StackType } from './schema.js';
@@ -340,6 +346,15 @@ export interface StackRecordAdapter {
   getStackRoster?(): Promise<StackRecord | null>;
 
   /**
+   * The governance log, as the server behind this adapter answers it.
+   * Optional, and absent on every local adapter: Stack builds it from
+   * journals itself, which a server may withhold from its client. `after`
+   * is the server's own cursor, so judging it is the server's too.
+   * See docs/spec/journal.md § The governance log.
+   */
+  getGovernanceLog?(query?: DeepReadonly<GovernanceLogQuery>): Promise<GovernanceLogPage>;
+
+  /**
    * Relay changes that originated elsewhere — the inverse direction from
    * `Stack`, which emits every change made through it. Optional, and
    * absent on every local adapter: exactly one process owns a stack's
@@ -450,6 +465,7 @@ export type StoreReadMember =
   | 'queryRecords'
   | 'queryReadable'
   | 'getStackRoster'
+  | 'getGovernanceLog'
   | 'getVersions'
   | 'getVersion'
   | 'getJournal'
