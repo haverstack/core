@@ -32,8 +32,12 @@ export const assertSeed = (seed: Uint8Array): void => {
 export const keypairFromSeed = async (seed: Uint8Array): Promise<DidKeypair> => {
   assertSeed(seed);
   const pkcs8 = Uint8Array.from([...PKCS8_HEADER, ...seed]);
-  const privateKey = await crypto.subtle.importKey('pkcs8', pkcs8, 'Ed25519', true, ['sign']);
-  pkcs8.fill(0);
+  let privateKey: CryptoKey;
+  try {
+    privateKey = await crypto.subtle.importKey('pkcs8', pkcs8, 'Ed25519', true, ['sign']);
+  } finally {
+    pkcs8.fill(0);
+  }
   // Web Crypto derives a public key only as the `x` of an exported private one.
   const { kty, crv, x } = await exportDidPrivateKeyJwk(privateKey);
   const publicKey = await crypto.subtle.importKey('jwk', { kty, crv, x }, 'Ed25519', true, [

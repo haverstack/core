@@ -49,6 +49,18 @@ describe('official SLIP-39 test vectors', () => {
       expect(Buffer.from(combine(phrases, 'TREZOR')).toString('hex')).toBe(secret);
     }
   });
+
+  test.each<[description: string, code: RecoveryErrorCode]>([
+    ['21. Mnemonic with invalid checksum (256 bits)', 'invalid-phrase'],
+    ['22. Mnemonic with invalid padding (256 bits)', 'invalid-phrase'],
+    ['24. Basic sharing 2-of-3 (256 bits)', 'too-few-shares'],
+    ['25. Mnemonics with different identifiers (256 bits)', 'mixed-shares'],
+    ['32. Mnemonics giving an invalid digest (256 bits)', 'mixed-shares'],
+    ['33. Insufficient number of groups (256 bits, case 1)', 'too-few-shares'],
+  ])('%s is refused as %s', async (description, code) => {
+    const [, phrases] = vectors.find(([name]) => name === description)!;
+    expect(await refusal(() => combine(phrases, 'TREZOR'))).toBe(code);
+  });
 });
 
 describe('round trip', () => {

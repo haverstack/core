@@ -34,6 +34,10 @@ const shares = toRecoveryPhrases(seed, { threshold: 3, shares: 5 });
 
 Write `successor.did` beside the words. It isn't secret, and it is how a rebuilt key is recognized.
 
+**The words alone don't make `successor` a successor.** The identity must also sign a commitment naming it, with `issueSuccessorCommitment()` from [`@haverstack/ucan`](../ucan/README.md), while it still has its key. Keep a copy of the commitment with the kit and with each share: it isn't secret, and a succession can't be proven without it.
+
+**Neither the kit nor the shares restore the identity.** The successor key can only name a new DID, which is [a different identity](../../docs/spec/identity.md#deferred-key-rotation): no stack moves a card, grant or roster entry to it. To get the same identity back, write its own key down too, as a separate 1-of-1 phrase kept offline.
+
 Each call is a new split, and phrases from two splits never combine, so replacing one lost share means handing out a new set. The old set still rebuilds the key for whoever holds enough of it. SLIP-39 allows up to 16 shares, and a threshold of 1 only with one share.
 
 ## Rebuilding it
@@ -78,6 +82,6 @@ SLIP-39 is marked **Final** in [the slips repository](https://github.com/satoshi
 - **It is maintained**, with releases through late 2026. [`slip39`](https://www.npmjs.com/package/slip39) also passes every vector but was last released in June 2024 and reports errors only as text. [`slip39-ts`](https://www.npmjs.com/package/slip39-ts) was last released in October 2024 and its source repository is no longer public.
 - **It has no dependencies**, and reports each refusal as a stable code, which `RecoveryError` is built from.
 
-It is young, has one npm maintainer and has had no published audit that we know of. So its version is pinned exactly, and an upgrade is a deliberate change that should be read before it is taken. The vectors cover rebuilding only, so its splitting code (randomness, digest, interpolation) was read against the spec for the pinned version. One file, `src/slip39.ts`, names it.
+It is young, has one npm maintainer and has had no published audit that we know of. So its version is pinned exactly, and an upgrade is a deliberate change that should be read before it is taken. The vectors cover rebuilding only, so its splitting code (randomness, digest, interpolation) was read against the spec for the pinned version. That reading was not a cryptographer's, and a review by one would be worth having. One file, `src/slip39.ts`, names it.
 
 `tests/slip39-vectors.json` is `vectors.json` from [python-shamir-mnemonic](https://github.com/trezor/python-shamir-mnemonic) (MIT, SatoshiLabs), where the SLIP-39 spec keeps its vectors.

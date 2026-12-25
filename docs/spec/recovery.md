@@ -26,6 +26,8 @@ Core reads and writes none of this, since [key custody is not its job](./identit
 
 **A 1-of-1 phrase is the key.** Whoever reads it holds the key, as does any group holding `k` shares.
 
+**Only the offline identity key's phrase restores the same identity.** A succession [rotates nothing](./identity.md#deferred-key-rotation): the new DID is a different identity, and no stack moves a card, grant or roster entry to it. The kit and the shares let the old identity say who follows it, and each stack still has to add the new DID itself.
+
 ## Rebuilding a key
 
 1. Combine exactly `k` phrases from one set with any SLIP-39 implementation and an empty passphrase. Phrases from two splits never combine, even of the same key.
