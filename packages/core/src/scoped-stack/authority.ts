@@ -171,7 +171,7 @@ export class ScopeAuthority {
    * itself, and the owner as principal is the owner's own software.
    * See docs/spec/access-control.md § Delegation: principal and subject.
    */
-  private get principalUnbounded(): boolean {
+  get principalUnbounded(): boolean {
     return !this.delegated || this.principalId === this.stack.ownerEntityId;
   }
 

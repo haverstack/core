@@ -65,6 +65,8 @@ import type {
   EntityContent,
   EntityId,
   FileId,
+  GovernanceLogPage,
+  GovernanceLogQuery,
   GrantContent,
   IfVersionOptions,
   InstallContent,
@@ -126,6 +128,12 @@ import {
   assertDataAssociations,
   validateAssociations,
 } from '../associations/validation.js';
+import {
+  assertValidGovernanceLogQuery,
+  loadGovernanceLog,
+  noRosterRefusal,
+  pageOf,
+} from './governance-log.js';
 import { applyAssociationEdits, associationDelta } from '../associations/identity.js';
 import { validateGrantActions, validateGrantee, validateGrantBaseId } from '../grants.js';
 import type { GrantQuery } from '../grants.js';
@@ -1345,6 +1353,18 @@ export class Stack implements StackClient {
     assertValidJournalQuery(query);
     await this.checkHistoryFamily(id, opts);
     return this.adapter.getJournal(id, query);
+  }
+
+  /**
+   * The governance log whole, ungated.
+   * See docs/spec/journal.md § The governance log.
+   */
+  async getGovernanceLog(query: DeepReadonly<GovernanceLogQuery> = {}): Promise<GovernanceLogPage> {
+    this.assertOpen();
+    assertValidGovernanceLogQuery(query);
+    const roster = await this.getStackRoster();
+    if (!roster) throw noRosterRefusal();
+    return pageOf(await loadGovernanceLog(this, roster.id), query);
   }
 
   async getVersion(

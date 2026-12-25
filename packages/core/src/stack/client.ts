@@ -19,6 +19,8 @@ import type {
   DelegationVerifier,
   EntityId,
   FileId,
+  GovernanceLogPage,
+  GovernanceLogQuery,
   IfVersionOptions,
   JournalQuery,
   PutAttachmentOptions,
@@ -320,6 +322,14 @@ export interface StackClient {
    * changed". See docs/spec/journal.md § Reading it.
    */
   getJournal(id: RecordId, query?: DeepReadonly<JournalQuery>): Promise<RecordJournalEntry[]>;
+  /**
+   * The changes made to who governs this stack, oldest first: its roster's
+   * journal, the grants naming that roster, and each change of designation.
+   * A member sees the entries from while they were one. Throws
+   * StackNotFoundError when no roster is designated.
+   * See docs/spec/journal.md § The governance log.
+   */
+  getGovernanceLog(query?: DeepReadonly<GovernanceLogQuery>): Promise<GovernanceLogPage>;
   /**
    * Commit a per-record migration: `typeId` and `content` together,
    * validated against `toTypeId`'s schema — the only way a record's typeId

@@ -110,11 +110,56 @@ A purged record's id is therefore a pointer to nothing, wherever it survives —
 
 **The authority half is the resharer's.** Passing that gate buys a record's content history, which is not a route to its sharing graph: an entry's `reshare` op is served to everyone who passes, and the elements beneath it — the grantees a write added, re-pointed or removed — only to a requester who [may reshare the record](./access-control.md#the-write-bit-a-recoverability-trust-model). A write-holder who is neither owner nor creator therefore learns _that_ the ACL moved and not who it moved to, which is exactly what they can learn from the [feed](./events.md#the-event-shape). Asked of both identities, so a [delegated](./access-control.md#delegation-principal-and-subject) principal is no route to it either.
 
+[The governance log](#the-governance-log) is the one read that crosses this gate, and it shows members whole entries.
+
 The projection drops elements from an entry, never the entry: `seq` stays [dense](#ordering) for every reader, and an entry naming both halves still reports the data half in full. A reader who cannot see an authority element cannot [invert](#the-inverse) it either — but `editAccess()` would refuse them that write anyway, so the walk loses nothing it could have performed.
 
 **Every adapter implements `getJournal()` — it is not an optional method.** An adapter with no journal to read refuses the call; it does not decline to have it. "Nothing changed" and "this stack does not remember" are not the same answer, and a caller reconstructing an association's history cannot tell them apart, so an empty log has to mean the first unconditionally. That is what makes [the wire endpoint](./wire-format.md#journal) mandatory rather than a capability a server advertises: the alternative spelling available to a server with no journal is an empty log, which is the one answer it must not give. A subscription is refused against a server advertising no feed because [a feed is a live connection](./change-feed.md#advertising-it) a client can be told up front it will not get; a log is a question with a wrong answer, so the endpoint is required of everyone instead.
 
 **Reading it over the wire is paged; reading it locally is not.** A server may answer a page shorter than the `limit` asked for, and says so with a cursor — necessary, since omitting `limit` asks for an unbounded read. `APIAdapter.getJournal()` follows that cursor to the end, so the contract above holds identically whatever page size a server picks, and no caller has to know which adapter it is on. See [Wire format § Journal](./wire-format.md#journal).
+
+## The governance log
+
+**Members can read the governance changes made while they were members.** Roster changes and grants are power exercised over the people on [the stack's own roster](./identity.md#the-stacks-own-roster), and the [mutate-surface gate](#reading-it) keeps the journals recording them from those people. Opening those journals to readers would turn read access today into access to the past, and a view the admins curate would let the people making the changes choose what the people affected see. So one read crosses the gate, with contents fixed by rule:
+
+- `stack.getGovernanceLog({ after?, limit? })` — a page of `{ recordId, entry }`, each `entry` a `RecordJournalEntry` exactly as `recordId`'s journal holds it.
+
+**It is a view over journal entries, not a store.** It reads the journals of the Records below and writes nothing. Each entry landed [in the same atomic write](#atomicity) as its change and no `Stack` verb edits one, so an admin can neither make a governance change without its entry nor alter the entry afterwards.
+
+**It never records reads.** Only writes append entries, so who read what, this log included, appears nowhere in it.
+
+### What counts as a governance change
+
+- **Every write to the designated roster**, the `_group` Record `_config.rosterId` names: its `member` and `admin` associations and any others, its content, its permissions, its parent, its listing, and its delete and undelete. That is its whole journal, from before it was designated too. A delete or undelete can only date from such a time, since [a designated roster cannot be deleted](./identity.md#the-stacks-own-roster).
+- **Every write to a `_grant` whose grantee is the roster**, `{ kind: 'group', groupId: rosterId }` at either role, whether the grant is live, unlisted or soft-deleted. The grantee is read from the content the write found or left, so a grant edited to name someone else keeps the entries from while it named the roster, the edit included, and adds none after.
+- **Every change to `_config.rosterId`.** Other writes to `_config` are not governance changes.
+
+Writes to other `_group` Records, and to grants naming anyone else, are not in it.
+
+### Who sees which entries
+
+**A member sees the entries from while they were a member.** A membership period runs while the reader's DID holds a `member` or `admin` association with an `entity` target on the designated roster, worked out from the roster's own journal, and the reader sees every entry that falls within one of theirs. The entry that adds them and the entry that removes them are both included. So nobody who joins sees what happened to people who had already left, and someone removed keeps the record of their own time but gets nothing after it.
+
+- **The roster's own entries are placed by `seq`**, which orders them exactly. Entries on other Records are placed by `at`, both ends of the period included: `seq` orders nothing across Records.
+- **A change of role is not a gap**, and neither is a soft delete of the roster. Deleting a Group [withdraws what it conveys](./identity.md#deleting-a-group-withdraws-it), but its associations stay, so changes made while it stood deleted are not hidden from its members.
+- **Entries are whole, authority elements included.** Who was given access _is_ the governance change. This is a deliberate exception to [the rule that the authority half is the resharer's](#reading-it), and it holds only within this log: `getJournal()` on the same Record still refuses a member.
+- **The owner acting alone sees every entry**, as an unscoped `Stack` does.
+
+**It is asked of both identities.** Roster membership [never counts on the principal's side](./access-control.md#who-a-grant-reaches), so an app acting for a member, or for the owner, is refused with `StackPermissionError`, whether or not there is a roster. The owner's own software acting for a member sees what that member sees.
+
+**With no roster designated the call is refused with `StackNotFoundError`**: there is no governance log, and an empty answer would say nothing had changed. Someone who was never on the roster gets that same refusal unless they can read the roster, and then gets `StackPermissionError`, by the [disclosure rule](./disclosure.md#which-refusal-a-record-answers-with).
+
+**A server-backed `Stack` builds it from what its session may read.** Those reads include `_config`'s journal, so over `APIAdapter` a session other than the owner acting alone is refused rather than handed part of the log.
+
+### Order and paging
+
+Entries come oldest first by `at`, ties broken by `recordId` and then `seq`. A page is `{ entries, cursor }`: `cursor` is opaque, `after` takes it to resume past the last entry of that page, and it is `null` when nothing follows. `limit` is a positive integer or absent, and omitting it reads to the end, as on [`getJournal()`](#reading-it). A bad `limit`, or an `after` no page returned, is refused with `StackBadRequestError`.
+
+### What it does not audit
+
+**The log audits admins acting through `Stack`, not the key holder or the host.** Anyone with [full-trust access](./access-control.md#the-write-bit-a-recoverability-trust-model) — the unscoped `Stack`, the adapter, the database file — can purge or rewrite what it reads. Purging a roster or a grant [destroys its entries](#a-purge-destroys-the-journal) with it, and the log does not say that it did.
+
+Tamper evidence is a possible follow-up, and nothing here provides it: hash-chaining the log and having each member store the latest hash, for example, would let members detect a rewrite.
 
 ## Why this is not more duplication
 

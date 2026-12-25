@@ -45,6 +45,8 @@ import type {
   DeepReadonly,
   EntityId,
   FileId,
+  GovernanceLogPage,
+  GovernanceLogQuery,
   IfVersionOptions,
   JournalQuery,
   PutAttachmentOptions,
@@ -86,6 +88,13 @@ import type { ExpectationOptions } from '../stack/expectation.js';
 import { WRITE_GATE } from '../stack/write-gate.js';
 import { assertAttachmentSize } from '../stack/limits.js';
 import { validateIdTimestampSkew, validateRecordId } from '../stack/record-id.js';
+import {
+  assertValidGovernanceLogQuery,
+  loadGovernanceLog,
+  membershipOf,
+  noRosterRefusal,
+  pageOf,
+} from '../stack/governance-log.js';
 import { findAppCardByDid, lookupEntityByDid } from '../stack/reads.js';
 import { presentDeleted, withoutAuthorityChanges } from '../record-changes.js';
 import type { ContentOf, TypeHandle } from '../type-handle.js';
@@ -921,6 +930,40 @@ export class ScopedStack implements StackClient {
     return (await this.#authority.canReshare(record, snapshot))
       ? entries
       : entries.map(withoutAuthorityChanges);
+  }
+
+  /**
+   * Asked of both identities: the principal must be the subject or the
+   * owner, since a roster entry never counts on its side, and the subject
+   * sees what its own membership covers. Someone who was never a member is
+   * told there is a roster only if they can read it.
+   * See docs/spec/journal.md § Who sees which entries.
+   */
+  async getGovernanceLog(query: DeepReadonly<GovernanceLogQuery> = {}): Promise<GovernanceLogPage> {
+    const snapshot = await this.#begin();
+    assertValidGovernanceLogQuery(query);
+    const { principalUnbounded, subjectId } = this.#authority;
+    if (!principalUnbounded) {
+      throw new StackPermissionError(
+        'The governance log is read by a member acting as itself, never by an app acting for one',
+      );
+    }
+    if (subjectId === this.stack.ownerEntityId) return this.stack.getGovernanceLog(query);
+
+    const roster = await this.stack.getStackRoster();
+    if (!roster) throw noRosterRefusal();
+    const covers =
+      subjectId === null
+        ? null
+        : membershipOf(subjectId, roster, await this.stack.getJournal(roster.id));
+    if (!covers) {
+      throw (await this.#authority.canRead(roster, snapshot))
+        ? new StackPermissionError(
+            "Only a member of the stack's roster can read its governance log",
+          )
+        : noRosterRefusal();
+    }
+    return pageOf((await loadGovernanceLog(this.stack, roster.id)).filter(covers), query);
   }
 
   /** See getVersions() — the same mutate-surface gate. */
