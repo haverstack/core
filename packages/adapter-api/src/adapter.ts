@@ -125,6 +125,7 @@ import {
   parseJsonBody,
   requireRecordBody,
   requireBody,
+  unusableCursorError,
   successBody,
   requireNullableBody,
 } from './transport.js';
@@ -217,7 +218,7 @@ const isFatalFeedError = (err: unknown): boolean => {
 type PagedRead<C extends number | string, W extends { cursor: C | null }, R, T> = {
   cursorParam: string;
   cursor: C | undefined;
-  /** Whether a body's cursor is one this endpoint names; anything else ends the read. */
+  /** Whether a body's cursor is one this endpoint names. */
   isCursor: (cursor: unknown) => cursor is C;
   limit: number | undefined;
   items: (body: W) => R[];
@@ -742,8 +743,10 @@ export class APIAdapter implements StackAdapter {
    * server's own page cap takes. A server may answer a page shorter than
    * the `limit` asked for, and a caller reconstructing a full history would
    * silently get a prefix if this returned the first page. `cursor` is the
-   * only end-of-log signal, exactly as it is on a query. The one returned
-   * is where the last page read left off: null at the end of the log.
+   * only end-of-log signal, exactly as it is on a query: null ends the read,
+   * and any other has to move it on, or the server is reported rather than a
+   * prefix passed off as the whole. The one returned is where the last page
+   * read left off. See docs/spec/wire-format.md § Success responses.
    */
   private async readPages<C extends number | string, W extends { cursor: C | null }, R, T>(
     path: string,
@@ -753,25 +756,21 @@ export class APIAdapter implements StackAdapter {
     const out: T[] = [];
     let cursor = opts.cursor;
     for (;;) {
-      // Asks only for what is still outstanding, so a server honoring the
-      // limit exactly answers a bounded read in one request.
-      const remaining = limit === undefined ? undefined : limit - out.length;
-      if (remaining !== undefined && remaining <= 0) return { items: out, cursor: cursor ?? null };
       const params = new URLSearchParams();
       if (cursor !== undefined) params.set(cursorParam, String(cursor));
-      if (remaining !== undefined) params.set('limit', String(remaining));
+      // Asks only for what is still outstanding, so a server honoring the
+      // limit exactly answers a bounded read in one request.
+      if (limit !== undefined) params.set('limit', String(limit - out.length));
       const body = await this.requestBody<W>('GET', withParams(path, params));
-      const page = items(body);
       // Appended one at a time rather than spread: a spread is an argument
       // list, and a page may arrive without a ceiling.
-      for (const raw of page) out.push(parse(raw));
-      if (page.length === 0) return { items: out, cursor: null };
-      // A server that omits a cursor, repeats one, or mints one
-      // unconditionally ends the read here rather than spinning on it.
+      for (const raw of items(body)) out.push(parse(raw));
+      if (body.cursor === null) return { items: out, cursor: null };
       if (!isCursor(body.cursor) || (cursor !== undefined && !advances(body.cursor, cursor))) {
-        return { items: out, cursor: null };
+        throw unusableCursorError(`GET ${path}`, body.cursor);
       }
       cursor = body.cursor;
+      if (limit !== undefined && out.length >= limit) return { items: out, cursor };
     }
   }
 

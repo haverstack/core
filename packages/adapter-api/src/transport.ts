@@ -161,6 +161,16 @@ const emptyBodyError = (endpoint: string): APIAdapterError =>
   );
 
 /**
+ * A page whose cursor neither ends the list nor moves the read on.
+ * See docs/spec/wire-format.md § Success responses.
+ */
+export const unusableCursorError = (endpoint: string, cursor: unknown): APIAdapterError =>
+  new APIAdapterError(
+    `${endpoint} answered with a cursor that cannot be followed: ${JSON.stringify(cursor)}. ` +
+      'A cursor is null at the end of the list, and otherwise names a place further along it.',
+  );
+
+/**
  * The body a read with no "absent" case is owed, reported rather than
  * dereferenced when it is missing.
  * See docs/spec/wire-format.md § Success responses.

@@ -196,4 +196,19 @@ export const getGovernanceLogFixtures: ConformanceFixture<
       },
     },
   },
+  {
+    name: 'get-governance-log-limit-zero',
+    description:
+      'A limit that is not a positive integer is 400 / code "bad_request", never an empty page: ' +
+      'its null cursor would say the log had ended.',
+    method: 'GET',
+    path: '/governance?limit=0',
+    responseStatus: 400,
+    responseBody: {
+      error: {
+        code: 'bad_request',
+        message: 'Invalid governance log limit 0: expected a positive integer.',
+      },
+    },
+  },
 ];

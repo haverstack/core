@@ -9,8 +9,6 @@
  */
 
 import type {
-  GovernanceLogEntry,
-  RecordJournalEntry,
   Actor,
   ChangeActor,
   StackRecord,
@@ -18,6 +16,8 @@ import type {
   TypeSchema,
   RecordVersion,
   RecordChange,
+  RecordJournalEntry,
+  GovernanceLogEntry,
 } from '@haverstack/core';
 import type {
   WireActor,
@@ -26,8 +26,8 @@ import type {
   WireType,
   WireVersion,
   WireRecordChange,
-  WireGovernanceLogEntry,
   WireJournalEntry,
+  WireGovernanceLogEntry,
   WireBlobInfo,
 } from '@haverstack/wire-types';
 import type { BlobInfo } from '@haverstack/core/adapter';

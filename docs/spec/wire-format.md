@@ -193,6 +193,8 @@ Empty is not an encoding of anything — nor is a literal `null`. Absence is `40
 
 **A body that is not JSON is the same failure.** A non-empty body that will not parse means something other than this server answered with a success status — a proxy's error page, a captive portal's redirect. `APIAdapter` reports that as an `APIAdapterError` too, carrying the status and an excerpt of what arrived, so it stays inside the error hierarchy a caller catches rather than surfacing as a bare `SyntaxError` naming a parse offset.
 
+**So is a page whose `cursor` cannot be followed.** On every list `APIAdapter` reads to the end — versions, the journal, blobs and the governance log — `null` is the end, and any other `cursor` names a place further along. One that is missing, or that does not move the read on, is an `APIAdapterError` naming the endpoint: ending the read there would pass a prefix off as the whole list.
+
 ## Error responses
 
 | Status  | Meaning                  | When                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |

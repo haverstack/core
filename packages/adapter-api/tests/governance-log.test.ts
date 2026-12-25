@@ -21,7 +21,7 @@ import {
   serializeGovernanceLogEntry,
   serializeType,
 } from '@haverstack/wire-types';
-import { APIAdapter } from '../src/index.js';
+import { APIAdapter, APIAdapterError } from '../src/index.js';
 import {
   BASE_URL,
   DISCOVERY,
@@ -187,10 +187,10 @@ describe('APIAdapter.getGovernanceLog()', () => {
     ]);
   });
 
-  test('stops on a cursor that does not move', async () => {
+  test('reports a cursor that does not move, rather than pass a prefix off as the log', async () => {
     const adapter = await openAdapter();
     mockFetch.mockImplementation(async () => jsonResponse({ entries: [logged(1)], cursor: 'x' }));
-    expect((await adapter.getGovernanceLog()).cursor).toBeNull();
+    await expect(adapter.getGovernanceLog()).rejects.toThrow(APIAdapterError);
     expect(requests()).toHaveLength(2);
   });
 
