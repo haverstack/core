@@ -9,6 +9,7 @@ import {
 import { immutableFieldsOf } from '../src/stack/field-rules.js';
 import { MemoryAdapter } from '../src/testing.js';
 import { SYSTEM_TYPES } from '../src/types/index.js';
+import type { StackAdapter } from '../src/types/adapter.js';
 import type { AuthorityAssociation, DataAssociation } from '../src/types/index.js';
 
 // `_config.rosterId` names the stack's own roster.
@@ -22,6 +23,7 @@ const NOTE = 'com.example.test/note@1';
 const CONFIG = '_config';
 const MISSING_ID = '1hk153xffffz';
 
+let adapter: MemoryAdapter;
 let stack: Stack;
 
 const admin = (entityId: string): DataAssociation => ({
@@ -37,7 +39,8 @@ const designate = (rosterId: string | null) => stack.patchContent(CONFIG, { rost
 const configContent = async () => (await stack.get(CONFIG))!.content;
 
 beforeEach(async () => {
-  stack = await Stack.open(await MemoryAdapter.open({ ownerEntityId: OWNER }));
+  adapter = await MemoryAdapter.open({ ownerEntityId: OWNER });
+  stack = await Stack.open(adapter);
   await stack.defineType({ id: NOTE, name: 'Note', schema: { text: { kind: 'text' } } });
 });
 
@@ -250,4 +253,103 @@ test('designation changes nothing about who manages the roster', async () => {
   );
   await stack.asEntity(ADMIN).editAssociations(rosterId, edits);
   expect((await stack.get(rosterId))!.associations).toContainEqual(admin(STRANGER));
+});
+
+// See docs/spec/identity.md § Finding the roster.
+describe('getStackRoster()', () => {
+  const MEMBER = 'did:key:member';
+
+  /** A designated roster holding MEMBER, readable by its own members. */
+  const designateReadable = async (): Promise<string> => {
+    const id = await makeGroup();
+    await stack.editAssociations(id, [
+      {
+        op: 'add',
+        association: {
+          kind: 'relationship',
+          label: 'member',
+          target: { kind: 'entity', entityId: MEMBER },
+        },
+      },
+    ]);
+    await stack.setAccess(id, [
+      {
+        kind: 'permission',
+        label: 'read',
+        grantee: { kind: 'group', groupId: id, role: 'member' },
+      },
+    ]);
+    await designate(id);
+    return id;
+  };
+
+  test('returns the designated _group, not another one', async () => {
+    await makeGroup('Friends');
+    const id = await makeGroup();
+    await designate(id);
+    const roster = await stack.getStackRoster();
+    expect(roster!.id).toBe(id);
+    expect(roster).toEqual(await stack.get(id));
+  });
+
+  test('is null while no roster is designated, whatever groups the stack holds', async () => {
+    const id = await makeGroup();
+    expect(await stack.getStackRoster()).toBeNull();
+    await designate(id);
+    await designate(null);
+    expect(await stack.getStackRoster()).toBeNull();
+  });
+
+  test('a member of a roster its members may read gets it as get() answers', async () => {
+    const id = await designateReadable();
+    const view = stack.asEntity(MEMBER);
+    const roster = await view.getStackRoster();
+    expect(roster!.id).toBe(id);
+    expect(roster).toEqual(await view.get(id));
+    expect(await view.get(CONFIG)).toBeNull();
+  });
+
+  test('a requester who cannot read it gets null, as for no roster', async () => {
+    for (const entity of [STRANGER, null]) {
+      expect(await stack.asEntity(entity).getStackRoster()).toBeNull();
+    }
+    await designateReadable();
+    for (const entity of [STRANGER, null]) {
+      expect(await stack.asEntity(entity).getStackRoster()).toBeNull();
+    }
+  });
+
+  test('designation alone gives a member no read', async () => {
+    const id = await designateReadable();
+    await stack.setAccess(id, []);
+    expect(await stack.asEntity(MEMBER).getStackRoster()).toBeNull();
+  });
+
+  // Only a direct adapter write soft-deletes a designated roster.
+  test('a soft-deleted roster is presented as get() presents a tombstone', async () => {
+    const id = await designateReadable();
+    await stack.setAccess(id, [{ kind: 'anyone', label: 'read' }]);
+    await adapter.deleteRecord(id);
+
+    const opts = { includeDeleted: true };
+    const view = stack.asEntity(MEMBER);
+    const tombstone = await view.getStackRoster();
+    expect(tombstone).toEqual(await view.get(id, opts));
+    expect(tombstone!.deletedAt).toBeInstanceOf(Date);
+    expect(tombstone!.content).toEqual({});
+    expect(tombstone!.associations).toBeUndefined();
+
+    for (const whole of [stack, stack.asEntity(OWNER)]) {
+      const roster = await whole.getStackRoster();
+      expect(roster).toEqual(await whole.get(id, opts));
+      expect(roster!.content).toEqual({ name: 'Members' });
+    }
+  });
+
+  test('an adapter that answers for its server is asked instead of _config', async () => {
+    const roster = (await stack.get(await makeGroup()))!;
+    adapter.getRecord = async () => null;
+    (adapter as StackAdapter).getStackRoster = async () => roster;
+    expect(await stack.getStackRoster()).toBe(roster);
+  });
 });

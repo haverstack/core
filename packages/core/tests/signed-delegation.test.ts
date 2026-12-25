@@ -417,6 +417,7 @@ test('every scoped verb refuses a delegation that no longer holds', async () => 
     ['get', () => view.get(note)],
     ['getEntityByDid', () => view.getEntityByDid(OWNER)],
     ['getOwnerEntity', () => view.getOwnerEntity()],
+    ['getStackRoster', () => view.getStackRoster()],
     ['query', () => view.query({})],
     ['patchContent', () => view.patchContent(note, { text: 'z' })],
     ['setParent', () => view.setParent(note, null)],

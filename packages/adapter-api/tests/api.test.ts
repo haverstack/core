@@ -1449,6 +1449,7 @@ describe('a read answering 200 with an empty body', () => {
       'GET /types/com.example%2Fnote%401',
     ],
     ['listTypes', (a: APIAdapter) => a.listTypes(), 'GET /types'],
+    ['getStackRoster', (a: APIAdapter) => a.getStackRoster(), 'GET /roster'],
   ] as const)('%s reports it as a wire-format failure', async (_name, call, endpoint) => {
     const adapter = await openAdapter();
     mockFetch.mockResolvedValueOnce(emptyOk());
@@ -1464,6 +1465,7 @@ describe('a read answering 200 with an empty body', () => {
     ['getRecord', (a: APIAdapter) => a.getRecord('rec-abc123')],
     ['getVersion', (a: APIAdapter) => a.getVersion('rec-abc123', 1)],
     ['getType', (a: APIAdapter) => a.getType('com.example/note@1')],
+    ['getStackRoster', (a: APIAdapter) => a.getStackRoster()],
   ] as const)('%s does not report it as the resource being absent', async (_name, call) => {
     const adapter = await openAdapter();
     mockFetch.mockResolvedValueOnce(emptyOk());

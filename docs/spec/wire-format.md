@@ -189,7 +189,7 @@ Delegated tokens are also issued elsewhere: **the owner may assert the binding o
 
 **A `200` carries a body.** Every endpoint that answers `200` is documented above or below with the shape it returns, and a success response always carries that shape — a Record, a Version, a Type, a query envelope, or an array of any of them. **No endpoint in the protocol answers `204`**: every one of them has something a client cannot get elsewhere, the purge included — it bumps no version and still answers with the record it destroyed, which is the only report of what that purge referenced.
 
-Empty is not an encoding of anything — nor is a literal `null`. Absence is `404` — the status a nullable read (`GET /records/:id`, `GET /records/:id/versions/:version`, `GET /types/:id`) answers when the resource does not exist or the requester cannot read it — and an empty array is `[]`. A `200` with no body is a server that has not implemented the endpoint's half of this contract, and `APIAdapter` reports it as an `APIAdapterError` naming the endpoint rather than guessing which of the two it meant. Guessing is what the rest of this spec refuses elsewhere: reading an empty `200` on `GET /records/:id` as "no such record" would let a broken server answer an existence check confidently and wrongly.
+Empty is not an encoding of anything — nor is a literal `null`. Absence is `404` — the status a nullable read (`GET /records/:id`, `GET /records/:id/versions/:version`, `GET /types/:id`, `GET /roster`) answers when the resource does not exist or the requester cannot read it — and an empty array is `[]`. A `200` with no body is a server that has not implemented the endpoint's half of this contract, and `APIAdapter` reports it as an `APIAdapterError` naming the endpoint rather than guessing which of the two it meant. Guessing is what the rest of this spec refuses elsewhere: reading an empty `200` on `GET /records/:id` as "no such record" would let a broken server answer an existence check confidently and wrongly.
 
 **A body that is not JSON is the same failure.** A non-empty body that will not parse means something other than this server answered with a success status — a proxy's error page, a captive portal's redirect. `APIAdapter` reports that as an `APIAdapterError` too, carrying the status and an excerpt of what arrived, so it stays inside the error hierarchy a caller catches rather than surfacing as a bare `SyntaxError` naming a parse offset.
 
@@ -799,6 +799,20 @@ PATCH /entity/content  — merge a content patch into it
 A convenience alias for the owner entity rather than requiring clients to look it up by ID.
 
 **The `PATCH` body is the bare content patch**, exactly as on [`PATCH /records/:id/content`](#content) — omitted keeps, `null` removes, and a key the `_entity` type does not declare is **422** — so the wire spells a content edit one way wherever it is addressed.
+
+## Roster
+
+```
+GET /roster  — get the stack's own roster, the _group Record _config names
+```
+
+What [`getStackRoster()`](./identity.md#finding-the-roster) answers locally. Members cannot read `_config`, and no query returns it, so this is how a client learns which `_group` is the [stack's own](./identity.md#the-stacks-own-roster).
+
+**`200` carries the Record**, the body `GET /records/:id?includeDeleted=true` answers with for that `_group`, under the same read check and the same [tombstone rule](./versioning.md#the-tombstone-is-literal).
+
+**`404` (code `not_found`) means there is no roster this requester can read.** A stack that designates none and a requester who cannot read the one designated get the same answer, and a server MUST NOT tell them apart in its status, code or message: the difference would confirm that a roster exists, and a message naming its ID would hand over the ID as well. `APIAdapter.getStackRoster()` reads it as `null`.
+
+A server built on `ScopedStack` answers from `ScopedStack.getStackRoster()`, which makes both decisions, and sends `404` for its `null`.
 
 ## Change feed
 
