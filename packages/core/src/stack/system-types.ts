@@ -31,6 +31,7 @@ export const systemTypeDefinitions = (): DefineTypeOptions[] => [
       did: { kind: 'string', required: true },
       name: { kind: 'string', required: true },
       handle: { kind: 'string' },
+      successor: { kind: 'string' },
     },
   },
   {

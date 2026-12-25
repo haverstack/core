@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { Stack, StackConflictError } from '@haverstack/core';
+import { MemoryAdapter } from '@haverstack/core/testing';
+import { base64urlEncode } from '@haverstack/core/wire';
 import {
   RECORD_COMMAND,
   SUCCEED_COMMAND,
@@ -133,4 +136,42 @@ describe('delegationVerifier() reads a chain as one kind', () => {
       await expectRefused([root, await succeed()]);
     });
   }
+});
+
+describe('a commitment on an _entity card', () => {
+  const open = async () =>
+    Stack.open(await MemoryAdapter.open({ ownerEntityId: makeSigner().did }), {
+      verifyDelegation: delegationVerifier(),
+    });
+  const card = (successor: Uint8Array, did = identity.did) => ({
+    did,
+    name: 'Alice',
+    successor: base64urlEncode(successor),
+  });
+
+  it('is recorded as issued', async () => {
+    const content = card((await commit()).bytes);
+    expect((await (await open()).create('_entity@1', content)).content).toEqual(content);
+  });
+
+  it('is recorded for every did:key type', async () => {
+    const p256 = makeSigner('ES256');
+    const { bytes } = await issueSuccessorCommitment({
+      identity: p256,
+      successorDid: successor.did,
+    });
+    await expect((await open()).create('_entity@1', card(bytes, p256.did))).resolves.toBeDefined();
+  });
+
+  it('is refused for another identity, as a succession, or with a second link appended', async () => {
+    const [first, second] = [(await commit()).bytes, (await succeed()).bytes];
+    const stack = await open();
+    for (const content of [
+      card(first, makeSigner().did),
+      card(second),
+      card(Uint8Array.of(...first, ...second)),
+    ]) {
+      await expect(stack.create('_entity@1', content)).rejects.toThrow(StackConflictError);
+    }
+  });
 });

@@ -13,11 +13,13 @@ import { hasGroupAdmin, isGroupRecord } from '../access.js';
 import type { RecordResolver } from '../access.js';
 import { ARGUMENTS_INVALID, StackConflictError, StackValidationError } from '../errors.js';
 import { bindingsOf, immutableFieldsOf, isUnset } from './field-rules.js';
+import type { BindingField } from './field-rules.js';
 import { filtersContent } from '../query-validation.js';
 import { associationIdentical } from '../associations/identity.js';
 import { isValidIdFormat } from '../id.js';
 import { validateRecordId } from './record-id.js';
 import { baseIdOf } from '../schema.js';
+import { base64urlDecode } from '../wire/auth.js';
 import { findFirstMatch } from './reads.js';
 import { EVERY_RECORD, SYSTEM_TYPES } from '../types/index.js';
 import type { ValidationError } from '../validate.js';
@@ -27,9 +29,12 @@ import type {
   DataAssociation,
   ConfigContent,
   DeepReadonly,
+  DelegationVerifier,
+  EntityContent,
   RecordId,
   StackRecord,
   TypeId,
+  VerifiedDelegation,
 } from '../types/index.js';
 import type { Stack } from './stack.js';
 
@@ -46,6 +51,7 @@ import type { Stack } from './stack.js';
  */
 export async function checkContentWrite(
   stack: Stack,
+  verifyDelegation: DelegationVerifier | undefined,
   typeId: TypeId,
   content: Record<string, unknown>,
   prior?: StackRecord,
@@ -58,6 +64,13 @@ export async function checkContentWrite(
   for (const { field, unique } of bindingsOf(family)) {
     if (!unique || content[field] === held[field]) continue;
     await checkBindingUnique(stack, family, field, content[field]);
+  }
+  if (
+    family === SYSTEM_TYPES.ENTITY &&
+    !isUnset(content.successor) &&
+    content.successor !== held.successor
+  ) {
+    await checkSuccessorCommitment(verifyDelegation, content as unknown as EntityContent);
   }
   if (
     family === SYSTEM_TYPES.ATTACHMENT &&
@@ -105,7 +118,7 @@ function checkImmutableFields(existing: StackRecord, next: Record<string, unknow
 async function checkBindingUnique(
   stack: Stack,
   family: string,
-  field: 'did' | 'appId',
+  field: BindingField,
   value: unknown,
 ): Promise<void> {
   if (isUnset(value)) return;
@@ -124,6 +137,32 @@ async function checkBindingUnique(
   if (clash) {
     throw new StackConflictError(`Another ${family} record already claims the ${field} "${value}"`);
   }
+}
+
+/**
+ * A card's `successor` is its own DID's commitment, and a commitment is all
+ * it is: one link of the succession kind. Its time bounds and revocations
+ * are for whoever acts on the succession.
+ * See docs/spec/identity.md § Recording it on a card.
+ */
+async function checkSuccessorCommitment(
+  verifyDelegation: DelegationVerifier | undefined,
+  { did, successor }: EntityContent,
+): Promise<void> {
+  const refuse = (why: string) => new StackConflictError(`Cannot set _entity.successor: ${why}.`);
+  if (!verifyDelegation) throw refuse('this stack was opened without `verifyDelegation`');
+  if (!did.startsWith('did:key:')) throw refuse('the did the card names is not a did:key');
+
+  let verified: VerifiedDelegation;
+  try {
+    verified = await verifyDelegation([base64urlDecode(successor!)]);
+  } catch (cause) {
+    const reason = cause instanceof Error ? cause.message : String(cause);
+    throw refuse(`it does not validate as a delegation (${reason.replace(/\.$/, '')})`);
+  }
+  if (verified.kind !== 'succession') throw refuse('it does not name a successor');
+  if (verified.cids.length !== 1) throw refuse('a commitment is a chain of exactly one link');
+  if (verified.subjectId !== did) throw refuse('it is the commitment of a different identity');
 }
 
 // -------------------------------------------------------

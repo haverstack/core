@@ -108,7 +108,7 @@ chain.subject; // identityDid
 chain.audience; // newDid
 ```
 
-A valid chain doesn't show which commitment came first: someone who steals the identity's key can sign a rival commitment to a successor of their own, and a succession from it validates equally well.
+A valid chain doesn't show which commitment came first: someone who steals the identity's key can sign a rival commitment to a successor of their own, and a succession from it validates equally well. A stack opened with `delegationVerifier()` can record the commitment on the identity's `_entity` card, as `successor: base64urlEncode(commitment.bytes)` (from `@haverstack/core/wire`), where it is immutable once set. See [Identity § Recording it on a card](../../docs/spec/identity.md#recording-it-on-a-card).
 
 `delegationVerifier()` reads each chain as one of two kinds, named by `kind`:
 

@@ -805,8 +805,9 @@ export class ScopedStack implements StackClient {
 
   /**
    * Refuse a write moving content its family reserves to the owner acting
-   * alone — an `_app` card's bindings, the owner's own DID on an `_entity`
-   * — whichever verb carries it. See docs/spec/identity.md § DID bindings.
+   * alone — an `_app` card's bindings, the owner's own DID on an `_entity`,
+   * or its `successor`, which the DID it names may set too — whichever verb
+   * carries it. See docs/spec/identity.md § DID bindings.
    */
   private requireOwnerFields(
     typeId: TypeId,
@@ -814,7 +815,8 @@ export class ScopedStack implements StackClient {
     after: Record<string, unknown>,
   ): void {
     if (this.#authority.ownerActingAlone) return;
-    const refusal = ownerFieldRefusal(typeId, before, after, this.stack.ownerEntityId);
+    const actingAs = this.#authority.actingAlone ? this.#authority.principalId : null;
+    const refusal = ownerFieldRefusal(typeId, before, after, this.stack.ownerEntityId, actingAs);
     if (refusal) throw new StackPermissionError(refusal);
   }
 

@@ -27,6 +27,12 @@ export type EntityContent = {
    * profile. See docs/spec/identity.md § Entity.
    */
   handle?: string;
+  /**
+   * The identity's successor commitment: one signed UCAN envelope, base64url.
+   * A binding, immutable once set, that only the owner or `did` itself may
+   * set. See docs/spec/identity.md § Recording it on a card.
+   */
+  successor?: string;
 };
 
 /** Content for _app records */
