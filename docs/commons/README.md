@@ -2,8 +2,10 @@
 
 > **Status:** Draft. Staged in `haverstack/core` under `docs/commons/`; to be extracted
 > into its own repository once it has users beyond this project. Per the project's
-> evolution policy, definitions here change **in place, without version bumps**, until
-> there is an install base to break.
+> [compatibility policy](../../CONTRIBUTING.md#backward-compatibility), a Draft type
+> changes under its existing version only by
+> [additive evolution](../spec/data-model.md#schema-drift-detection); anything else is a
+> new version with a migration. Proposed types may change freely.
 
 Namespaced types (`com.example.myapp/note@1`) give every app its own schema authority —
 which is correct, but defaults to silos-within-the-stack. Portability of _bytes_ is
@@ -280,14 +282,16 @@ examples (comments on a blog post are messages; private marginalia are notes).
 | `org.haverstack/event@1`    | [`event.md`](./event.md)       | Proposed | `{ title, startsAt }`     |
 | `org.haverstack/folder@1`   | [`folder.md`](./folder.md)     | Proposed | `{ name }`                |
 
-**Statuses.** _Draft_: settled enough to build against (still subject to in-place change
-until there's an install base). _Staged_: design recorded, registration blocked on a
+**Statuses.** _Draft_: settled enough to build against and to keep data in. The schema
+changes under its existing version only by
+[additive evolution](../spec/data-model.md#schema-drift-detection); anything else is a
+new version with a migration. _Staged_: design recorded, registration blocked on a
 named implementation dependency, so a required field is schema-enforced rather than
 convention-only from day one. No type currently holds this status. _Proposed_: design
-recorded to fix intent, but per the governance rule it stays parked until a concrete
-intended writer exists — each group-cluster type graduates when a group-tools app or
-demo intends to write it, building on the grant/group primitives (`_group`, type-level
-grants) documented in the identity and access-control specs.
+recorded to fix intent, docs-only and free to change. Per the governance rule it stays
+parked until a concrete intended writer exists — each group-cluster type graduates when
+a group-tools app or demo intends to write it, building on the grant/group primitives
+(`_group`, type-level grants) documented in the identity and access-control specs.
 
 Deliberately absent from the initial set: recurrence rules (see `event`: occurrences are
 materialized in @1), `file`/`document` (a first-class `file` type is expected to follow

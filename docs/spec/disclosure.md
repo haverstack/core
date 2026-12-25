@@ -20,10 +20,11 @@ So `get()` returns `null` for an unreadable Record just as it does for a missing
 
 Keying on readability rather than on authentication is what makes the rule hold. `did:key` identities are self-minted with no registration authority, so "authenticated" is anonymous with extra steps — [Identity § Authentication](./identity.md#authentication-challengeresponse) already separates 401 from 403 for that reason. Keying on the Record instead reaches every requester who could not read it: a `read-own` holder is not told about another entity's Record of the same type, and a blind-`create` contributor — the drop-box case, and the one most likely to hold a legitimately-shared ID — is told nothing about the submissions filed beside its own. Nothing is lost in the other direction, because a requester who can read the Record learns nothing from being told it exists.
 
-Two edges follow from stating the rule this way rather than in terms of grants:
+Three edges follow from stating the rule this way rather than in terms of grants:
 
 - **Record-level `permissions` count, like any other route to a read.** A requester holding a `read` element on a Record is told plainly that a write was refused, rather than that a Record it can fetch does not exist.
 - **A refusal that never reads the Record discloses nothing either way, and stays as it is.** `commitMigration()`, `deleteAttachment()` and `collectAttachmentGarbage()` refuse every non-owner identically whether or not the named Record or file exists, so they are not oracles despite answering 403.
+- **`_config` is never answered as missing to a write or a history read.** Every stack holds one at that ID, so its existence is no secret and a refusal says plainly that it is forbidden. `get('_config')` still answers `null` to a requester who cannot read it, as it does for any Record.
 
 ## The order a write's refusals are asked in
 
@@ -33,7 +34,7 @@ A write to an existing Record can fail more than one check at once, and which an
 2. **Whether the requester may reach the Record** — `404` when it is missing, outside the family a typed call names, or unreadable to this requester ([above](#which-refusal-a-record-answers-with)).
 3. **Whether the requester may make this write** — `403`, including the [reference gates](./access-control.md#reference-creation-gating) on what the write would add.
 4. **The Record's state** — `409` if it is soft-deleted, then `412` if `ifVersion` is stale. A stale caller learns that before anything about its input, since its input was written against a Record that has moved on.
-5. **What the write changes, checked against the Record as it stands** — merged content against the Record's type (`422`); a new parent's form (`400`), existence and ancestry (`409`).
+5. **What the write changes, checked against the Record as it stands** — merged content against the Record's type (`422`); a new parent's form (`400`), existence and ancestry (`409`); a delete of [the stack's own roster](./identity.md#the-stacks-own-roster) (`409`). A purge asks this ahead of `ifVersion`, which its own write compares.
 6. **A write that moves nothing returns the Record unchanged**, writing and announcing nothing. It never reaches step 7, so it is never refused for a stored state it did not produce.
 7. **Rules over the set the write would produce** — a `_group` keeps an `admin` (`409`), and no grantee holds `write` without `read` (`422`), asked of the set the write lands on rather than an earlier read ([Versioning § Element-set writes compare the set they read](./versioning.md#element-set-writes-compare-the-set-they-read)).
 

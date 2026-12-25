@@ -26,6 +26,7 @@ import {
   loadRevokedCids,
   loadInstallRecords,
   loadRosterRoles,
+  loadStackRoster,
   queryAllPages,
 } from '../stack/reads.js';
 import { AuthoritySnapshot } from './authority-snapshot.js';
@@ -110,7 +111,9 @@ export class ScopeAuthority {
           ? Promise.resolve(new Map())
           : loadRosterRoles((q) => this.stack.query(q), subject),
       delegation: () => (this.delegation ? this.delegation() : Promise.resolve(null)),
+      ownerEntityId: this.stack.ownerEntityId,
       revocations: () => loadRevokedCids((q) => this.stack.query(q)),
+      stackRoster: () => loadStackRoster((id) => this.stack.get(id)),
       reach: (verb, snapshot) => this.buildReach(verb, snapshot),
     });
   }
@@ -306,7 +309,8 @@ export class ScopeAuthority {
   /**
    * How to refuse a record this request addressed by ID: a permission error
    * to a requester who can read it, the not-found answer to anyone else, so
-   * `message` only reaches someone holding the record already.
+   * `message` only reaches someone holding the record already. `_config` is
+   * in every stack, so refusing it as forbidden confirms nothing.
    * See docs/spec/disclosure.md § Which refusal a Record answers with.
    */
   async denialFor(
@@ -314,7 +318,9 @@ export class ScopeAuthority {
     message: string,
     snapshot: AuthoritySnapshot,
   ): Promise<StackError> {
-    if (await this.canRead(record, snapshot)) return new StackPermissionError(message);
+    if (record.id === SYSTEM_TYPES.CONFIG || (await this.canRead(record, snapshot))) {
+      return new StackPermissionError(message);
+    }
     return new StackNotFoundError(`Record not found: "${record.id}"`);
   }
 
@@ -333,7 +339,7 @@ export class ScopeAuthority {
 
   /**
    * Whether this request passes `record`'s family fence: none for an
-   * ordinary family, the owner acting alone for `_grant` and `_install`, the
+   * ordinary family, the owner acting alone for an `owner-alone` one, the
    * Group's managers for `_group`. Asked of the Record a create would make
    * as of a stored one. See docs/spec/access-control.md § Per-verb gates.
    */

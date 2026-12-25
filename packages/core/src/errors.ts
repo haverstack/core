@@ -338,9 +338,9 @@ export class OwnerMismatchError extends Error {
 }
 
 /**
- * Thrown by an adapter's open() when an existing store names a layout other
- * than the one the adapter reads: a store moves to a new layout only by
- * being copied into one. `actual` is undefined when the store names none.
+ * Thrown by an adapter's open() when an existing store names a format version
+ * other than the one the adapter reads: a store moves to a new storage format
+ * only by being copied into one. `actual` is undefined when the store names none.
  * Outside the StackError taxonomy for the same reason as OwnerMismatchError.
  * See docs/spec/adapters.md § Construction.
  */
@@ -387,7 +387,8 @@ export class ScopeUnavailableError extends Error {
 
 /**
  * A session's delegation chain does not validate: malformed, badly signed,
- * expired, revoked, or not from its subject to its principal. Thrown by
+ * expired, revoked, not from its subject to its principal, or acting as
+ * the owner for a key the stack's roster doesn't name an admin. Thrown by
  * every operation of a view scoped to it. A server answers a bodyless
  * 401, so it carries no coded body and is not a StackError.
  * See docs/spec/wire-format.md § The taxonomy root.

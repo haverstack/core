@@ -40,7 +40,7 @@ import {
 import { applyMergePatch } from '../merge.js';
 import { copy } from '../copy.js';
 import { compareRecordedAttachments } from '../attachment-records.js';
-import { createAssociations, validatePermissions } from '../access.js';
+import { createAssociations, isGroupRecord, validatePermissions } from '../access.js';
 import { ChangeEmitter, RelayDelivery, PendingChange, assertSinceUsable } from './changes.js';
 import { EVERY_RECORD, SYSTEM_TYPES } from '../types/index.js';
 import type { ValidationError } from '../validate.js';
@@ -138,7 +138,7 @@ import {
   validateIdTimestampSkew,
   DEFAULT_ID_TIMESTAMP_SKEW_MS,
 } from './record-id.js';
-import { queryAllPages, lookupEntityByDid, loadRevokedCids } from './reads.js';
+import { queryAllPages, lookupEntityByDid, loadRevokedCids, loadStackRoster } from './reads.js';
 import { assertDelegationConveys, assertDelegationHolds } from './delegations.js';
 import { contentEqual } from '../record-changes.js';
 import {
@@ -155,9 +155,11 @@ import * as attachments from './attachments.js';
 import {
   assertGroupAdminRemains,
   assertNoParentCycle,
+  assertNotStackRoster,
   assertParentExists,
   checkAttachmentAssociationPointers,
   checkContentWrite,
+  validateRosterId,
 } from './integrity.js';
 import { systemTypeDefinitions } from './system-types.js';
 import type {
@@ -228,8 +230,8 @@ function throwValidation(
 
 /**
  * Every problem `content` has as a record of `typeId`: its schema, plus the
- * rules the `_grant` and `_install` families hold their content to on top
- * of one. Owed by every write that sets content, whatever shape it takes.
+ * rules the `_grant`, `_install` and `_config` families hold their content
+ * to on top of one. Owed by every write that sets content, whatever shape it takes.
  */
 function typedContentErrors(
   typeId: TypeId,
@@ -242,6 +244,7 @@ function typedContentErrors(
     ...validateGrantBaseId(typeId, content),
     ...validateGrantActions(typeId, content),
     ...validateInstall(typeId, content),
+    ...validateRosterId(typeId, content),
   ];
 }
 
@@ -278,10 +281,10 @@ export class Stack implements StackClient {
    * `principalId`, and, given `subjectId`, for that subject: what a server
    * runs at `/auth/token` before issuing a delegated token. It holds when
    * the verifier reads it as a record delegation, it names its families,
-   * and now falls within its time bounds with no link revoked here; each
-   * refusal is DelegationRefusedError. Present exactly when the stack was
-   * opened with `verifyDelegation`.
-   * See docs/spec/access-control.md § Signed delegations.
+   * now falls within its time bounds with no link revoked here, and, when
+   * it acts as the owner, the stack's own roster allows it; each refusal is
+   * DelegationRefusedError. Present exactly when the stack was opened with
+   * `verifyDelegation`. See docs/spec/access-control.md § Signed delegations.
    */
   declare readonly verifyDelegationChain?: (
     chain: DeepReadonly<Uint8Array[]>,
@@ -309,7 +312,11 @@ export class Stack implements StackClient {
     if (delegationVerifier) {
       this.verifyDelegationChain = async (chain, expect) => {
         const verified = await this.readDelegationChain(chain, expect);
-        assertDelegationHolds(verified, await loadRevokedCids((q) => this.query(q)), Date.now());
+        await assertDelegationHolds(verified, {
+          ownerEntityId: this.ownerEntityId,
+          revocations: () => loadRevokedCids((q) => this.query(q)),
+          stackRoster: () => loadStackRoster((id) => this.get(id)),
+        });
         return verified;
       };
     }
@@ -431,10 +438,11 @@ export class Stack implements StackClient {
   }
 
   /**
-   * verifyDelegationChain() but for what moves after a chain is read, time
-   * and revocation, which a held authority snapshot checks itself. A
-   * delegated session on a stack with no verifier is refused here, at the
-   * first operation, like any chain that can't be read.
+   * verifyDelegationChain() but for what moves after a chain is read —
+   * time, revocation and the stack's roster — which a held authority
+   * snapshot checks itself. A delegated session on a stack with no verifier
+   * is refused here, at the first operation, like any chain that can't be
+   * read.
    */
   private async readDelegationChain(
     chain: DeepReadonly<Uint8Array[]>,
@@ -1184,8 +1192,8 @@ export class Stack implements StackClient {
       );
     }
     if (opts.purge) {
-      // A purge otherwise reads nothing first, so an expectation costs it
-      // one read, and the purge is pinned to that read: a write in between
+      // A purge otherwise never reads the record first, so an expectation
+      // costs it one read, and the purge is pinned to that read: a write in between
       // is a conflict, never a purge of a record that was not checked.
       let ifVersion = opts.ifVersion;
       if (opts[EXPECTATION]) {
@@ -1194,6 +1202,7 @@ export class Stack implements StackClient {
         checkFamily(current, opts);
         ifVersion ??= current.version;
       }
+      await assertNotStackRoster(this.readRecord, id, 'delete');
       // The adapter hands back what it destroyed, captured inside the same
       // write: a read here instead would race the delete, and afterwards
       // there is nothing left to read. Null means there was no record, so
@@ -1215,6 +1224,7 @@ export class Stack implements StackClient {
     // A tombstone's references stand — undelete() must find its
     // attachments intact — so nothing is stranded and nothing is reported.
     if (existing.deletedAt) return { record: existing, referencedFileIds: [] };
+    if (isGroupRecord(existing)) await assertNotStackRoster(this.readRecord, id, 'delete');
 
     const change = new PendingChange('delete', { actor: normalizeActor(opts.actor) });
     const deleted = await this.adapter.deleteRecord(id, {

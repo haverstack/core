@@ -3,7 +3,7 @@
  */
 
 import type { Grantee } from './associations.js';
-import type { TypeId, BaseId, FileId, AppId, EntityId } from './ids.js';
+import type { TypeId, BaseId, FileId, AppId, EntityId, RecordId } from './ids.js';
 
 /**
  * Content for _entity records: a stack-local profile card *about* a DID,
@@ -166,6 +166,11 @@ export type ConfigContent = {
    * record for why ownership transfer isn't a field write.
    */
   ownerEntityId: EntityId;
+  /**
+   * The `_group` Record in this stack that is the stack's own roster; absent
+   * when it has none. See docs/spec/identity.md § The stack's own roster.
+   */
+  rosterId?: RecordId;
 };
 
 /** Reserved system type IDs */

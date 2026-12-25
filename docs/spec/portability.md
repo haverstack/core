@@ -85,7 +85,9 @@ const exportedStack = await LocalAdapter.open({ path: './my-stack.db' });
 await copyStack(exportedStack, createHostStore);
 ```
 
-The layout is specified here so an export stays readable without the tool that wrote it, and a change to it changes this section in the same change; a test compares the tables below with the schema the SQLite adapters create. **Every SQLite store names its layout** in the one row of its `format` table, `id` `1`: `version` is `1` for the layout below. A change to the layout bumps it. The row is written in the same transaction as the tables and `_config`, and an adapter opening a store refuses one in another layout before writing to it, by the rules in [Adapters § Construction](./adapters.md#construction). The row is the store's own: a copy writes its target in the target's layout, which is how a stack moves to a newer one.
+**The storage format is the set of tables and columns a stack's database uses, and how values are written in them.** It is what a database tool would call the database's schema, and it is separate from a Type's schema and a Type's version: those describe the content of records, and defining or migrating a Type leaves the storage format as it is. The **format version** is the number that names a storage format. The storage format is the database's part of the portable format, which also includes the `attachments/` directory.
+
+The storage format is specified here so an export stays readable without the tool that wrote it, and a change to it changes this section in the same change; a test compares the tables below with those the SQLite adapters create. **Every SQLite store names its format version** in the one row of its `format` table, `id` `1`: `version` is `1` for the storage format below. A change to the storage format bumps the format version, and comes with a tested way to read a store in the previous storage format, so that `copyStack()` can carry it into a new one. The row is written in the same transaction as the tables and `_config`, and an adapter opening a store refuses one in another storage format before writing to it, by the rules in [Adapters § Construction](./adapters.md#construction). The row is the store's own: a copy writes its target in the target's storage format, which is how a stack moves to a newer one.
 
 **`attachments/<fileId>`** holds a blob's bytes, named by the [64-character lowercase hex SHA-256](./attachments.md) of its contents.
 
@@ -93,7 +95,7 @@ The layout is specified here so an export stays readable without the tool that w
 
 | Table           | One row per                              | Key                                                                                                   |
 | --------------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `format`        | the store's layout version, one row only | `id`                                                                                                  |
+| `format`        | the store's format version, one row only | `id`                                                                                                  |
 | `records`       | Record, `_config` included               | `id`                                                                                                  |
 | `associations`  | data association                         | `record_id`, `kind`, `label`, `file_id`, `related_scope`, `related_id`, `related_ns`, `related_stack` |
 | `permissions`   | permission element                       | `record_id`, `kind`, `label`, `grantee_kind`, `grantee_id`, `role`                                    |
@@ -127,9 +129,9 @@ Every column of every table but `records_fts`, an FTS5 index over `records.conte
 | `types`         | `id`, `base_id`, `version`, `name`, `schema`, `schema_hash`, `migrates_from`, `created_at`                                                                                      |
 | `content_index` | `record_id`, `field`, `value_rank`, `num_value`, `text_key`, `text_value`, `file_id`                                                                                            |
 
-The `_config` row carries `{ ownerEntityId }` as its content: the stack's owner, which every store is created holding.
+The `_config` row carries `{ ownerEntityId, rosterId? }` as its content: the stack's owner, which every store is created holding, and the `id` of the `_group` row that is [the stack's own roster](./identity.md#the-stacks-own-roster), absent when the stack has none.
 
-`content_index` and `records_fts` are rebuilt from `records.content`, so a reader may ignore them. A writer may not: a row whose content moved without them answers queries for content it no longer holds. They are part of the layout all the same, so a change to how either is built is a layout change like any other, made by copying into a new store, which rebuilds both as it writes.
+`content_index` and `records_fts` are rebuilt from `records.content`, so a reader may ignore them. A writer may not: a row whose content moved without them answers queries for content it no longer holds. They are part of the storage format all the same, so a change to how either is built is a storage format change like any other, made by copying into a new store, which rebuilds both as it writes.
 
 ## Tokens and installs
 

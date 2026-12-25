@@ -38,7 +38,7 @@ type EntityContent = {
 
 An app that wants handle lookup anyway builds it on `query({ filter: { content: { handle } } })` and must handle duplicates itself. Note that filtering on `content` requires the adapter to declare a `filter.content` reach, which a server behind `adapter-api` may decline (see [Adapters](./adapters.md#adapter-capabilities)) — another reason not to design a lookup around it.
 
-The Stack has a designated owner, identified by `_config.entityId` (a DID) — not by pointing at any particular `_entity` record's `RecordId`. The owner's own `_entity` record (`content.did === ownerEntityId`) is created automatically by `Stack.open(adapter, { ownerProfile })` if one doesn't exist yet — idempotent, safe to pass on every open. Anything the [binding rules](#did-bindings) count as holding the owner's `did` counts as existing here too, or the bootstrap would mint a card those rules then refuse and reopening with `ownerProfile` would fail: a soft-deleted card still reserves the `did`, and so does one migrated to a later `_entity` version, since uniqueness spans the whole type family. Restoring a deleted owner card is `undelete()`'s job, not reopening's. `Stack.open()`'s bootstrap writes the card unscoped, so it carries no `createdBy` — the same convention as every other Record an unscoped `Stack` writes.
+The Stack has a designated owner, identified by `_config.ownerEntityId` (a DID) — not by pointing at any particular `_entity` record's `RecordId`. The owner's own `_entity` record (`content.did === ownerEntityId`) is created automatically by `Stack.open(adapter, { ownerProfile })` if one doesn't exist yet — idempotent, safe to pass on every open. Anything the [binding rules](#did-bindings) count as holding the owner's `did` counts as existing here too, or the bootstrap would mint a card those rules then refuse and reopening with `ownerProfile` would fail: a soft-deleted card still reserves the `did`, and so does one migrated to a later `_entity` version, since uniqueness spans the whole type family. Restoring a deleted owner card is `undelete()`'s job, not reopening's. `Stack.open()`'s bootstrap writes the card unscoped, so it carries no `createdBy` — the same convention as every other Record an unscoped `Stack` writes.
 
 ## App
 
@@ -195,7 +195,23 @@ What this does **not** promise: that an `admin` is _reachable_. An admin who los
 
 **Roster resolution is `ScopedStack`'s**: it fetches the `_group` Record and walks its `relationship` associations, so a server built on it inherits the rule. A `_group` Record in a different stack from the Record it governs is not resolved — see [Access control § Known limitation](./access-control.md#known-limitation).
 
-**Open question, deliberately not resolved here:** the roles above describe who may manage the Group _Record_. A Group that holds its own key will eventually need to answer "who may act _as_ the Group" — accept grants on its behalf, speak for it to other stacks. That's a distinct question from record management and isn't foreclosed by this definition.
+**Open question, deliberately not resolved here:** the roles above describe who may manage the Group _Record_. In the stack a Group owns, who may act as it is settled by [the delegations its key signs](./access-control.md#acting-as-the-owner). A Group that holds its own key will eventually need to answer the same elsewhere — who may accept grants on its behalf, or speak for it to other stacks. That's a distinct question from record management and isn't foreclosed by this definition.
+
+### The stack's own roster
+
+**`_config.rosterId` names the one `_group` Record that says who the stack's members are.** Any stack may hold many `_group` Records, and nothing about a Group itself marks it as the stack's own; the designation does. It is optional, and a stack without one has an owner and no recorded members.
+
+- **The designated roster is authoritative for the group's membership.** A `_group` with a `stackUrl` in someone's personal stack is a pointer to the collaborative stack, and its associations say nothing about who belongs there.
+- **Its admins manage it as admins of any Group do.** The [management rule](#group) is unchanged by designation, which gives them no owner authority: they cannot change `_config`, or which Group it names.
+- **Every other `_group` in the stack is the owner's own list**, under the same rules as in a stack with no designation.
+- **Its admins are the only ones who may act as the owner by signed delegation.** A signed delegation whose subject is the stack's owner [holds only while its principal is an `admin` here](./access-control.md#acting-as-the-owner), so removing someone cuts theirs off without the owner's key. That only withdraws authority: issuing the delegation still needs the key, and roster-derived authority [never counts on the principal's side](./access-control.md#who-a-grant-reaches), this roster's included.
+
+**Only the owner acting alone sets, changes or clears it**, with `patchContent()` on `_config`; clearing is [a patch to `null`](./data-model.md#absent-content-fields). `ScopedStack` refuses everyone else with `StackPermissionError`: a member, an admin of the named Group, and any delegated caller, one acting for the owner included. See [Access control § What a grant covers](./access-control.md#what-a-grant-covers).
+
+**The roster named is a live `_group` in this stack.** Two rules hold that, and `Stack` asks both of every requester:
+
+- **A write to `_config` that leaves a `rosterId`** is refused with `StackValidationError` when the value is not a well-formed Record ID, and with `StackConflictError` when it names no live `_group`: a missing Record, a soft-deleted one, or one of another family. `restoreVersion()` is asked like any other write, so a snapshot naming a Group deleted since cannot be restored.
+- **The designated roster cannot be soft-deleted, purged or migrated out of `_group`** while `_config` names it. Each is refused with `StackConflictError`; clear or change the designation first. The owner does not bypass this, for the reason they do not bypass [the at-least-one-admin invariant](#group): nothing downstream could rely on the rule otherwise.
 
 ## Authentication: challenge–response
 

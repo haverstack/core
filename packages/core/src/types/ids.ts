@@ -58,8 +58,8 @@ export type RecordVerb = 'create' | 'read' | 'update' | 'delete';
 /**
  * What a delegation verifier reports of any chain whose signatures and
  * links hold: whom it is about, whom it ends at, when, and the CID of each
- * link. Whether it holds now — its time bounds and this stack's
- * revocations — is core's to decide.
+ * link. Whether it holds now — its time bounds, this stack's revocations
+ * and, for one acting as the owner, its roster — is core's to decide.
  */
 type VerifiedChain = {
   subjectId: EntityId;

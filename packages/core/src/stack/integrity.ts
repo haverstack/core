@@ -15,15 +15,19 @@ import { ARGUMENTS_INVALID, StackConflictError, StackValidationError } from '../
 import { bindingsOf, immutableFieldsOf, isUnset } from './field-rules.js';
 import { filtersContent } from '../query-validation.js';
 import { associationIdentical } from '../associations/identity.js';
+import { isValidIdFormat } from '../id.js';
 import { validateRecordId } from './record-id.js';
 import { baseIdOf } from '../schema.js';
 import { findFirstMatch } from './reads.js';
 import { EVERY_RECORD, SYSTEM_TYPES } from '../types/index.js';
+import type { ValidationError } from '../validate.js';
 import type {
   Association,
   AttachmentContent,
   DataAssociation,
+  ConfigContent,
   DeepReadonly,
+  RecordId,
   StackRecord,
   TypeId,
 } from '../types/index.js';
@@ -60,6 +64,12 @@ export async function checkContentWrite(
     (content.fileId !== held.fileId || content.mimeType !== held.mimeType)
   ) {
     await checkAttachmentMimeType(stack, content as unknown as AttachmentContent);
+  }
+  if (family === SYSTEM_TYPES.CONFIG && content.rosterId !== undefined) {
+    await assertRosterIsLiveGroup(stack, content.rosterId as RecordId);
+  }
+  if (prior && isGroupRecord(prior) && family !== SYSTEM_TYPES.GROUP) {
+    await assertNotStackRoster((id) => stack.get(id), prior.id, 'migrate');
   }
 }
 
@@ -273,5 +283,54 @@ export function assertGroupAdminRemains(
   throw new StackConflictError(
     `Cannot leave group "${record.id}" without an admin: a _group record's roster keeps at ` +
       'least one `admin` relationship association. Name the incoming admin in the same write.',
+  );
+}
+
+// -------------------------------------------------------
+// The stack's own roster
+// -------------------------------------------------------
+
+/**
+ * A `_config`'s `rosterId` is a well-formed record id, asked of its content
+ * on every write. Whether it names a live `_group` is stored state, which
+ * checkContentWrite() asks.
+ */
+export function validateRosterId(typeId: TypeId, content: unknown): ValidationError[] {
+  if (baseIdOf(typeId) !== SYSTEM_TYPES.CONFIG) return [];
+  const { rosterId } = content as Partial<ConfigContent>;
+  // A non-string is the schema's to refuse.
+  if (typeof rosterId !== 'string' || isValidIdFormat(rosterId)) return [];
+  return [{ path: 'rosterId', message: `rosterId "${rosterId}" is not a record id` }];
+}
+
+/**
+ * One refusal for a missing, soft-deleted and non-`_group` Record alike:
+ * none of them carries a roster. See docs/spec/identity.md
+ * § The stack's own roster.
+ */
+async function assertRosterIsLiveGroup(stack: Stack, rosterId: RecordId): Promise<void> {
+  const record = await stack.get(rosterId);
+  if (record && isGroupRecord(record)) return;
+  throw new StackConflictError(
+    `Cannot name "${rosterId}" as the stack's roster: it is not a live _group record in this stack.`,
+  );
+}
+
+/**
+ * Refuse a write that would leave `_config` naming a roster that is gone.
+ * It binds the owner too, so whatever reads the designation can rely on it.
+ * Read-then-write: a designation racing the write can still pass.
+ * See docs/spec/identity.md § The stack's own roster.
+ */
+export async function assertNotStackRoster(
+  read: RecordResolver,
+  id: RecordId,
+  verb: 'delete' | 'migrate',
+): Promise<void> {
+  const config = await read(SYSTEM_TYPES.CONFIG);
+  if ((config?.content as ConfigContent | undefined)?.rosterId !== id) return;
+  throw new StackConflictError(
+    `Cannot ${verb} group "${id}": _config names it as the stack's own roster. ` +
+      'Clear _config.rosterId first.',
   );
 }
