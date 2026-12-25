@@ -350,7 +350,7 @@ The fundamental unit of data. Every record has:
 
 Every identity — a record's author, permissions, grants, group membership, the stack owner — is a [DID](https://www.w3.org/TR/did-core/) string, e.g. `did:key:z6Mk...`. An identity is a keypair; there's no provider, directory, or domain to trust. `did:key` (a public key, encoded — nothing else) is the mandatory floor; `generateDidKeypair()` mints one. Other DID methods (`did:web`, `did:plc`, ...) are valid `entityId` values too.
 
-The `_entity` record type is a **local profile** about a DID, not the identity itself — a petname card (`{ did, name, handle?, successor? }`) with a display name you chose for that DID. Two stacks can hold different `_entity` cards with different names for the same DID; that's correct, it's each owner's own contact card. `Stack.open(adapter, { ownerProfile })` creates the owner's own card on first run.
+The `_entity` record type is a **local profile** about a DID, not the identity itself — a petname card (`{ did, name, handle?, successor? }`) with a display name you chose for that DID. Two stacks can hold different `_entity` cards with different names for the same DID; that's correct, it's each owner's own contact card. `Stack.open(adapter, { ownerProfile })` creates the owner's own card on first run. The optional `successor` is not a label but that identity's own signed commitment to the key that may name its replacement, and is immutable once set.
 
 See [Identity](./docs/spec/identity.md) in the spec for the full model, including authentication (challenge–response, not a shared secret) and what's deliberately deferred (key rotation).
 

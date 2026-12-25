@@ -17,6 +17,7 @@ const ENTITY = '_entity@1';
 /**
  * Core verifies no signatures, so a registry stands in for the verifier:
  * each envelope is opaque bytes answering with the chain it stands for.
+ * packages/ucan/tests/succession.test.ts pairs the card with the real one.
  */
 const registry = new Map<string, VerifiedDelegation>();
 let verifications = 0;
