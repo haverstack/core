@@ -238,6 +238,15 @@ describe('who sees which entries', () => {
     expect(seen).toEqual([`${id}#3`, `${id}#4`]);
   });
 
+  test('one read of the roster journal gives both the entries and the periods', async () => {
+    const id = await makeGroup();
+    await designate(id);
+    await add(id, MEMBER);
+    const getJournal = vi.spyOn(adapter, 'getJournal');
+    await stack.asEntity(MEMBER).getGovernanceLog();
+    expect(getJournal.mock.calls.filter(([recordId]) => recordId === id)).toHaveLength(1);
+  });
+
   test('a change of role is no gap in membership', async () => {
     const id = await makeGroup();
     await designate(id);

@@ -153,7 +153,7 @@ Writes to other `_group` Records, and to grants naming anyone else, are not in i
 
 ### Order and paging
 
-Entries come oldest first by `at`, ties broken by `recordId` and then `seq`. A page is `{ entries, cursor }`: `cursor` is opaque, `after` takes it to resume past the last entry of that page, and it is `null` when nothing follows. `limit` is a positive integer or absent, and omitting it reads to the end, as on [`getJournal()`](#reading-it). A bad `limit`, or an `after` no page returned, is refused with `StackBadRequestError`.
+Entries come oldest first by `at`, ties broken by `recordId` and then `seq`. A page is `{ entries, cursor }`: `cursor` is opaque, `after` takes it to resume past the last entry of that page, and it is `null` when nothing follows. `limit` is a positive integer or absent, and omitting it reads to the end, as on [`getJournal()`](#reading-it). A bad `limit`, or a malformed `after`, is refused with `StackBadRequestError`.
 
 ### What it does not audit
 

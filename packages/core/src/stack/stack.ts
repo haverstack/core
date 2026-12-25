@@ -1364,7 +1364,8 @@ export class Stack implements StackClient {
     assertValidGovernanceLogQuery(query);
     const roster = await this.getStackRoster();
     if (!roster) throw noRosterRefusal();
-    return pageOf(await loadGovernanceLog(this, roster.id), query);
+    const journal = await this.getJournal(roster.id);
+    return pageOf(await loadGovernanceLog(this, roster.id, journal), query);
   }
 
   async getVersion(

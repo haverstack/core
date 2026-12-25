@@ -952,10 +952,8 @@ export class ScopedStack implements StackClient {
 
     const roster = await this.stack.getStackRoster();
     if (!roster) throw noRosterRefusal();
-    const covers =
-      subjectId === null
-        ? null
-        : membershipOf(subjectId, roster, await this.stack.getJournal(roster.id));
+    const journal = await this.stack.getJournal(roster.id);
+    const covers = subjectId === null ? null : membershipOf(subjectId, roster, journal);
     if (!covers) {
       throw (await this.#authority.canRead(roster, snapshot))
         ? new StackPermissionError(
@@ -963,7 +961,8 @@ export class ScopedStack implements StackClient {
           )
         : noRosterRefusal();
     }
-    return pageOf((await loadGovernanceLog(this.stack, roster.id)).filter(covers), query);
+    const entries = await loadGovernanceLog(this.stack, roster.id, journal);
+    return pageOf(entries.filter(covers), query);
   }
 
   /** See getVersions() — the same mutate-surface gate. */

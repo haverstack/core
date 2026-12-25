@@ -40,17 +40,22 @@ import type {
 export const noRosterRefusal = (): StackNotFoundError =>
   new StackNotFoundError('This stack has no governance log: `_config` designates no roster.');
 
-/** Every governance change on a stack whose roster is `rosterId`, in log order. */
+/**
+ * Every governance change on a stack whose roster is `rosterId`, in log
+ * order. `journal` is that roster's, read once by the caller, so the entries
+ * served and the membership periods filtering them come from the same read.
+ */
 export async function loadGovernanceLog(
   stack: Stack,
   rosterId: RecordId,
+  journal: RecordJournalEntry[],
 ): Promise<GovernanceLogEntry[]> {
   const namesRoster = (content: unknown): boolean =>
     content !== undefined &&
     matchesGrantTarget(content as GrantContent, { kind: 'group', groupId: rosterId, role: 'any' });
   const rosterIdOf = (content: unknown) => (content as ConfigContent | undefined)?.rosterId;
 
-  const roster = (await stack.getJournal(rosterId)).map((entry) => ({ recordId: rosterId, entry }));
+  const roster = journal.map((entry) => ({ recordId: rosterId, entry }));
   const config = await entriesWhere(
     stack,
     SYSTEM_TYPES.CONFIG,
