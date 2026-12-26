@@ -25,7 +25,8 @@ export function inReach(record: ReachedRecord, reach: DeepReadonly<Reach>): bool
   if (
     authored &&
     authored.baseIds.includes(family) &&
-    record.createdBy?.subjectId === authored.subjectId
+    record.createdBy &&
+    authored.subjectIds.includes(record.createdBy.subjectId)
   ) {
     return true;
   }

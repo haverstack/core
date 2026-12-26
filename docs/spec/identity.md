@@ -316,13 +316,33 @@ type SuccessionContent = {
 
 **`to` gets a card and `from` keeps its own.** If no card claims `to`, `succeed()` creates one with the old card's `name` and `handle`, unlisted if the old one is. The old card stays as it is, because Records written by the old DID are still attributed to it.
 
-**It is safe to retry.** The `_succession` is written first and the card after it. Once the Record exists, a chain naming the same `from`, `to` and commitment finishes whatever is left and returns that Record. Its bounds and revocations are not asked again, since they were when it was recorded, so a succession that has since expired can still be finished.
+**It is safe to retry.** The `_succession` is written first, then [what moves](#what-moves-and-what-stays), then the card. An adapter write is [atomic for one Record](./adapters.md#interface-split) and never for several, so a failure can leave some references moved and others not. Once the `_succession` exists, a chain naming the same `from`, `to` and commitment finishes whatever is left and returns that Record. Its bounds and revocations are not asked again, since they were when it was recorded, so a succession that has since expired can still be finished.
 
 **Delegations `from` issued end.** A record delegation with any link issued by `from` is [refused from the next operation](./access-control.md#delegations-end-at-succession). The new identity issues them again.
 
-**Nothing else moves.** Grants, record-level permissions and roster entries naming `from` still name it, and `_config.ownerEntityId` does too.
-
 There is no wire endpoint for it. A server refuses a `_succession` sent to `POST /records` as it refuses any other, so a succession is recorded where the stack's own storage is.
+
+### What moves and what stays
+
+**Authority follows the identity, and attribution records who signed at the time.** `succeed()` rewrites every live reference that gives `from` authority, unlisted Records included, so that it names `to`:
+
+| Reference                                                                                    | How it moves                                                                                                             |
+| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| A [`_grant`](./access-control.md#type-level-grants) whose grantee is `from`                  | Its `grantee` is patched. If `to` already holds a grant of the same family and actions, it is soft-deleted instead       |
+| A [permission element](./access-control.md#record-level-permissions) whose grantee is `from` | Replaced by one edit. If `to` already holds the same element, one is left                                                |
+| A `member` or `admin` [roster entry](#group) for `from`                                      | The same. The two DIDs change places in one write, so a roster with `from` as its only `admin` is never left without one |
+
+**Each move is an ordinary write**: journalled, announced on the feed, and attributed to the session that presented the chain, or to nobody on an unscoped `Stack`. A patched or withdrawn `_grant` gains a version as any other does, and the other two [never bump](./versioning.md#version-history).
+
+**These stay as they are:**
+
+- **Attribution.** `createdBy`, `updatedBy`, journal actors and version snapshots go on naming `from`, and a [`createdBy` filter](./data-model.md#filter) matches them as stored. What authorship confers does follow the identity, with nothing rewritten: for an access decision, `to` is the author of what `from` wrote, and `from` is not. See [Access control § Authorship follows a succession](./access-control.md#authorship-follows-a-succession).
+- **Ownership.** `_config.ownerEntityId` never changes. When `from` is the stack's owner, no reference moves either: its authority comes from ownership, not from grants or rosters.
+- **Every other mention.** A relationship to `from` that is not a roster entry is data, and so is a DID in content.
+- **The past.** Which [governance log](./journal.md#who-sees-which-entries) entries a member sees follows the DID the roster held at the time, so `to` sees them from the succession on.
+- **Soft-deleted Records**, which [refuse edits](./versioning.md#mutations-are-refused-not-applied-to-a-tombstone). One that is undeleted later names `from` again, as does a `_grant` restored to an earlier version. Calling `succeed()` again with the same chain moves it.
+
+Nothing redirects a later write. A grant made to `from` after its succession reaches `from`, until the next such call.
 
 ### Succession is one-shot
 

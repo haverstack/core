@@ -49,7 +49,7 @@ type Actor = {
 
 Two different questions, answered by two different Actors.
 
-**`createdBy` describes the Record.** Its `subjectId` is the author, stamped once by `create()`; it never moves, because "whose Record is this" does not change when someone else edits it. Its `principalId` is the principal behind that create. Together they are the Record's provenance, and `createdBy.subjectId` is what every `-own` grant resolves against — so a later editor never acquires `-own` standing over what they edited.
+**`createdBy` describes the Record.** Its `subjectId` is the author, stamped once by `create()`; it never moves, because "whose Record is this" does not change when someone else edits it. Its `principalId` is the principal behind that create. Together they are the Record's provenance, and `createdBy.subjectId` is what every `-own` grant resolves against — so a later editor never acquires `-own` standing over what they edited. After a [succession](./access-control.md#authorship-follows-a-succession) the stored author stays, and that standing is the new identity's.
 
 **`updatedBy` describes the latest mutation.** Every mutation restamps it with the requester, naming the principal beside the subject only when the two differ, exactly as `createdBy` does for the create. At version 1 the two agree, since a Record's first actor is its author; from version 2 they diverge whenever anyone but the author writes.
 
