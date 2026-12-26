@@ -1,5 +1,25 @@
 # @haverstack/ucan
 
+## 0.3.0
+
+### Minor Changes
+
+- [#530](https://github.com/haverstack/core/pull/530) [`93359fb`](https://github.com/haverstack/core/commit/93359fb131afabed3a793ac18a6789849c40735a) Thanks [@cuibonobo-agent](https://github.com/apps/cuibonobo-agent)! - A stack can record that one identity follows another. `succeed([commitment, succession])`, on `Stack` and `ScopedStack`, checks the chain with the stack's `verifyDelegation`, its time bounds and its revocations, requires its root to be the commitment on the old DID's `_entity` card, and writes one `_succession` Record, a new built-in system type. It creates a card for the new DID when there is none. Under `asActor()`, only a session whose subject is the chain's audience may call it. Succession is one-shot: a DID that has succeeded another can't set a `successor`. `getSuccession(did)` returns `{ from, to }` or `null`. Both methods are on `StackClient`, so a custom implementation must add them.
+
+  Delegations with a link issued by a succeeded DID are refused with `DelegationRefusedError`. For this, `VerifiedDelegation` gains `issuers`, the DID that issued each link, root first. `delegationVerifier()` reports it, and a custom `DelegationVerifier` must too.
+
+- [#517](https://github.com/haverstack/core/pull/517) [`9bc052b`](https://github.com/haverstack/core/commit/9bc052b94c26d2eae2b9510fbd9d71f76c7f8d72) Thanks [@cuibonobo-agent](https://github.com/apps/cuibonobo-agent)! - An identity can name its successor with UCAN delegations. `@haverstack/ucan` exports `SUCCEED_COMMAND` (`/haverstack/identity/succeed`), `issueSuccessorCommitment()` and `issueSuccession()`, whose output together is a chain from the old DID to the new one. `VerifiedDelegation` is now a union on `kind`: `VerifiedRecordDelegation`, with the fields it had, and `VerifiedSuccession`, without `families` or `verbs`. A custom `DelegationVerifier` must report `kind: 'record'` for the chains it accepts today. A session carrying a succession is refused with `DelegationRefusedError`.
+
+  `delegationVerifier()` refuses a chain with a link naming `/haverstack` or `/`, which cover succession as well as the record verbs. Delegate `/haverstack/record` instead.
+
+### Patch Changes
+
+- [#524](https://github.com/haverstack/core/pull/524) [`0212878`](https://github.com/haverstack/core/commit/02128783e39bc16e311dfc96f582e114591428c9) Thanks [@cuibonobo-agent](https://github.com/apps/cuibonobo-agent)! - README: the stack also checks a delegation acting as its owner against its own roster.
+
+- [#528](https://github.com/haverstack/core/pull/528) [`a6b9e2d`](https://github.com/haverstack/core/commit/a6b9e2dcca8a497db459d3b0356d791faf2b6a87) Thanks [@cuibonobo-agent](https://github.com/apps/cuibonobo-agent)! - The README shows how to record a successor commitment on an `_entity` card.
+- Updated dependencies [[`a6b9e2d`](https://github.com/haverstack/core/commit/a6b9e2dcca8a497db459d3b0356d791faf2b6a87), [`9a33fc9`](https://github.com/haverstack/core/commit/9a33fc97564ea426f5a9727a7b88c106640c6e24), [`0e9ab13`](https://github.com/haverstack/core/commit/0e9ab1303540f06e156bc04740a46cc11b198f05), [`08f0b8a`](https://github.com/haverstack/core/commit/08f0b8acadd40e1da11b7f3d57caa26406feb97c), [`93359fb`](https://github.com/haverstack/core/commit/93359fb131afabed3a793ac18a6789849c40735a), [`0212878`](https://github.com/haverstack/core/commit/02128783e39bc16e311dfc96f582e114591428c9), [`c190558`](https://github.com/haverstack/core/commit/c190558980d96f312dd55d45098c715d49add89b), [`b086b67`](https://github.com/haverstack/core/commit/b086b67ac31099534e2d4bd3b7b1c179efcaffec), [`14b97a8`](https://github.com/haverstack/core/commit/14b97a832a6854e1238de3de94ec20498f15a6db), [`9bc052b`](https://github.com/haverstack/core/commit/9bc052b94c26d2eae2b9510fbd9d71f76c7f8d72)]:
+  - @haverstack/core@0.50.0
+
 ## 0.2.0
 
 ### Minor Changes

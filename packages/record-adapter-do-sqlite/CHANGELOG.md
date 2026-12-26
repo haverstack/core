@@ -1,5 +1,21 @@
 # @haverstack/record-adapter-do-sqlite
 
+## 0.35.0
+
+### Minor Changes
+
+- [#531](https://github.com/haverstack/core/pull/531) [`14b97a8`](https://github.com/haverstack/core/commit/14b97a832a6854e1238de3de94ec20498f15a6db) Thanks [@cuibonobo-agent](https://github.com/apps/cuibonobo-agent)! - `succeed()` moves the old DID's authority to the new one. Grants, record-level permission elements and `_group` `member`/`admin` entries naming the old DID name the new one afterwards, as ordinary journalled writes; one the new DID already holds is not duplicated. When the old DID is the stack's owner, nothing moves. Moves left undone by a failure are finished by calling `succeed()` again with the same chain.
+
+  `createdBy`, `updatedBy`, journal actors and version snapshots keep the old DID. For access decisions the new DID counts as the author of what the old one wrote, and the old one no longer does: this covers `-own` actions, resharing, and downloading one's own upload.
+
+  A `Reach`'s `authored` arm takes `subjectIds`, a list, in place of `subjectId`. An adapter implementing `queryReadable()` matches a Record whose `createdBy.subjectId` is any of them, and an empty list matches none.
+
+### Patch Changes
+
+- [#525](https://github.com/haverstack/core/pull/525) [`b086b67`](https://github.com/haverstack/core/commit/b086b67ac31099534e2d4bd3b7b1c179efcaffec) Thanks [@cuibonobo-agent](https://github.com/apps/cuibonobo-agent)! - Source comments call the arrangement of a stack's SQLite database its "storage format", and the number naming it the "format version", as `docs/spec/portability.md` § The portable format defines them. No behavior changes.
+- Updated dependencies [[`a6b9e2d`](https://github.com/haverstack/core/commit/a6b9e2dcca8a497db459d3b0356d791faf2b6a87), [`9a33fc9`](https://github.com/haverstack/core/commit/9a33fc97564ea426f5a9727a7b88c106640c6e24), [`0e9ab13`](https://github.com/haverstack/core/commit/0e9ab1303540f06e156bc04740a46cc11b198f05), [`08f0b8a`](https://github.com/haverstack/core/commit/08f0b8acadd40e1da11b7f3d57caa26406feb97c), [`93359fb`](https://github.com/haverstack/core/commit/93359fb131afabed3a793ac18a6789849c40735a), [`0212878`](https://github.com/haverstack/core/commit/02128783e39bc16e311dfc96f582e114591428c9), [`c190558`](https://github.com/haverstack/core/commit/c190558980d96f312dd55d45098c715d49add89b), [`b086b67`](https://github.com/haverstack/core/commit/b086b67ac31099534e2d4bd3b7b1c179efcaffec), [`14b97a8`](https://github.com/haverstack/core/commit/14b97a832a6854e1238de3de94ec20498f15a6db), [`9bc052b`](https://github.com/haverstack/core/commit/9bc052b94c26d2eae2b9510fbd9d71f76c7f8d72)]:
+  - @haverstack/core@0.50.0
+
 ## 0.34.0
 
 ### Minor Changes
