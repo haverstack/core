@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { DelegationRefusedError, Stack, StackConflictError } from '@haverstack/core';
+import { MemoryAdapter } from '@haverstack/core/testing';
+import { base64urlEncode } from '@haverstack/core/wire';
 import {
   RECORD_COMMAND,
   SUCCEED_COMMAND,
@@ -59,7 +62,7 @@ describe('the helpers', () => {
 });
 
 describe('delegationVerifier() reads a chain as one kind', () => {
-  it('a succession reports its subject, audience, bounds and CIDs, and nothing else', async () => {
+  it('a succession reports its subject, audience, bounds, CIDs and issuers, and nothing else', async () => {
     const chain = [await commit(), await succeed(NOW)];
     expect(await read(chain)).toEqual({
       kind: 'succession',
@@ -68,6 +71,7 @@ describe('delegationVerifier() reads a chain as one kind', () => {
       notBefore: null,
       expiresAt: new Date(NOW * 1000),
       cids: chain.map((d) => d.cid),
+      issuers: [identity.did, successor.did],
     });
   });
 
@@ -82,6 +86,7 @@ describe('delegationVerifier() reads a chain as one kind', () => {
       families: ['com.example.test/note'],
       verbs: ['create', 'read', 'update', 'delete'],
       cids: [d.cid],
+      issuers: [identity.did],
     });
   });
 
@@ -133,4 +138,73 @@ describe('delegationVerifier() reads a chain as one kind', () => {
       await expectRefused([root, await succeed()]);
     });
   }
+});
+
+describe('a commitment on an _entity card', () => {
+  const open = async () =>
+    Stack.open(await MemoryAdapter.open({ ownerEntityId: makeSigner().did }), {
+      verifyDelegation: delegationVerifier(),
+    });
+  const card = (successor: Uint8Array, did = identity.did) => ({
+    did,
+    name: 'Alice',
+    successor: base64urlEncode(successor),
+  });
+
+  it('is recorded as issued', async () => {
+    const content = card((await commit()).bytes);
+    expect((await (await open()).create('_entity@1', content)).content).toEqual(content);
+  });
+
+  it('is recorded for every did:key type', async () => {
+    const p256 = makeSigner('ES256');
+    const { bytes } = await issueSuccessorCommitment({
+      identity: p256,
+      successorDid: successor.did,
+    });
+    await expect((await open()).create('_entity@1', card(bytes, p256.did))).resolves.toBeDefined();
+  });
+
+  it('is refused for another identity, as a succession, or with a second link appended', async () => {
+    const [first, second] = [(await commit()).bytes, (await succeed()).bytes];
+    const stack = await open();
+    for (const content of [
+      card(first, makeSigner().did),
+      card(second),
+      card(Uint8Array.of(...first, ...second)),
+    ]) {
+      await expect(stack.create('_entity@1', content)).rejects.toThrow(StackConflictError);
+    }
+  });
+});
+
+describe('Stack.succeed()', () => {
+  it('records a real chain and ends the delegations the old DID issued', async () => {
+    const [commitment, succession] = [await commit(), await succeed()];
+    const stack = await Stack.open(await MemoryAdapter.open({ ownerEntityId: makeSigner().did }), {
+      verifyDelegation: delegationVerifier(),
+    });
+    await stack.create('_entity@1', {
+      did: identity.did,
+      name: 'Alice',
+      successor: base64urlEncode(commitment.bytes),
+    });
+    const app = makeSigner();
+    const delegation = await issue(identity, {
+      audience: app.did,
+      cmd: RECORD_COMMAND,
+      pol: NOTES,
+    });
+    const session = stack.asActor({
+      subjectId: identity.did,
+      principalId: app.did,
+      delegationChain: [delegation.bytes],
+    });
+    await session.query({});
+
+    await expect(stack.succeed([commitment.bytes])).rejects.toThrow(DelegationRefusedError);
+    const { content } = await stack.succeed([commitment.bytes, succession.bytes]);
+    expect(content).toEqual({ from: identity.did, to: newDid, commitment: commitment.cid });
+    await expect(session.query({})).rejects.toThrow(DelegationRefusedError);
+  });
 });

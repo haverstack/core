@@ -9,7 +9,6 @@
  */
 
 import type {
-  RecordJournalEntry,
   Actor,
   ChangeActor,
   StackRecord,
@@ -17,6 +16,8 @@ import type {
   TypeSchema,
   RecordVersion,
   RecordChange,
+  RecordJournalEntry,
+  GovernanceLogEntry,
 } from '@haverstack/core';
 import type {
   WireActor,
@@ -26,6 +27,7 @@ import type {
   WireVersion,
   WireRecordChange,
   WireJournalEntry,
+  WireGovernanceLogEntry,
   WireBlobInfo,
 } from '@haverstack/wire-types';
 import type { BlobInfo } from '@haverstack/core/adapter';
@@ -107,6 +109,11 @@ export const parseJournalEntry = (raw: WireJournalEntry): RecordJournalEntry => 
   if (raw.associations != null) e.associations = raw.associations;
   return e;
 };
+
+export const parseGovernanceLogEntry = (raw: WireGovernanceLogEntry): GovernanceLogEntry => ({
+  recordId: raw.recordId,
+  entry: parseJournalEntry(raw.entry),
+});
 
 export const parseBlobInfo = (raw: WireBlobInfo): BlobInfo => ({
   fileId: raw.fileId,

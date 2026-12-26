@@ -57,9 +57,10 @@ export type RecordVerb = 'create' | 'read' | 'update' | 'delete';
 
 /**
  * What a delegation verifier reports of any chain whose signatures and
- * links hold: whom it is about, whom it ends at, when, and the CID of each
- * link. Whether it holds now — its time bounds, this stack's revocations
- * and, for one acting as the owner, its roster — is core's to decide.
+ * links hold: whom it is about, whom it ends at, when, and the CID and
+ * issuer of each link. Whether it holds now — its time bounds, this stack's
+ * revocations and successions and, for one acting as the owner, its roster —
+ * is core's to decide.
  */
 type VerifiedChain = {
   subjectId: EntityId;
@@ -74,6 +75,11 @@ type VerifiedChain = {
    * one cuts off the chain through it.
    */
   cids: string[];
+  /**
+   * The DID that issued each link, root first: a record delegation ends
+   * when any of them succeeds. See docs/spec/identity.md § Succession.
+   */
+  issuers: EntityId[];
 };
 
 /**

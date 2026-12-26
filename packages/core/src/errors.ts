@@ -387,9 +387,10 @@ export class ScopeUnavailableError extends Error {
 
 /**
  * A session's delegation chain does not validate: malformed, badly signed,
- * expired, revoked, not from its subject to its principal, or acting as
- * the owner for a key the stack's roster doesn't name an admin. Thrown by
- * every operation of a view scoped to it. A server answers a bodyless
+ * expired, revoked, issued by an identity since succeeded, not from its
+ * subject to its principal, or acting as the owner for a key the stack's
+ * roster doesn't name an admin. Thrown by every operation of a view scoped
+ * to it, and by succeed() for a succession chain it can't act on. A server answers a bodyless
  * 401, so it carries no coded body and is not a StackError.
  * See docs/spec/wire-format.md § The taxonomy root.
  */

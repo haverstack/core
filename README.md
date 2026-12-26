@@ -351,9 +351,9 @@ The fundamental unit of data. Every record has:
 
 Every identity — a record's author, permissions, grants, group membership, the stack owner — is a [DID](https://www.w3.org/TR/did-core/) string, e.g. `did:key:z6Mk...`. An identity is a keypair; there's no provider, directory, or domain to trust. `did:key` (a public key, encoded — nothing else) is the mandatory floor; `generateDidKeypair()` mints one. Other DID methods (`did:web`, `did:plc`, ...) are valid `entityId` values too.
 
-The `_entity` record type is a **local profile** about a DID, not the identity itself — a petname card (`{ did, name, handle? }`) with a display name you chose for that DID. Two stacks can hold different `_entity` cards with different names for the same DID; that's correct, it's each owner's own contact card. `Stack.open(adapter, { ownerProfile })` creates the owner's own card on first run.
+The `_entity` record type is a **local profile** about a DID, not the identity itself — a petname card (`{ did, name, handle?, successor? }`) with a display name you chose for that DID. Two stacks can hold different `_entity` cards with different names for the same DID; that's correct, it's each owner's own contact card. `Stack.open(adapter, { ownerProfile })` creates the owner's own card on first run. The optional `successor` is not a label but that identity's own signed commitment to the key that may name its replacement, and is immutable once set.
 
-See [Identity](./docs/spec/identity.md) in the spec for the full model, including authentication (challenge–response, not a shared secret) and what's deliberately deferred (key rotation).
+See [Identity](./docs/spec/identity.md) in the spec for the full model, including authentication (challenge–response, not a shared secret) what happens when a key is lost (`stack.succeed()` records the identity that follows it), and what's deliberately deferred (key rotation).
 
 #### Key custody
 
@@ -365,7 +365,7 @@ See [Identity](./docs/spec/identity.md) in the spec for the full model, includin
 
 On every path, reconstruct the key with `importDidPrivateKeyJwk()` (or read the `CryptoKey` straight back out of IndexedDB) and hand it to `signWithDid()` / `buildAuthChallengePayload()` when authenticating to a server — see [Identity § Authentication](./docs/spec/identity.md#authentication-challengeresponse) in the spec.
 
-**The asymmetry that makes this matter:** losing the key doesn't break anything local — nothing in the stack ever asks for it again, `open()` only needs the `did`. But you can never again authenticate as that identity to any server, because there's no recovery path — `did:key` identity _is_ the key (see [Deferred: key rotation](./docs/spec/identity.md#deferred-key-rotation)). An early "didn't bother persisting it" decision is invisible until the day you want to serve or share the stack, and by then it's permanent. Persist it from the first run, even if you don't yet know why you'd need it. [`@haverstack/keys`](./packages/keys) writes a key as words to keep on paper, and rebuilds it from them.
+**The asymmetry that makes this matter:** losing the key doesn't break anything local — nothing in the stack ever asks for it again, `open()` only needs the `did`. But you can never again authenticate as that identity to any server, because there's no way to get back a key you kept no copy of; at most, a [successor committed to beforehand](./docs/spec/identity.md#successor-commitment) can name a new identity to follow it — `did:key` identity _is_ the key (see [Deferred: key rotation](./docs/spec/identity.md#deferred-key-rotation)). An early "didn't bother persisting it" decision is invisible until the day you want to serve or share the stack, and by then it's permanent. Persist it from the first run, even if you don't yet know why you'd need it. [`@haverstack/keys`](./packages/keys) writes a key as words to keep on paper, and rebuilds it from them.
 
 ### Types
 
@@ -425,7 +425,7 @@ Every write a record undergoes is recorded twice, in two durable tiers the libra
 - **Version history** — a full snapshot of the record's prior state, taken on every mutation that bumps `version`. `getVersions()` reads it and `restoreVersion()` puts one back. It answers _what could be put back_.
 - **The change journal** — one entry per change, naming which aspects moved, who moved them, and the association deltas nothing else retains. `getJournal()` reads it. It answers _what happened_.
 
-Both are on the **mutate surface**, not the read surface: a plain reader of a record is not handed its past. A purge destroys both, which is what makes it the erasure primitive.
+Both are on the **mutate surface**, not the read surface: a plain reader of a record is not handed its past. The one exception is `getGovernanceLog()`, which shows members of the stack's own roster the changes to that roster and its grants made while they were members. A purge destroys both, which is what makes it the erasure primitive.
 
 ```ts
 const unsubscribe = await stack.subscribe((change) => {

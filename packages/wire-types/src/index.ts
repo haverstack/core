@@ -27,6 +27,9 @@ export {
 export type { WireJournalEntry, WireJournalResponse } from './journal.js';
 export { serializeJournalEntry } from './journal.js';
 
+export type { WireGovernanceLogEntry, WireGovernanceLogResponse } from './governance.js';
+export { serializeGovernanceLogEntry } from './governance.js';
+
 export type { DiscoveryBlobs, WireBlobInfo, WireBlobsResponse } from './blobs.js';
 export { serializeBlobInfo, supportsBlobListing } from './blobs.js';
 

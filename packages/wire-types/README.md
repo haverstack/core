@@ -16,13 +16,14 @@ npm install @haverstack/wire-types
 
 Each wire type mirrors a domain type from `@haverstack/core` with `Date` fields replaced by ISO 8601 strings.
 
-| Wire type          | Domain type          | Serializer                |
-| ------------------ | -------------------- | ------------------------- |
-| `WireRecord`       | `StackRecord`        | `serializeRecord()`       |
-| `WireType`         | `StackType`          | `serializeType()`         |
-| `WireVersion`      | `RecordVersion`      | `serializeVersion()`      |
-| `WireJournalEntry` | `RecordJournalEntry` | `serializeJournalEntry()` |
-| `WireRecordChange` | `RecordChange`       | `serializeChange()`       |
+| Wire type                | Domain type          | Serializer                      |
+| ------------------------ | -------------------- | ------------------------------- |
+| `WireRecord`             | `StackRecord`        | `serializeRecord()`             |
+| `WireType`               | `StackType`          | `serializeType()`               |
+| `WireVersion`            | `RecordVersion`      | `serializeVersion()`            |
+| `WireJournalEntry`       | `RecordJournalEntry` | `serializeJournalEntry()`       |
+| `WireGovernanceLogEntry` | `GovernanceLogEntry` | `serializeGovernanceLogEntry()` |
+| `WireRecordChange`       | `RecordChange`       | `serializeChange()`             |
 
 ## Serialization
 

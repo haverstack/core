@@ -4,10 +4,11 @@
  * A verifier answers what a chain is: who signed it, for whom, what it
  * names. What that conveys, and whether it holds on this stack at this
  * moment, are core's: its families read as grants, its time bounds
- * against one clock, its links against this stack's revocations, and one
- * acting as the owner against the stack's own roster. Both the snapshot
- * and Stack.verifyDelegationChain() ask here, so they never disagree about
- * when a delegation ends.
+ * against one clock, its links against this stack's revocations and
+ * successions, and one acting as the owner against the stack's own roster.
+ * Both the snapshot and Stack.verifyDelegationChain() ask here, so they
+ * never disagree about when a delegation ends. Stack.succeed() holds a
+ * succession chain to the bounds and revocations by the same function.
  * See docs/spec/access-control.md § Signed delegations.
  */
 
@@ -19,6 +20,7 @@ import type {
   DataAssociation,
   EntityId,
   RecordVerb,
+  VerifiedDelegation,
   VerifiedRecordDelegation,
 } from '../types/index.js';
 
@@ -30,19 +32,19 @@ export type DelegationConditions = {
   ownerEntityId: EntityId;
   /** See loadRevokedCids(). */
   revocations: () => Promise<ReadonlySet<string>>;
+  /** See loadSucceededDids(). */
+  succeeded: () => Promise<ReadonlySet<EntityId>>;
   /** See loadStackRoster(). */
   stackRoster: () => Promise<DataAssociation[] | null>;
 };
 
 /**
- * Refuse a delegation outside its time bounds, with a revoked link, or
- * acting as the owner for a principal the stack's own roster doesn't name
- * an admin. Every condition only refuses; none confers anything.
- * See docs/spec/access-control.md § Acting as the owner.
+ * Refuse a chain of either kind outside its time bounds or with a revoked
+ * link. See docs/spec/access-control.md § Revoking a delegation.
  */
-export async function assertDelegationHolds(
-  delegation: VerifiedRecordDelegation,
-  conditions: DelegationConditions,
+export async function assertChainHolds(
+  delegation: VerifiedDelegation,
+  { revocations }: Pick<DelegationConditions, 'revocations'>,
 ): Promise<void> {
   const now = Date.now();
   if (delegation.notBefore && now < delegation.notBefore.getTime() - CLOCK_SKEW_MS) {
@@ -51,9 +53,29 @@ export async function assertDelegationHolds(
   if (delegation.expiresAt && now > delegation.expiresAt.getTime() + CLOCK_SKEW_MS) {
     throw new DelegationRefusedError('The delegation chain has expired.');
   }
-  const revoked = await conditions.revocations();
+  const revoked = await revocations();
   if (delegation.cids.some((cid) => revoked.has(cid))) {
     throw new DelegationRefusedError('The delegation chain has been revoked.');
+  }
+}
+
+/**
+ * Refuse a delegation whose chain doesn't hold, with a link issued by an
+ * identity another has succeeded, or acting as the owner for a principal
+ * the stack's own roster doesn't name an admin. Every condition only
+ * refuses; none confers anything.
+ * See docs/spec/access-control.md § Acting as the owner.
+ */
+export async function assertDelegationHolds(
+  delegation: VerifiedRecordDelegation,
+  conditions: DelegationConditions,
+): Promise<void> {
+  await assertChainHolds(delegation, conditions);
+  const succeeded = await conditions.succeeded();
+  if (delegation.issuers.some((issuer) => succeeded.has(issuer))) {
+    throw new DelegationRefusedError(
+      'The delegation chain has a link issued by an identity that another has succeeded.',
+    );
   }
   if (delegation.subjectId !== conditions.ownerEntityId) return;
   const roster = await conditions.stackRoster();

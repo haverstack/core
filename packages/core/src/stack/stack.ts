@@ -65,6 +65,8 @@ import type {
   EntityContent,
   EntityId,
   FileId,
+  GovernanceLogPage,
+  GovernanceLogQuery,
   GrantContent,
   IfVersionOptions,
   InstallContent,
@@ -83,6 +85,7 @@ import type {
   StackRecord,
   StackType,
   SubscribeOptions,
+  SuccessionContent,
   TypeGrant,
   TypeId,
   TypeSchema,
@@ -127,6 +130,13 @@ import {
   assertDataAssociations,
   validateAssociations,
 } from '../associations/validation.js';
+import {
+  assertGovernanceLogLimit,
+  assertValidGovernanceLogQuery,
+  loadGovernanceLog,
+  noRosterRefusal,
+  pageOf,
+} from './governance-log.js';
 import { applyAssociationEdits, associationDelta } from '../associations/identity.js';
 import { validateGrantActions, validateGrantee, validateGrantBaseId } from '../grants.js';
 import type { GrantQuery } from '../grants.js';
@@ -139,7 +149,15 @@ import {
   validateIdTimestampSkew,
   DEFAULT_ID_TIMESTAMP_SKEW_MS,
 } from './record-id.js';
-import { queryAllPages, lookupEntityByDid, loadRevokedCids, loadStackRoster } from './reads.js';
+import {
+  findSuccession,
+  queryAllPages,
+  loadRevokedCids,
+  loadStackRoster,
+  loadSucceededDids,
+  lookupEntityByDid,
+} from './reads.js';
+import { succeed } from './succession.js';
 import { assertDelegationConveys, assertDelegationHolds } from './delegations.js';
 import { contentEqual } from '../record-changes.js';
 import {
@@ -157,6 +175,8 @@ import {
   assertGroupAdminRemains,
   assertNoParentCycle,
   assertNotStackRoster,
+  assertNotSuccession,
+  assertNotSuccessionId,
   assertParentExists,
   checkAttachmentAssociationPointers,
   checkContentWrite,
@@ -282,9 +302,9 @@ export class Stack implements StackClient {
    * `principalId`, and, given `subjectId`, for that subject: what a server
    * runs at `/auth/token` before issuing a delegated token. It holds when
    * the verifier reads it as a record delegation, it names its families,
-   * now falls within its time bounds with no link revoked here, and, when
-   * it acts as the owner, the stack's own roster allows it; each refusal is
-   * DelegationRefusedError. Present exactly when the stack was opened with
+   * now falls within its time bounds with no link revoked here or issued by
+   * an identity since succeeded, and, when it acts as the owner, the
+   * stack's own roster allows it; each refusal is DelegationRefusedError. Present exactly when the stack was opened with
    * `verifyDelegation`. See docs/spec/access-control.md § Signed delegations.
    */
   declare readonly verifyDelegationChain?: (
@@ -316,6 +336,7 @@ export class Stack implements StackClient {
         await assertDelegationHolds(verified, {
           ownerEntityId: this.ownerEntityId,
           revocations: () => loadRevokedCids((q) => this.query(q)),
+          succeeded: () => loadSucceededDids((q) => this.query(q)),
           stackRoster: () => loadStackRoster((id) => this.get(id)),
         });
         return verified;
@@ -382,7 +403,9 @@ export class Stack implements StackClient {
    * would mint one they then refuse and the stack would not reopen.
    * See docs/spec/identity.md § Entity.
    */
-  private async ensureOwnerEntity(profile: { name: string; handle?: string }): Promise<void> {
+  private async ensureOwnerEntity(
+    profile: DeepReadonly<NonNullable<StackOptions['ownerProfile']>>,
+  ): Promise<void> {
     const entityTypeId = `${SYSTEM_TYPES.ENTITY}@1`;
     const existing = await this.getEntityByDid(this.ownerEntityId);
     if (existing) return;
@@ -391,6 +414,7 @@ export class Stack implements StackClient {
       did: this.ownerEntityId,
       name: profile.name,
       ...(profile.handle && { handle: profile.handle }),
+      ...(profile.successor && { successor: profile.successor }),
     });
   }
 
@@ -417,6 +441,35 @@ export class Stack implements StackClient {
     const config = await this.get(SYSTEM_TYPES.CONFIG);
     const rosterId = (config?.content as ConfigContent | undefined)?.rosterId;
     return rosterId === undefined ? null : this.get(rosterId, { includeDeleted: true });
+  }
+
+  /**
+   * Full trust, as every unscoped verb is: the chain is taken as given,
+   * whoever hands it over. See docs/spec/identity.md § Succession.
+   */
+  async succeed(
+    chain: DeepReadonly<Uint8Array[]>,
+  ): Promise<StackRecord & { content: SuccessionContent }> {
+    return this.recordSuccession(chain);
+  }
+
+  /** succeed() for a session, which must be the chain's audience, or for none. */
+  private recordSuccession(
+    chain: DeepReadonly<Uint8Array[]>,
+    holder?: Actor,
+  ): Promise<StackRecord & { content: SuccessionContent }> {
+    this.assertOpen();
+    return succeed(this, chain, holder, {
+      read: (links) => this.readChain(links),
+      write: (content) =>
+        this.createChecked(`${SYSTEM_TYPES.SUCCESSION}@1`, content, { createdBy: holder }),
+    });
+  }
+
+  async getSuccession(did: EntityId): Promise<{ from: EntityId; to: EntityId } | null> {
+    const record = await findSuccession(this, 'from', did);
+    if (!record || record.deletedAt) return null;
+    return { from: record.content.from, to: record.content.to };
   }
 
   get capabilities(): StackCapabilities {
@@ -453,7 +506,7 @@ export class Stack implements StackClient {
 
   /**
    * verifyDelegationChain() but for what moves after a chain is read —
-   * time, revocation and the stack's roster — which a held authority
+   * time, revocation, succession and the stack's roster — which a held authority
    * snapshot checks itself. A delegated session on a stack with no verifier
    * is refused here, at the first operation, like any chain that can't be
    * read.
@@ -462,16 +515,7 @@ export class Stack implements StackClient {
     chain: DeepReadonly<Uint8Array[]>,
     expect: { principalId: EntityId; subjectId?: EntityId },
   ): Promise<VerifiedRecordDelegation> {
-    this.assertOpen();
-    if (!this.delegationVerifier) {
-      throw new DelegationRefusedError('This stack was opened without `verifyDelegation`.');
-    }
-    let verified: VerifiedDelegation;
-    try {
-      verified = await this.delegationVerifier(chain);
-    } catch (cause) {
-      throw new DelegationRefusedError('The delegation chain does not validate.', { cause });
-    }
+    const verified = await this.readChain(chain);
     if (verified.kind !== 'record') {
       throw new DelegationRefusedError('The delegation chain does not delegate record verbs.');
     }
@@ -488,6 +532,19 @@ export class Stack implements StackClient {
     }
     assertDelegationConveys(verified);
     return verified;
+  }
+
+  /** What the stack's verifier reads a chain as, of either kind. */
+  private async readChain(chain: DeepReadonly<Uint8Array[]>): Promise<VerifiedDelegation> {
+    this.assertOpen();
+    if (!this.delegationVerifier) {
+      throw new DelegationRefusedError('This stack was opened without `verifyDelegation`.');
+    }
+    try {
+      return await this.delegationVerifier(chain);
+    } catch (cause) {
+      throw new DelegationRefusedError('The delegation chain does not validate.', { cause });
+    }
   }
 
   /**
@@ -527,6 +584,7 @@ export class Stack implements StackClient {
       changes: this.changes,
       assertOpen: () => this.assertOpen(),
       migrations: this.migrations,
+      succeed: (chain, holder) => this.recordSuccession(chain, holder),
       queryReadable: (split: DeepReadonly<SplitQuery>, reach: DeepReadonly<Reach>) =>
         this.dispatchQuery(split, (resolved) => queryReadable(resolved, reach)),
     });
@@ -729,6 +787,16 @@ export class Stack implements StackClient {
     opts: DeepReadonly<BackdatableCreateRecordOptions> = {},
   ): Promise<StackRecord & { content: T }> {
     this.assertOpen();
+    assertNotSuccession(typeId);
+    return this.createChecked(typeId, input, opts);
+  }
+
+  /** create() past the one family it refuses, which succeed() writes through here. */
+  private async createChecked<T extends Record<string, unknown>>(
+    typeId: TypeId,
+    input: DeepReadonly<T>,
+    opts: DeepReadonly<BackdatableCreateRecordOptions>,
+  ): Promise<StackRecord & { content: T }> {
     const type = await this.getTypeCached(typeId);
     if (!type) {
       throw new StackBadRequestError(`Unknown type: "${typeId}". Call defineType() first.`);
@@ -773,7 +841,12 @@ export class Stack implements StackClient {
 
     assertContentSize(content, this.capabilities.limits.contentBytes, 'Content');
 
-    await checkContentWrite(this, typeId, content as Record<string, unknown>);
+    await checkContentWrite(
+      this,
+      this.delegationVerifier,
+      typeId,
+      content as Record<string, unknown>,
+    );
 
     await checkAttachmentAssociationPointers(this.readRecord, opts.associations);
 
@@ -922,7 +995,7 @@ export class Stack implements StackClient {
     const contentErrors = typedContentErrors(existing.typeId, merged, type.schema);
     if (contentErrors.length > 0) throw new StackValidationError(contentErrors);
 
-    await checkContentWrite(this, existing.typeId, merged, existing);
+    await checkContentWrite(this, this.delegationVerifier, existing.typeId, merged, existing);
     return merged;
   }
 
@@ -1167,6 +1240,7 @@ export class Stack implements StackClient {
     const existing = await this.requireRecord(id);
     checkFamily(existing, opts);
     await opts[WRITE_GATE]?.(existing);
+    assertNotSuccession(existing.typeId);
     this.refuseIfDeleted(existing);
     this.checkIfVersion(existing, opts.ifVersion);
     checkStoredVersion(existing, opts, patchesContent);
@@ -1216,6 +1290,7 @@ export class Stack implements StackClient {
         checkFamily(current, opts);
         ifVersion ??= current.version;
       }
+      await assertNotSuccessionId(this, id);
       await assertNotStackRoster(this.readRecord, id, 'delete');
       // The adapter hands back what it destroyed, captured inside the same
       // write: a read here instead would race the delete, and afterwards
@@ -1234,6 +1309,7 @@ export class Stack implements StackClient {
 
     const existing = await this.requireRecord(id);
     checkFamily(existing, opts);
+    assertNotSuccession(existing.typeId);
     this.checkIfVersion(existing, opts.ifVersion);
     // A tombstone's references stand — undelete() must find its
     // attachments intact — so nothing is stranded and nothing is reported.
@@ -1281,6 +1357,7 @@ export class Stack implements StackClient {
     this.assertOpen();
     const existing = await this.requireRecord(id);
     checkFamily(existing, opts);
+    assertNotSuccession(existing.typeId);
     this.checkIfVersion(existing, opts.ifVersion);
     if (!existing.deletedAt) return existing;
 
@@ -1351,6 +1428,24 @@ export class Stack implements StackClient {
     return this.adapter.getJournal(id, query);
   }
 
+  /**
+   * The governance log whole, ungated. Asks the adapter when it can answer,
+   * as getStackRoster() does, and leaves it `after`: a cursor is read by
+   * whoever minted it. See docs/spec/journal.md § The governance log.
+   */
+  async getGovernanceLog(query: DeepReadonly<GovernanceLogQuery> = {}): Promise<GovernanceLogPage> {
+    this.assertOpen();
+    if (this.adapter.getGovernanceLog) {
+      assertGovernanceLogLimit(query.limit);
+      return this.adapter.getGovernanceLog(query);
+    }
+    assertValidGovernanceLogQuery(query);
+    const roster = await this.getStackRoster();
+    if (!roster) throw noRosterRefusal();
+    const journal = await this.getJournal(roster.id);
+    return pageOf(await loadGovernanceLog(this, roster.id, journal), query);
+  }
+
   async getVersion(
     id: RecordId,
     version: number,
@@ -1386,6 +1481,7 @@ export class Stack implements StackClient {
     // record's current one, so only the family is held to the expectation:
     // the record's here, and the snapshot's once it is read.
     checkFamily(existing, opts);
+    assertNotSuccession(existing.typeId);
     this.refuseIfDeleted(existing);
     this.checkIfVersion(existing, opts.ifVersion);
 
@@ -1407,7 +1503,7 @@ export class Stack implements StackClient {
 
     // Restoring is a write like any other, so it owes the checks every
     // content write pays. See docs/spec/versioning.md § Restore semantics.
-    await checkContentWrite(this, target.typeId, target.content, existing);
+    await checkContentWrite(this, this.delegationVerifier, target.typeId, target.content, existing);
 
     // A restore adds no containment edge and takes none away, so there is
     // no cycle for it to close and nothing for the destination checks to
@@ -1454,6 +1550,8 @@ export class Stack implements StackClient {
     opts: IfVersionOptions & ActorOptions = {},
   ): Promise<StackRecord> {
     const id = existing.id;
+    assertNotSuccession(existing.typeId);
+    assertNotSuccession(toTypeId);
 
     const type = await this.getTypeCached(toTypeId);
     if (!type) {
@@ -1485,7 +1583,7 @@ export class Stack implements StackClient {
       );
     }
 
-    await checkContentWrite(this, toTypeId, content, existing);
+    await checkContentWrite(this, this.delegationVerifier, toTypeId, content, existing);
 
     const change = new PendingChange('migrate', {
       actor: normalizeActor(opts.actor),

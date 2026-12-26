@@ -34,6 +34,7 @@ import type {
   DataAssociation,
   ChangeFilter,
   ChangeKind,
+  GovernanceLogQuery,
   JournalQuery,
   VersionsQuery,
   NativeSortField,
@@ -744,6 +745,21 @@ export function parseJournalParams(url: URL): JournalQuery {
   const query: JournalQuery = {};
   const afterSeq = url.searchParams.get('afterSeq');
   if (afterSeq !== null) query.afterSeq = parseUnsignedInt(afterSeq, 'afterSeq');
+  const limit = url.searchParams.get('limit');
+  if (limit !== null) query.limit = parseUnsignedInt(limit, 'limit');
+  return query;
+}
+
+/**
+ * Parse `GET /governance`'s params into a `GovernanceLogQuery`; absent stays
+ * absent, as in parseJournalParams(). `after` is a cursor, passed through
+ * for whoever minted it to judge. See docs/spec/wire-format.md § Governance log.
+ */
+export function parseGovernanceLogParams(url: URL): GovernanceLogQuery {
+  requireKnownParams(url, ['after', 'limit']);
+  const query: GovernanceLogQuery = {};
+  const after = url.searchParams.get('after');
+  if (after !== null) query.after = after;
   const limit = url.searchParams.get('limit');
   if (limit !== null) query.limit = parseUnsignedInt(limit, 'limit');
   return query;

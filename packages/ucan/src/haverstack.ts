@@ -134,6 +134,7 @@ export const delegationVerifier = (
       notBefore: seconds(valid.notBefore),
       expiresAt: seconds(valid.expiresAt),
       cids: valid.delegations.map((d) => d.cid),
+      issuers: valid.delegations.map((d) => d.iss),
     };
     return isSuccession(valid.delegations)
       ? { kind: 'succession', ...read }

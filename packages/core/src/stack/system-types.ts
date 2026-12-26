@@ -31,6 +31,7 @@ export const systemTypeDefinitions = (): DefineTypeOptions[] => [
       did: { kind: 'string', required: true },
       name: { kind: 'string', required: true },
       handle: { kind: 'string' },
+      successor: { kind: 'string' },
     },
   },
   {
@@ -114,6 +115,15 @@ export const systemTypeDefinitions = (): DefineTypeOptions[] => [
     name: 'Revocation',
     schema: {
       cid: { kind: 'string', required: true },
+    },
+  },
+  {
+    id: `${SYSTEM_TYPES.SUCCESSION}@1`,
+    name: 'Succession',
+    schema: {
+      from: { kind: 'string', required: true },
+      to: { kind: 'string', required: true },
+      commitment: { kind: 'string', required: true },
     },
   },
 ];

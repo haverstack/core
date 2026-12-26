@@ -34,9 +34,9 @@ const shares = toRecoveryPhrases(seed, { threshold: 3, shares: 5 });
 
 Write `successor.did` beside the words. It isn't secret, and it is how a rebuilt key is recognized.
 
-**The words alone don't make `successor` a successor.** The identity must also sign a commitment naming it, with `issueSuccessorCommitment()` from [`@haverstack/ucan`](../ucan/README.md), while it still has its key. Keep a copy of the commitment with the kit and with each share: it isn't secret, and a succession can't be proven without it.
+**The words alone don't make `successor` a successor.** The identity must also sign a commitment naming it, with `issueSuccessorCommitment()` from [`@haverstack/ucan`](../ucan/README.md), while it still has its key. Record it as the `successor` on the identity's card in each stack, since a stack acts only on [the commitment it recorded](../../docs/spec/identity.md#recording-it-on-a-card). Keep a copy with the kit and with each share too: it isn't secret, and a succession can't be proven without it.
 
-**Neither the kit nor the shares restore the identity.** The successor key can only name a new DID, which is [a different identity](../../docs/spec/identity.md#deferred-key-rotation): no stack moves a card, grant or roster entry to it. To get the same identity back, write its own key down too, as a separate 1-of-1 phrase kept offline.
+**Neither the kit nor the shares restore the identity.** The successor key can only name a new DID, which is [a different identity](../../docs/spec/identity.md#deferred-key-rotation). A stack records who follows whom with [`succeed()`](../../docs/spec/identity.md#succession), which gives the new DID a card but moves no grant or roster entry to it. To get the same identity back, write its own key down too, as a separate 1-of-1 phrase kept offline.
 
 Each call is a new split, and phrases from two splits never combine, so replacing one lost share means handing out a new set. The old set still rebuilds the key for whoever holds enough of it. SLIP-39 allows up to 16 shares, and a threshold of 1 only with one share.
 

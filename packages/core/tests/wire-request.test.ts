@@ -4,6 +4,7 @@ import {
   parseQueryParams,
   parseQueryBody,
   parseChangeParams,
+  parseGovernanceLogParams,
   parseJournalParams,
   parseVersionsParams,
   parseBlobsParams,
@@ -544,6 +545,28 @@ describe('parseJournalParams', () => {
       expect(() => parseJournalParams(journal(`/records/r1/journal${qs}`))).toThrow(
         StackBadRequestError,
       );
+    }
+  });
+});
+
+describe('parseGovernanceLogParams', () => {
+  const governance = (qs: string) => new URL(`https://s.example/governance${qs}`);
+
+  test('reads an empty query as the whole log, imposing no default page size', () => {
+    expect(parseGovernanceLogParams(governance(''))).toEqual({});
+  });
+
+  test('round-trips a window, leaving the cursor to whoever minted it', () => {
+    expect(parseGovernanceLogParams(governance('?after=a%2B%2F%3D&limit=10'))).toEqual({
+      after: 'a+/=',
+      limit: 10,
+    });
+    expect(parseGovernanceLogParams(governance('?after='))).toEqual({ after: '' });
+  });
+
+  test('refuses an unrecognized param, a repeated one and a malformed limit', () => {
+    for (const qs of ['?afterSeq=1', '?after=a&after=b', '?limit=-1', '?limit=ten']) {
+      expect(() => parseGovernanceLogParams(governance(qs))).toThrow(StackBadRequestError);
     }
   });
 });

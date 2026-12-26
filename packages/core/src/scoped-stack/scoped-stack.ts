@@ -32,6 +32,7 @@ import { validatePatchValues } from '../validate.js';
 import { ChangeEmitter, assertSinceUsable } from '../stack/changes.js';
 import { SYSTEM_TYPES } from '../types/index.js';
 import type {
+  Actor,
   ActorOptions,
   AppContent,
   AppId,
@@ -45,6 +46,8 @@ import type {
   DeepReadonly,
   EntityId,
   FileId,
+  GovernanceLogPage,
+  GovernanceLogQuery,
   IfVersionOptions,
   JournalQuery,
   PutAttachmentOptions,
@@ -61,6 +64,7 @@ import type {
   StackRecord,
   StackType,
   SubscribeOptions,
+  SuccessionContent,
   TypeId,
   TypeSchema,
   Unsubscribe,
@@ -68,6 +72,7 @@ import type {
   VersionsQuery,
 } from '../types/index.js';
 import {
+  DelegationRefusedError,
   StackNotFoundError,
   StackPermissionError,
   StackValidationError,
@@ -86,6 +91,13 @@ import type { ExpectationOptions } from '../stack/expectation.js';
 import { WRITE_GATE } from '../stack/write-gate.js';
 import { assertAttachmentSize } from '../stack/limits.js';
 import { validateIdTimestampSkew, validateRecordId } from '../stack/record-id.js';
+import {
+  assertValidGovernanceLogQuery,
+  loadGovernanceLog,
+  membershipOf,
+  noRosterRefusal,
+  pageOf,
+} from '../stack/governance-log.js';
 import { findAppCardByDid, lookupEntityByDid } from '../stack/reads.js';
 import { presentDeleted, withoutAuthorityChanges } from '../record-changes.js';
 import type { ContentOf, TypeHandle } from '../type-handle.js';
@@ -145,6 +157,11 @@ export type ScopedStackInit = {
   assertOpen: () => void;
   /** The app's migrations, which collection() migrates records through. */
   migrations: MigrationRegistry;
+  /** Stack.succeed() for the session presenting the chain. */
+  succeed: (
+    chain: DeepReadonly<Uint8Array[]>,
+    holder: Actor,
+  ) => Promise<StackRecord & { content: SuccessionContent }>;
   /** Stack.query() within a reach over type families — see query(). */
   queryReadable: (
     split: DeepReadonly<SplitQuery>,
@@ -166,6 +183,7 @@ export class ScopedStack implements StackClient {
   private readonly changes: ChangeEmitter;
   private readonly assertStackOpen: () => void;
   private readonly migrations: MigrationRegistry;
+  private readonly succeedAs: ScopedStackInit['succeed'];
   private readonly queryReadable: ScopedStackInit['queryReadable'];
   // Assigned only when the Stack has the method, so its absence carries
   // through. See docs/spec/adapters.md § Adapter capabilities.
@@ -190,6 +208,7 @@ export class ScopedStack implements StackClient {
     this.changes = init.changes;
     this.assertStackOpen = init.assertOpen;
     this.migrations = init.migrations;
+    this.succeedAs = init.succeed;
     this.queryReadable = init.queryReadable;
     if (init.stack.listBlobs) {
       this.listBlobs = async (query) => {
@@ -551,6 +570,31 @@ export class ScopedStack implements StackClient {
   }
 
   /**
+   * Its holder's to present, as any chain is: the session's subject has to
+   * be the chain's audience, and no other standing is asked, the owner's
+   * included. See docs/spec/identity.md § Succession.
+   */
+  async succeed(
+    chain: DeepReadonly<Uint8Array[]>,
+  ): Promise<StackRecord & { content: SuccessionContent }> {
+    await this.#begin();
+    const holder = this.#authority.requester;
+    if (!holder) {
+      throw new DelegationRefusedError('A succession is presented by the identity it names.');
+    }
+    return this.succeedAs(chain, holder);
+  }
+
+  /**
+   * Read by whoever may read the old DID's card: `_succession` can't be
+   * granted, and who follows an identity is part of what the card says of it.
+   * See docs/spec/identity.md § Following an old DID.
+   */
+  async getSuccession(did: EntityId): Promise<{ from: EntityId; to: EntityId } | null> {
+    return (await this.getEntityByDid(did)) ? this.stack.getSuccession(did) : null;
+  }
+
+  /**
    * Query records, among those this request can read: the adapter matches
    * the request's read reach as one more condition of the query, so a page,
    * its cursor and whether one comes back are decided among readable
@@ -796,8 +840,9 @@ export class ScopedStack implements StackClient {
 
   /**
    * Refuse a write moving content its family reserves to the owner acting
-   * alone — an `_app` card's bindings, the owner's own DID on an `_entity`
-   * — whichever verb carries it. See docs/spec/identity.md § DID bindings.
+   * alone — an `_app` card's bindings, the owner's own DID on an `_entity`,
+   * or its `successor`, which the DID it names may set too — whichever verb
+   * carries it. See docs/spec/identity.md § DID bindings.
    */
   private requireOwnerFields(
     typeId: TypeId,
@@ -805,7 +850,8 @@ export class ScopedStack implements StackClient {
     after: Record<string, unknown>,
   ): void {
     if (this.#authority.ownerActingAlone) return;
-    const refusal = ownerFieldRefusal(typeId, before, after, this.stack.ownerEntityId);
+    const actingAs = this.#authority.actingAlone ? this.#authority.principalId : null;
+    const refusal = ownerFieldRefusal(typeId, before, after, this.stack.ownerEntityId, actingAs);
     if (refusal) throw new StackPermissionError(refusal);
   }
 
@@ -921,6 +967,39 @@ export class ScopedStack implements StackClient {
     return (await this.#authority.canReshare(record, snapshot))
       ? entries
       : entries.map(withoutAuthorityChanges);
+  }
+
+  /**
+   * Asked of both identities: the principal must be the subject or the
+   * owner, since a roster entry never counts on its side, and the subject
+   * sees what its own membership covers. Someone who was never a member is
+   * told there is a roster only if they can read it.
+   * See docs/spec/journal.md § Who sees which entries.
+   */
+  async getGovernanceLog(query: DeepReadonly<GovernanceLogQuery> = {}): Promise<GovernanceLogPage> {
+    const snapshot = await this.#begin();
+    assertValidGovernanceLogQuery(query);
+    const { principalUnbounded, subjectId } = this.#authority;
+    if (!principalUnbounded) {
+      throw new StackPermissionError(
+        'The governance log is read by a member acting as itself, never by an app acting for one',
+      );
+    }
+    if (subjectId === this.stack.ownerEntityId) return this.stack.getGovernanceLog(query);
+
+    const roster = await this.stack.getStackRoster();
+    if (!roster) throw noRosterRefusal();
+    const journal = await this.stack.getJournal(roster.id);
+    const covers = subjectId === null ? null : membershipOf(subjectId, roster, journal);
+    if (!covers) {
+      throw (await this.#authority.canRead(roster, snapshot))
+        ? new StackPermissionError(
+            "Only a member of the stack's roster can read its governance log",
+          )
+        : noRosterRefusal();
+    }
+    const entries = await loadGovernanceLog(this.stack, roster.id, journal);
+    return pageOf(entries.filter(covers), query);
   }
 
   /** See getVersions() — the same mutate-surface gate. */

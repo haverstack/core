@@ -19,6 +19,8 @@ import type {
   DelegationVerifier,
   EntityId,
   FileId,
+  GovernanceLogPage,
+  GovernanceLogQuery,
   IfVersionOptions,
   JournalQuery,
   PutAttachmentOptions,
@@ -32,6 +34,7 @@ import type {
   StackRecord,
   StackType,
   SubscribeOptions,
+  SuccessionContent,
   TypeId,
   TypeSchema,
   Unsubscribe,
@@ -94,10 +97,11 @@ export type BackdatableCreateRecordOptions = CreateRecordOptions & {
 export type StackOptions = {
   /**
    * Ensures the owner's own `_entity` profile record exists, creating it on
-   * first run. Idempotent — safe to pass on every open. See
+   * first run. Idempotent — safe to pass on every open, and an existing card
+   * is left as it is. `successor` needs `verifyDelegation`. See
    * docs/spec/identity.md § Entity.
    */
-  ownerProfile?: { name: string; handle?: string };
+  ownerProfile?: { name: string; handle?: string; successor?: string };
   /**
    * Clock-skew tolerance (ms) between a client-supplied `id`'s timestamp
    * and the current time (a live scoped create) or an explicit `createdAt`
@@ -113,9 +117,11 @@ export type StackOptions = {
    */
   migrations?: Migration[];
   /**
-   * Validates the delegation chains sessions carry. A stack opened without
-   * one scopes no delegated session. See docs/spec/access-control.md
-   * § Signed delegations.
+   * Validates the delegation chains sessions carry and the successor
+   * commitments `_entity` cards record, and the chains succeed() acts on. A
+   * stack opened without one scopes no delegated session, refuses to set a
+   * `successor` and records no succession. See
+   * docs/spec/access-control.md § Signed delegations.
    */
   verifyDelegation?: DelegationVerifier;
 };
@@ -245,6 +251,20 @@ export interface StackClient {
    */
   getStackRoster(): Promise<StackRecord | null>;
   /**
+   * Record that a succession chain's audience follows its subject, and end
+   * the subject's delegations. `chain` is `[commitment, succession, ...]`,
+   * encoded, and under `ScopedStack` is presented by its audience. Safe to
+   * retry. See docs/spec/identity.md § Succession.
+   */
+  succeed(chain: DeepReadonly<Uint8Array[]>): Promise<StackRecord & { content: SuccessionContent }>;
+  /**
+   * The succession `did` has gone through, for following an old DID to the
+   * one after it. `null` covers none and, for a requester who cannot read
+   * `did`'s card, one there is — never evidence there is none.
+   * See docs/spec/identity.md § Following an old DID.
+   */
+  getSuccession(did: EntityId): Promise<{ from: EntityId; to: EntityId } | null>;
+  /**
    * Merge a patch into a record's content, one level deep (`null` removes a
    * key). The only content edit, and the one write besides the lifecycle
    * verbs that bumps `version`. See docs/spec/data-model.md § Mutations.
@@ -320,6 +340,14 @@ export interface StackClient {
    * changed". See docs/spec/journal.md § Reading it.
    */
   getJournal(id: RecordId, query?: DeepReadonly<JournalQuery>): Promise<RecordJournalEntry[]>;
+  /**
+   * The changes made to who governs this stack, oldest first: its roster's
+   * journal, the grants naming that roster, and each change of designation.
+   * A member sees the entries from while they were one. Throws
+   * StackNotFoundError when no roster is designated.
+   * See docs/spec/journal.md § The governance log.
+   */
+  getGovernanceLog(query?: DeepReadonly<GovernanceLogQuery>): Promise<GovernanceLogPage>;
   /**
    * Commit a per-record migration: `typeId` and `content` together,
    * validated against `toTypeId`'s schema — the only way a record's typeId

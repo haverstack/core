@@ -24,6 +24,7 @@ import {
   findFirstMatch,
   loadGrantRecords,
   loadRevokedCids,
+  loadSucceededDids,
   loadInstallRecords,
   loadRosterRoles,
   loadStackRoster,
@@ -113,6 +114,7 @@ export class ScopeAuthority {
       delegation: () => (this.delegation ? this.delegation() : Promise.resolve(null)),
       ownerEntityId: this.stack.ownerEntityId,
       revocations: () => loadRevokedCids((q) => this.stack.query(q)),
+      succeeded: () => loadSucceededDids((q) => this.stack.query(q)),
       stackRoster: () => loadStackRoster((id) => this.stack.get(id)),
       reach: (verb, snapshot) => this.buildReach(verb, snapshot),
     });
@@ -171,7 +173,7 @@ export class ScopeAuthority {
    * itself, and the owner as principal is the owner's own software.
    * See docs/spec/access-control.md § Delegation: principal and subject.
    */
-  private get principalUnbounded(): boolean {
+  get principalUnbounded(): boolean {
     return !this.delegated || this.principalId === this.stack.ownerEntityId;
   }
 

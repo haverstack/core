@@ -45,6 +45,7 @@ import { getJournalFixtures } from './journal.js';
 import { listBlobsFixtures } from './blobs.js';
 import { getHeadFixtures } from './head.js';
 import { getRosterFixtures } from './roster.js';
+import { getGovernanceLogFixtures } from './governance.js';
 import { commitMigrationFixtures } from './migration.js';
 import { installRequestFixtures } from './installs.js';
 import { errorResponseFixtures } from './errors.js';
@@ -60,6 +61,7 @@ export * from './journal.js';
 export * from './blobs.js';
 export * from './head.js';
 export * from './roster.js';
+export * from './governance.js';
 export * from './migration.js';
 export * from './installs.js';
 export * from './errors.js';
@@ -101,6 +103,7 @@ export const allConformanceFixtures: ConformanceFixture[] = [
   ...listBlobsFixtures,
   ...getHeadFixtures,
   ...getRosterFixtures,
+  ...getGovernanceLogFixtures,
   ...commitMigrationFixtures,
   ...installRequestFixtures,
   ...errorResponseFixtures,

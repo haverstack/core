@@ -27,6 +27,12 @@ export type EntityContent = {
    * profile. See docs/spec/identity.md § Entity.
    */
   handle?: string;
+  /**
+   * The identity's successor commitment: one signed UCAN envelope, base64url.
+   * A binding, immutable once set, that only the owner or `did` itself may
+   * set. See docs/spec/identity.md § Recording it on a card.
+   */
+  successor?: string;
 };
 
 /** Content for _app records */
@@ -159,6 +165,18 @@ export type RevocationContent = {
   cid: string;
 };
 
+/**
+ * Content for _succession records: `to` follows `from`, whose delegations
+ * end. Written only by succeed(), once per `from`, and never changed.
+ * See docs/spec/identity.md § Succession.
+ */
+export type SuccessionContent = {
+  from: EntityId;
+  to: EntityId;
+  /** The CID of the successor commitment the succession chain starts from. */
+  commitment: string;
+};
+
 /** Content for _config records — one singleton per stack, created on initialization. */
 export type ConfigContent = {
   /**
@@ -188,4 +206,6 @@ export const SYSTEM_TYPES = {
   INSTALL: '_install',
   /** A refusal of a signed delegation. See RevocationContent. */
   REVOCATION: '_revocation',
+  /** A record that one identity follows another. See SuccessionContent. */
+  SUCCESSION: '_succession',
 } as const;

@@ -48,3 +48,22 @@ export type JournalQuery = {
   afterSeq?: number;
   limit?: number;
 };
+
+/** One governance change: the journal entry whole, beside the Record whose journal holds it. */
+export type GovernanceLogEntry = {
+  recordId: RecordId;
+  entry: RecordJournalEntry;
+};
+
+/** Window into the governance log. Omitting both reads the whole log, oldest first. */
+export type GovernanceLogQuery = {
+  /** The `cursor` of an earlier page: entries after the last one it held. */
+  after?: string;
+  limit?: number;
+};
+
+/** `cursor` resumes after the last entry here, and is `null` when nothing follows it. */
+export type GovernanceLogPage = {
+  entries: GovernanceLogEntry[];
+  cursor: string | null;
+};

@@ -162,7 +162,7 @@ Core runs no server, so every control below lives in the implementer's code — 
 - **Spend a nonce when it is redeemed** — do not merely check that it exists and has not expired. This is pinned by `authSequenceFixtures`, the one fixture group whose point is ordering; a single request/response pair cannot express "and not a second time".
 - **Record which DID each nonce was issued to, and check it on redemption.** A redemption can be internally consistent — a valid signature by the DID it names — and still be a nonce that belongs to someone else.
 - **Never let a client name its own subject.** A subject reaches a session only through a delegation it signed, or one the owner asserts through an admin surface of your own; an endpoint where an app requests a token for a user is an app choosing its own authority (see [below](#the-session-a-token-names)).
-- **Open the stack with `verifyDelegation` if you accept delegations, and answer `DelegationRefusedError` with 401.** The stack validates a session's chain on every operation, so expiry, revocation and [removal from the stack's roster](./access-control.md#acting-as-the-owner) reach a live token; the 401 sends the client's renewal into `invalid_delegation` rather than leaving it a token that no longer works. Revoking one is the owner's, through the record API (see [Access control § Revoking a delegation](./access-control.md#revoking-a-delegation)), so there is no endpoint of its own to serve.
+- **Open the stack with `verifyDelegation` if you accept delegations, and answer `DelegationRefusedError` with 401.** The stack validates a session's chain on every operation, so expiry, revocation, [succession](./access-control.md#delegations-end-at-succession) and [removal from the stack's roster](./access-control.md#acting-as-the-owner) reach a live token; the 401 sends the client's renewal into `invalid_delegation` rather than leaving it a token that no longer works. Revoking one is the owner's, through the record API (see [Access control § Revoking a delegation](./access-control.md#revoking-a-delegation)), so there is no endpoint of its own to serve.
 - **Generate nonces in the base64url alphabet** (`A-Za-z0-9_-`) — `base64` output containing `+`, `/` or `=` is refused by conforming clients before they sign, so the error surfaces at the client rather than the server that caused it.
 - **Return 401 and 403 for different things.** Anonymous or invalid token is 401; verified-but-ungranted is 403 (see [Error responses](#error-responses)). Collapsing them discards the distinction the whole identity model rests on.
 - **Log the refusal you didn't send.** A 404 covering a record the requester could not read is [deliberately indistinguishable from a missing one](./disclosure.md) — to the client. The operator is not the adversary, so record which of the two it was, along with the requester DID (as [Identity](./identity.md#authentication-challengeresponse) already asks for denied-but-verified requests), the record ID, and the check that refused. Without it the distinction is lost to everyone: a grant that is subtly wrong looks exactly like a bad ID or a write that never landed, so it sends whoever is debugging it to the write path, which is the one place the bug is not. This is the bullet that makes the anti-oracle rule cheap to live with, and skipping it is how a deployment concludes the rule is not worth keeping. Treat the log as sensitive in its own right — "who asked after what, and was refused" is the sharing graph, written down.
@@ -192,6 +192,8 @@ Delegated tokens are also issued elsewhere: **the owner may assert the binding o
 Empty is not an encoding of anything — nor is a literal `null`. Absence is `404` — the status a nullable read (`GET /records/:id`, `GET /records/:id/versions/:version`, `GET /types/:id`, `GET /roster`) answers when the resource does not exist or the requester cannot read it — and an empty array is `[]`. A `200` with no body is a server that has not implemented the endpoint's half of this contract, and `APIAdapter` reports it as an `APIAdapterError` naming the endpoint rather than guessing which of the two it meant. Guessing is what the rest of this spec refuses elsewhere: reading an empty `200` on `GET /records/:id` as "no such record" would let a broken server answer an existence check confidently and wrongly.
 
 **A body that is not JSON is the same failure.** A non-empty body that will not parse means something other than this server answered with a success status — a proxy's error page, a captive portal's redirect. `APIAdapter` reports that as an `APIAdapterError` too, carrying the status and an excerpt of what arrived, so it stays inside the error hierarchy a caller catches rather than surfacing as a bare `SyntaxError` naming a parse offset.
+
+**So is a page whose `cursor` cannot be followed.** On every list `APIAdapter` reads to the end — versions, the journal, blobs and the governance log — `null` is the end, and any other `cursor` names a place further along. One that is missing, or that does not move the read on, is an `APIAdapterError` naming the endpoint: ending the read there would pass a prefix off as the whole list.
 
 ## Error responses
 
@@ -237,6 +239,7 @@ A server built on core reaches this through the wire parsers in `@haverstack/cor
 | `POST /records/:id/migrate`                           | `parseMigrationBody()`          |
 | `POST /records/:id/associations` and `/permissions`   | `parseAssociationEditsBody()`   |
 | `GET /records/:id/journal`                            | `parseJournalParams()`          |
+| `GET /governance`                                     | `parseGovernanceLogParams()`    |
 | `GET /records/:id/versions`                           | `parseVersionsParams()`         |
 | `GET /records/:id/associations`                       | `parseAssociationParams()`      |
 | `GET /changes`                                        | `parseChangeParams()`           |
@@ -250,7 +253,7 @@ The body parsers split errors the way [Records](#records) does for a create: a b
 
 ### The taxonomy root
 
-Every class in the table above extends the abstract `StackError`, so `err instanceof StackError` answers the one question a server's error middleware asks first: is this a Stack-domain failure with a wire representation, or an ordinary bug that should surface as a bare 500? Membership is exactly that guarantee — **a `StackError` carries a coded wire body**: it always has a `code`, and every code has a status whose response carries it. Every other error stays outside the hierarchy. Most have no wire mapping at all (`IdGenerationError`, `InvalidDidError`, `InvalidAuthChallengeError`, `UseAfterCloseError`, `InvalidAdapterError`, `OwnerMismatchError`, `ScopeUnavailableError`, `MisfitError`). Every 401 is bodyless on every endpoint but the [handshake's own](#auth-errors) — a missing or invalid token, which a server decides before core is asked anything, and `DelegationRefusedError`, which core throws once a session's chain no longer holds — so none has a code to carry and none is a `StackError`.
+Every class in the table above extends the abstract `StackError`, so `err instanceof StackError` answers the one question a server's error middleware asks first: is this a Stack-domain failure with a wire representation, or an ordinary bug that should surface as a bare 500? Membership is exactly that guarantee — **a `StackError` carries a coded wire body**: it always has a `code`, and every code has a status whose response carries it. Every other error stays outside the hierarchy. Most have no wire mapping at all (`IdGenerationError`, `InvalidDidError`, `InvalidAuthChallengeError`, `UseAfterCloseError`, `InvalidAdapterError`, `OwnerMismatchError`, `ScopeUnavailableError`, `MisfitError`). Every 401 is bodyless on every endpoint but the [handshake's own](#auth-errors) — a missing or invalid token, which a server decides before core is asked anything, and `DelegationRefusedError`, which core throws once a session's chain no longer holds, or for a [succession](./identity.md#succession) chain it can't act on — so none has a code to carry and none is a `StackError`.
 
 **The `Stack` prefix is reserved for members.** A class named `Stack…Error` extends `StackError`, and no error outside the hierarchy carries the prefix, so the name alone says whether a server can serialize it.
 
@@ -813,6 +816,62 @@ What [`getStackRoster()`](./identity.md#finding-the-roster) answers locally. Mem
 **`404` (code `not_found`) means there is no roster this requester can read.** A stack that designates none and a requester who cannot read the one designated get the same answer, and a server MUST NOT tell them apart in its status, code or message: the difference would confirm that a roster exists, and a message naming its ID would hand over the ID as well. `APIAdapter.getStackRoster()` reads it as `null`.
 
 A server built on `ScopedStack` answers from `ScopedStack.getStackRoster()`, which makes both decisions, and sends `404` for its `null`.
+
+## Governance log
+
+The wire encoding of [the governance log](./journal.md#the-governance-log): the changes made to who governs the stack, for the people on [its roster](./identity.md#the-stacks-own-roster). What counts as one, who sees which entries and their order are that section's; what follows is what this endpoint adds.
+
+```
+GET /governance               — the log, oldest first
+GET /governance?after=WzE3…   — entries after an earlier page's cursor
+GET /governance?limit=50      — at most 50 entries
+```
+
+```json
+{
+  "entries": [
+    {
+      "recordId": "1hk153x00001",
+      "entry": {
+        "seq": 2,
+        "at": "2026-08-13T12:00:00.000Z",
+        "kind": "changed",
+        "ops": ["associate"],
+        "version": 1,
+        "typeId": "_group@1",
+        "actor": { "subjectId": "did:key:z6Mk..." },
+        "associations": [
+          {
+            "op": "add",
+            "association": {
+              "kind": "relationship",
+              "label": "member",
+              "target": { "kind": "entity", "entityId": "did:key:z6Mk..." }
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "cursor": null
+}
+```
+
+Each `entry` is spelled as [the journal endpoint](#journal) spells one, and `recordId` names the Record whose journal holds it. **Entries are whole**: the authority elements the journal endpoint omits for a requester who may not reshare are served here.
+
+**`cursor` is the only end-of-log signal**, as on [the journal](#journal). A server MAY answer a page shorter than the `limit` asked for, or than the whole log when `limit` is absent, and never one longer than `limit`. `cursor` is what to send back as `after`, and is `null` once nothing follows; a page that carries one holds at least one entry. It is opaque: the entries come from several journals, so no `seq` could place one, and only the server that minted it reads it. `APIAdapter.getGovernanceLog()` follows it until it has `limit` entries or reaches the end.
+
+| Status  | Code          | When                                                                                                                                                |
+| ------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **400** | `bad_request` | A `limit` that is not a positive integer, or an `after` the server cannot decode. Decided before the two below, so it says nothing about the roster |
+| **403** | `permission`  | An app acting for someone else, whether or not there is a roster; or a requester who was never on the roster and can read it                        |
+| **404** | `not_found`   | No roster is designated; or the requester was never on it and cannot read it                                                                        |
+
+**The two `404`s are one answer.** A server MUST NOT tell them apart in its status, code or message, as on [`GET /roster`](#roster). With no roster designated the answer is never an empty log, which would say nothing had changed.
+
+**This endpoint is not optional**, for the reason [the journal's](#journal) is not: `StackClient` requires the method behind it.
+
+A server built on `ScopedStack` answers from `ScopedStack.getGovernanceLog()`, which makes each of these decisions. `parseGovernanceLogParams()` in `@haverstack/core/wire` decodes both params. Neither has a default: a server that caps its pages passes its own cap as the `limit` when none was asked for, and the `cursor` says that more follows.
 
 ## Change feed
 
