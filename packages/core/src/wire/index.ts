@@ -106,6 +106,7 @@ export {
   parsePermissionsBody,
   parseAuthChallengeBody,
   parseAuthTokenBody,
+  parseSucceedBody,
   parseTypeBody,
   parseMigrationBody,
   parseInstallBody,
@@ -113,5 +114,6 @@ export {
 export type {
   WireAuthChallengeRequest,
   WireAuthTokenRequest,
+  WireSucceedRequest,
   WireMigrationRequest,
 } from './body.js';

@@ -191,7 +191,7 @@ export const authTokenFixtures: ConformanceFixture<
       'A nonce past its expiry is 401 / code "expired_nonce". Retryable: the credential is ' +
       'fine and a fresh challenge will succeed, so a client re-runs the handshake once rather ' +
       'than surfacing a failure. Distinguishing this from invalid_signature is the whole reason ' +
-      'these carry codes instead of being bodyless 401s like every other endpoint.',
+      'these carry codes instead of being bodyless 401s, as a refused bearer token is.',
     method: 'POST',
     path: '/auth/token',
     requestBody: {

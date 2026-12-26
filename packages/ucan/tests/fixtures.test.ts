@@ -1,5 +1,5 @@
 /**
- * The delegation fixtures in @haverstack/conformance-fixtures are real
+ * The delegation and succession fixtures in @haverstack/conformance-fixtures are real
  * UCAN envelopes, so a server can validate them rather than trust their
  * shape. These pin that they validate, and fail, as the fixtures say.
  */
@@ -11,10 +11,17 @@ import {
   AUTH_FIXTURE_FOREIGN_DELEGATION,
   AUTH_FIXTURE_OTHER_DID,
   AUTH_FIXTURE_SUBJECT_DID,
+  SUCCESSION_FIXTURE_COMMITMENT,
+  SUCCESSION_FIXTURE_FOREIGN_LINK,
+  SUCCESSION_FIXTURE_FROM,
+  SUCCESSION_FIXTURE_LINK,
+  SUCCESSION_FIXTURE_LINK_CID,
   authTokenFixtures,
+  succeedFixtures,
 } from '@haverstack/conformance-fixtures';
-import { DelegationRefusedError, Stack } from '@haverstack/core';
+import { DelegationRefusedError, Stack, StackError } from '@haverstack/core';
 import { MemoryAdapter } from '@haverstack/core/testing';
+import { parseSucceedBody } from '@haverstack/core/wire';
 import { delegationVerifier } from '../src/index.js';
 
 const openStack = async () =>
@@ -52,4 +59,53 @@ describe('delegation fixtures', () => {
       stack.verifyDelegationChain!(chain, { principalId: AUTH_FIXTURE_DID }),
     ).rejects.toThrow(DelegationRefusedError);
   });
+});
+
+/** The state each fixture's description assumes, beyond the recorded commitment. */
+const SEEDS: Record<string, (stack: Stack) => Promise<unknown>> = {
+  'succeed-same-succession-again': (stack) =>
+    stack.succeed([SUCCESSION_FIXTURE_COMMITMENT, SUCCESSION_FIXTURE_LINK].map(decode)),
+  'succeed-already-succeeded-by-another': (stack) =>
+    stack.succeed([SUCCESSION_FIXTURE_COMMITMENT, SUCCESSION_FIXTURE_FOREIGN_LINK].map(decode)),
+  'succeed-revoked-link': (stack) =>
+    stack.create('_revocation@1', { cid: SUCCESSION_FIXTURE_LINK_CID }),
+};
+
+describe('succession fixtures', () => {
+  // The unauthenticated one is refused before a stack is asked anything.
+  for (const fixture of succeedFixtures.filter((f) => f.name !== 'succeed-unauthenticated')) {
+    it(`${fixture.name}: a real stack answers as the fixture says`, async () => {
+      const stack = await openStack();
+      await stack.create('_entity@1', {
+        did: SUCCESSION_FIXTURE_FROM,
+        name: 'Alice',
+        ...(fixture.name !== 'succeed-no-recorded-commitment' && {
+          successor: SUCCESSION_FIXTURE_COMMITMENT,
+        }),
+      });
+      await SEEDS[fixture.name]?.(stack);
+
+      const session = stack.asActor({ subjectId: AUTH_FIXTURE_DID, principalId: AUTH_FIXTURE_DID });
+      const answer = async () => {
+        const { delegationChain } = parseSucceedBody(fixture.requestBody);
+        const { from, to } = (await session.succeed(delegationChain.map(decode))).content;
+        return { from, to };
+      };
+      const body = fixture.responseBody!;
+      if (!('error' in body)) {
+        expect(await answer()).toEqual(body);
+        return;
+      }
+      const err = (await answer().catch((e: unknown) => e)) as Error;
+      if (err instanceof StackError) expect(err.code).toBe(body.error.code);
+      else {
+        expect(err).toBeInstanceOf(DelegationRefusedError);
+        expect(body.error.code).toBe('invalid_delegation');
+      }
+      // Pins which refusal it is: several share a code.
+      if (fixture.name !== 'succeed-misaligned-chain') {
+        expect(err.message).toBe(body.error.message);
+      }
+    });
+  }
 });

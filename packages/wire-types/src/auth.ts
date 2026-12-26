@@ -74,8 +74,9 @@ export type WireAuthTokenResponse = {
 
 /**
  * Auth failures have their own vocabulary, deliberately outside
- * WireErrorCode: no Stack operation has begun, so none of them is a
- * StackError and none has a class to reconstruct. The split a client acts
+ * WireErrorCode: what they refuse is a credential, so none of them is a
+ * StackError. `invalid_delegation` also answers a refused chain at
+ * `POST /identity/succeed`. The split a client acts
  * on is retryable versus fatal — a stale nonce warrants a fresh handshake,
  * a rejected signature never will.
  */

@@ -322,7 +322,7 @@ type SuccessionContent = {
 
 **Nothing else moves.** Grants, record-level permissions and roster entries naming `from` still name it, and `_config.ownerEntityId` does too.
 
-There is no wire endpoint for it. A server refuses a `_succession` sent to `POST /records` as it refuses any other, so a succession is recorded where the stack's own storage is.
+**A served stack takes one at [`POST /identity/succeed`](./wire-format.md#succession)**, from a session for `to`. A server refuses a `_succession` sent to `POST /records` as it refuses any other write of the family.
 
 ### Succession is one-shot
 

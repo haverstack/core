@@ -43,6 +43,7 @@ import {
   getHeadFixtures,
   getRosterFixtures,
   getGovernanceLogFixtures,
+  succeedFixtures,
   commitMigrationFixtures,
   installRequestFixtures,
   discoveryFixtures,
@@ -69,6 +70,7 @@ import {
 } from '@haverstack/wire-types';
 import type { WireAuthError, WireVersionsResponse } from '@haverstack/wire-types';
 import {
+  DelegationRefusedError,
   Stack,
   StackPermissionError,
   StackNotFoundError,
@@ -948,6 +950,38 @@ describe('governance log fixtures', () => {
       const [url, init] = mockFetch.mock.calls[1] as [string, RequestInit];
       expect(url).toBe(`${BASE_URL}${fixture.path}`);
       expect(init.method).toBe(fixture.method);
+    });
+  }
+});
+
+describe('succeed fixtures', () => {
+  // succeed() always sends a delegationChain, so a body without one is a
+  // server's to refuse and no client call can originate it.
+  for (const fixture of succeedFixtures.filter((f) => f.requestBody!.delegationChain)) {
+    test(fixture.name, async () => {
+      const adapter = await openAdapter();
+      mockFetch.mockResolvedValueOnce(jsonResponse(fixture.responseBody, fixture.responseStatus));
+
+      const attempt = adapter.succeed(fixture.requestBody!.delegationChain!.map(base64urlDecode));
+      const body = fixture.responseBody;
+      if (body === undefined) {
+        await expect(attempt).rejects.toThrow(APIAdapterAuthError);
+      } else if ('error' in body) {
+        const refusal = {
+          401: DelegationRefusedError,
+          409: StackConflictError,
+          422: StackValidationError,
+        }[fixture.responseStatus]!;
+        await expect(attempt).rejects.toThrow(refusal);
+        await expect(attempt).rejects.toThrow(body.error.message);
+      } else {
+        expect(await attempt).toEqual(body);
+      }
+
+      const [url, init] = mockFetch.mock.lastCall as [string, RequestInit];
+      expect(url).toBe(`${BASE_URL}${fixture.path}`);
+      expect(init.method).toBe(fixture.method);
+      expect(JSON.parse(init.body as string)).toEqual(fixture.requestBody);
     });
   }
 });
