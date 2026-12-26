@@ -251,8 +251,9 @@ export interface StackClient {
    */
   getStackRoster(): Promise<StackRecord | null>;
   /**
-   * Record that a succession chain's audience follows its subject, and end
-   * the subject's delegations. `chain` is `[commitment, succession, ...]`,
+   * Record that a succession chain's audience follows its subject, end the
+   * subject's delegations, and move the grants, permission elements and
+   * roster entries naming it to the audience. `chain` is `[commitment, succession, ...]`,
    * encoded, and under `ScopedStack` is presented by its audience. Safe to
    * retry. See docs/spec/identity.md § Succession.
    */

@@ -229,7 +229,7 @@ await stack.revokeType('com.example/comment', {
 
 - **Grants target the type family, not the exact version**: a grant naming `com.example/comment` covers `com.example/comment@1` and `@2` alike — matching is by the stored `baseId`, and a grant whose `baseId` carries an `@n` suffix names no family and confers nothing. This keeps a version bump from silently orphaning existing grants (grants are checked in memory _before_ any migration applies). `revokeType()` matches at the same granularity.
 - **Actions are independent, with one dependency**: `'create'` does not imply `'read-own'`, and so on — each action must be listed explicitly. `['create', 'read-own', 'update-own', 'delete-own']` is the common bundle for contributor access. The dependency is that a mutate action needs a read action of matching scope in the same grant, or it conveys nothing; `'create'` alone stays valid and is the [blind-write](#write-implies-read) shape. **`actions` is a set, written without repeats**: every write of one — `grantType()`, a `_grant` Record, and an install's requests in a manifest or an `_install` Record — refuses an action it does not know or names twice with `StackValidationError`, as a type list or an enum's `values` refuses a repeat. A stored list is still read as a set, so one that reached storage with a repeat matches as if written once.
-- **`-own` scope**: `-own` actions apply only to Records whose author — `record.createdBy.subjectId` — is the requester. Records with no `createdBy` (written by an unscoped `Stack`) do not satisfy any `-own` check.
+- **`-own` scope**: `-own` actions apply only to Records whose author — `record.createdBy.subjectId`, or [the identity that has succeeded it](#authorship-follows-a-succession) — is the requester. Records with no `createdBy` (written by an unscoped `Stack`) do not satisfy any `-own` check.
 - **`baseId` and `actions` are read as data at evaluation, exactly as the grantee is.** A `_grant` Record reaching storage [any other way](#refused-at-the-write-and-again-at-evaluation) carries whatever shape it arrived with, so evaluation asks for both rather than taking them from the type: a `baseId` that is not a non-empty string, or that carries an `@version` suffix, names no family, an `actions` that is not a list names no verbs, and an entry the action vocabulary does not hold is dropped from the list rather than read. The Record then confers nothing, instead of conferring what a looser reading of the field would produce. `actions` is the sharpest of the three, because the loose reading is not a hypothetical: membership in a string is substring matching, so one naming several verbs would answer for each of them, and a mutate verb would find its [required read companion](#write-implies-read) spelled in the same string. `revokeType()` reads the stored list rather than the recognized one, so a grant carrying an action the vocabulary drops is not withdrawn by a target that omits it — a malformed grant confers nothing and is withdrawn by deleting the Record, which `listTypeGrants()` still returns.
 
 ### Who a grant reaches
@@ -429,7 +429,17 @@ type RevocationContent = { cid: string };
 - **The new identity issues them again.** Nothing is carried over: a delegation is its issuer's signed statement, and only the new key can make one for the new DID.
 - **It does not come undone.** A `_succession` is [never changed or deleted](./identity.md#succession), unlike a `_revocation`, which the owner can lift.
 
-A session carrying no chain is not asked. Grants that name the old DID stand until the owner revokes them.
+A session carrying no chain is not asked. Grants, permission elements and roster entries naming the old DID [move to the new one](./identity.md#what-moves-and-what-stays) instead of ending.
+
+### Authorship follows a succession
+
+**For every access decision, a Record is authored by whoever its `createdBy.subjectId` is now.** While a live [`_succession`](./identity.md#succession) names that DID as `from`, its author is `to`, and is no longer `from`. `createdBy` itself is not rewritten, since it [records who signed at the time](./identity.md#what-moves-and-what-stays). Three things rest on authorship, and all of them follow it:
+
+- **`-own` actions.** A grantee of `update-own` reaches, as `to`, what `from` wrote. As `from` it reaches none of it, even under a [default grant](#who-a-grant-reaches), which names no DID and so has nothing to move.
+- **Resharing.** `to` may [reshare](#write-implies-read) what `from` wrote if it can read it, and `from` may not.
+- **Downloading one's own upload**, by the [uploader clause](./attachments.md#stack-vs-scopedstack-methods).
+
+The rule is resolved where a [reach](#reach) is built: `authored.subjectIds` lists the requester's DID and each DID it has succeeded, or nothing if it has itself been succeeded. A query is handed that list and a gate asks it of one Record, so the two agree. A subscription follows a succession from its next delivery.
 
 ### Reach
 
@@ -440,13 +450,13 @@ type Reach = {
   fence?: BaseId[]; // only Records in these families
   within?: {
     baseIds: BaseId[]; // every Record in these families
-    authored?: { subjectId: EntityId; baseIds: BaseId[] }; // Records this subject authored in these families
+    authored?: { subjectIds: EntityId[]; baseIds: BaseId[] }; // Records any of these subjects authored in these families
     permissions: AuthorityAssociation[][]; // Records carrying every element of one of these sets
   };
 };
 ```
 
-A Record is in reach when its family is inside `fence` and it is inside `within`: its family is in `baseIds`; or its family is in `authored.baseIds` and its `createdBy.subjectId` is `authored.subjectId`; or its `permissions` hold every element of one set, by [association identity](./data-model.md#associations). An absent part constrains nothing and an empty list matches nothing, as in a `filter` — an empty set among `permissions` included, since it names no element a Record could carry.
+A Record is in reach when its family is inside `fence` and it is inside `within`: its family is in `baseIds`; or its family is in `authored.baseIds` and its `createdBy.subjectId` is one of `authored.subjectIds`; or its `permissions` hold every element of one set, by [association identity](./data-model.md#associations). An absent part constrains nothing and an empty list matches nothing, as in a `filter` — an empty set among `permissions` included, since it names no element a Record could carry.
 
 | Verb     | `fence` — the principal's grants convey | `baseIds`    | `authored`   | `permissions`, for each grantee `g` the subject is |
 | -------- | --------------------------------------- | ------------ | ------------ | -------------------------------------------------- |
@@ -462,7 +472,7 @@ A Record is in reach when its family is inside `fence` and it is inside `within`
 
 `get()`, a refusal's choice of answer and the [feed](./events.md#permission-scoping) ask the `read` reach of one Record; `query()` hands it to the adapter; every write verb asks `update`, and `delete()`/`undelete()` ask `delete`, once the family fences below have passed; `create()` asks `create` of the Record it would make. What rests on standing rather than on a grant or a permission — resharing, Group management, the owner-alone fences — is not a reach and is asked by its own rule.
 
-**An operation reads its authority once.** Building a reach reads the requester's grants, and the subject's rosters unless the subject is the owner; both, and each verb's reach, are then shared by every check the operation makes and every Record it decides. So a `get()` costs the Record, the grants and the rosters, and a `create()` naming a parent and several references costs the same two authority reads as one naming none. Building them whole rather than as each check needs them keeps every gate one question of one value, at a flat cost of two reads. A subscription holds the same snapshot for its life and clears it when an event that moves it passes through — see [Change events § Permission scoping](./events.md#permission-scoping).
+**An operation reads its authority once.** Building a reach reads the requester's grants, and the subject's rosters unless the subject is the owner; both, and each verb's reach, are then shared by every check the operation makes and every Record it decides. So a `get()` costs the Record, the grants and the rosters, and a `create()` naming a parent and several references costs the same two authority reads as one naming none. Building them whole rather than as each check needs them keeps every gate one question of one value, at a flat cost of two reads. The [successions](#authorship-follows-a-succession) are a third, shared the same way and read only where authorship decides something: an `-own` grant reaching the subject, a reshare, or an uploader's download. A subscription holds the same snapshot for its life and clears it when an event that moves it passes through — see [Change events § Permission scoping](./events.md#permission-scoping).
 
 ### Reference-creation gating
 
@@ -486,12 +496,12 @@ A missing target and an existing-but-inaccessible one **always produce the same 
 
 Each [write verb](./data-model.md#mutations) moves one aspect, and passes exactly one gate. Over a Record in no system family:
 
-| Verb                                     | What the requester must hold                                                                                             |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `patchContent`                           | record-level `write`, or an `update-own`/`update-any` grant on the type — required of the principal and the subject both |
-| `editAssociations`, `setAssociations`    | the same, plus [reference-creation gating](#reference-creation-gating) on every Association the write adds               |
-| `setParent`                              | the same, plus read access to the destination                                                                            |
-| `editAccess`, `setAccess`, `setUnlisted` | owner or the Record's creator, holding [read](#write-implies-read), asked of both sides of a delegation                  |
+| Verb                                     | What the requester must hold                                                                                                                |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `patchContent`                           | record-level `write`, or an `update-own`/`update-any` grant on the type — required of the principal and the subject both                    |
+| `editAssociations`, `setAssociations`    | the same, plus [reference-creation gating](#reference-creation-gating) on every Association the write adds                                  |
+| `setParent`                              | the same, plus read access to the destination                                                                                               |
+| `editAccess`, `setAccess`, `setUnlisted` | owner or [the Record's creator](#authorship-follows-a-succession), holding [read](#write-implies-read), asked of both sides of a delegation |
 
 The family fences apply to every verb alike, `create()` included — asked of the Record it would make — whatever the table says: a `_group` Record is writable only by an admin or the owner — its roster is its associations, so on a group the association verbs carry the admin gate — a `_grant`, `_install`, `_revocation` or `_config` Record only by the owner acting alone, a [`_succession`](./identity.md#succession) Record by `succeed()` alone, and an `_app` card's `did`/`appId`, like an `_entity` card naming the owner's own DID, only by the owner acting alone (see [Identity § DID bindings](./identity.md#did-bindings)). An `_entity` card's `successor` may also be set by [the DID the card names](./identity.md#recording-it-on-a-card), acting alone. A content fence is asked of the content a write would leave, by whichever verb writes it — `create()`, `patchContent()`, `restoreVersion()` and `commitMigration()` alike — and compared value-wise, so re-sending a value the Record already holds claims nothing.
 

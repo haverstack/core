@@ -119,8 +119,8 @@ export type Reach = {
   within?: {
     /** Every Record in these families. */
     baseIds: BaseId[];
-    /** Records this subject authored in these families. */
-    authored?: { subjectId: EntityId; baseIds: BaseId[] };
+    /** Records any of these subjects authored in these families. */
+    authored?: { subjectIds: EntityId[]; baseIds: BaseId[] };
     /** Records carrying every element of one of these sets, by association identity. */
     permissions: AuthorityAssociation[][];
   };

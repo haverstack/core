@@ -280,8 +280,8 @@ const reachConditions = (s: Statement, reach: DeepReadonly<Reach>): void => {
   if (within) {
     const arms = [inFamilies(s, 'r', within.baseIds)];
     if (within.authored) {
-      s.params.push(within.authored.subjectId);
-      arms.push(`(r.entity_id = ? AND ${inFamilies(s, 'r', within.authored.baseIds)})`);
+      const { subjectIds, baseIds } = within.authored;
+      arms.push(`(${inList(s, 'r.entity_id', subjectIds)} AND ${inFamilies(s, 'r', baseIds)})`);
     }
     arms.push(carriesPermissions(s, within.permissions));
     s.conditions.push(`(${arms.join(' OR ')})`);

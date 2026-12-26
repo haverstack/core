@@ -65,7 +65,7 @@ type Reach = {
   fence?: BaseId[];
   within?: {
     baseIds: BaseId[];
-    authored?: { subjectId: EntityId; baseIds: BaseId[] };
+    authored?: { subjectIds: EntityId[]; baseIds: BaseId[] };
     permissions: AuthorityAssociation[][];
   };
 };

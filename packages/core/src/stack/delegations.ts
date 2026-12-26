@@ -32,8 +32,8 @@ export type DelegationConditions = {
   ownerEntityId: EntityId;
   /** See loadRevokedCids(). */
   revocations: () => Promise<ReadonlySet<string>>;
-  /** See loadSucceededDids(). */
-  succeeded: () => Promise<ReadonlySet<EntityId>>;
+  /** See loadSuccessions(). */
+  successions: () => Promise<ReadonlyMap<EntityId, EntityId>>;
   /** See loadStackRoster(). */
   stackRoster: () => Promise<DataAssociation[] | null>;
 };
@@ -71,8 +71,8 @@ export async function assertDelegationHolds(
   conditions: DelegationConditions,
 ): Promise<void> {
   await assertChainHolds(delegation, conditions);
-  const succeeded = await conditions.succeeded();
-  if (delegation.issuers.some((issuer) => succeeded.has(issuer))) {
+  const successions = await conditions.successions();
+  if (delegation.issuers.some((issuer) => successions.has(issuer))) {
     throw new DelegationRefusedError(
       'The delegation chain has a link issued by an identity that another has succeeded.',
     );

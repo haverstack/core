@@ -171,16 +171,21 @@ export async function loadRevokedCids(
 }
 
 /**
- * Every DID a live `_succession` names as `from`, read as loadRevokedCids()
- * reads revocations. See docs/spec/identity.md § Succession.
+ * Every live `_succession`, as each `from` mapped to its `to`, read as
+ * loadRevokedCids() reads revocations. See docs/spec/identity.md § Succession.
  */
-export async function loadSucceededDids(
+export async function loadSuccessions(
   run: (query: StackQuery) => Promise<QueryResult>,
-): Promise<ReadonlySet<EntityId>> {
+): Promise<ReadonlyMap<EntityId, EntityId>> {
   const records = await queryAllPages(run, {
     filter: { typeId: `${SYSTEM_TYPES.SUCCESSION}@1`, includeUnlisted: true },
   });
-  return new Set(records.map((r) => (r.content as SuccessionContent).from));
+  return new Map(
+    records.map((r) => {
+      const { from, to } = r.content as SuccessionContent;
+      return [from, to];
+    }),
+  );
 }
 
 /**

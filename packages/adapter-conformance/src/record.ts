@@ -1358,7 +1358,27 @@ export function runRecordAdapterConformance(options: RecordAdapterConformanceOpt
           {
             within: {
               baseIds: [],
-              authored: { subjectId: ALICE, baseIds: [NOTE] },
+              authored: { subjectIds: [ALICE], baseIds: [NOTE] },
+              permissions: [],
+            },
+          },
+        ],
+        [
+          'the Records any of several subjects authored in a family',
+          {
+            within: {
+              baseIds: [],
+              authored: { subjectIds: [ALICE, BOB], baseIds: [NOTE] },
+              permissions: [],
+            },
+          },
+        ],
+        [
+          'the Records no subject authored',
+          {
+            within: {
+              baseIds: [],
+              authored: { subjectIds: [], baseIds: [NOTE] },
               permissions: [],
             },
           },
@@ -1377,7 +1397,7 @@ export function runRecordAdapterConformance(options: RecordAdapterConformanceOpt
           {
             within: {
               baseIds: [OTHER],
-              authored: { subjectId: ALICE, baseIds: [NOTE] },
+              authored: { subjectIds: [ALICE], baseIds: [NOTE] },
               permissions: [[anyone], [toMembers]],
             },
           },
@@ -1389,7 +1409,7 @@ export function runRecordAdapterConformance(options: RecordAdapterConformanceOpt
             fence: [NOTE],
             within: {
               baseIds: [OTHER],
-              authored: { subjectId: ALICE, baseIds: [NOTE, OTHER] },
+              authored: { subjectIds: [ALICE], baseIds: [NOTE, OTHER] },
               permissions: [[anyone]],
             },
           },
@@ -1419,7 +1439,7 @@ export function runRecordAdapterConformance(options: RecordAdapterConformanceOpt
             fence: [NOTE, ...manyFamilies],
             within: {
               baseIds: manyFamilies,
-              authored: { subjectId: ALICE, baseIds: [NOTE, ...manyFamilies] },
+              authored: { subjectIds: [ALICE], baseIds: [NOTE, ...manyFamilies] },
               permissions: [
                 ...manyGroups.flatMap((groupId) => [
                   [{ ...toMembers, grantee: { ...toMembers.grantee, groupId } }],
