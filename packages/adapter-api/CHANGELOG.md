@@ -1,5 +1,25 @@
 # @haverstack/adapter-api
 
+## 0.49.0
+
+### Minor Changes
+
+- [#526](https://github.com/haverstack/core/pull/526) [`9a33fc9`](https://github.com/haverstack/core/commit/9a33fc97564ea426f5a9727a7b88c106640c6e24) Thanks [@cuibonobo-agent](https://github.com/apps/cuibonobo-agent)! - Members can find the stack's own roster. The new `getStackRoster()` on `StackClient` returns the `_group` record that `_config.rosterId` names, or `null` when none is designated or the caller cannot read it. `ScopedStack` gates and presents it as `get()` does. Being designated gives nobody read access, so a group its members should see needs a `read` permission of its own.
+
+  Over the wire it is the new `GET /roster`, which answers with the record, or `404` when there is no roster the caller can read. `APIAdapter.getStackRoster()` calls it, `@haverstack/wire-types` exports `WireRosterResponse`, and `@haverstack/conformance-fixtures` exports `getRosterFixtures`. A server must add the endpoint. An adapter may implement the optional `getStackRoster()` on `StackRecordAdapter`, and `Stack` then asks it instead of reading `_config`.
+
+- [#529](https://github.com/haverstack/core/pull/529) [`0e9ab13`](https://github.com/haverstack/core/commit/0e9ab1303540f06e156bc04740a46cc11b198f05) Thanks [@cuibonobo-agent](https://github.com/apps/cuibonobo-agent)! - The governance log is served over the wire. The new `GET /governance` takes `after` and `limit` and answers `{ entries, cursor }`. A server may return a page shorter than the `limit` asked for, and `cursor` is `null` only at the end of the log. It answers `403` to a requester who may not read the log, `404` when no roster is designated (or the requester may not learn of it), and `400` for a bad window. A server must add the endpoint, and one built on core answers it from `ScopedStack.getGovernanceLog()`.
+
+  `APIAdapter.getGovernanceLog()` calls it and follows the cursor, so a member connected to a server gets the same log a local caller does. `@haverstack/core/wire` exports `parseGovernanceLogParams()`, `@haverstack/wire-types` exports `WireGovernanceLogEntry`, `WireGovernanceLogResponse` and `serializeGovernanceLogEntry()`, and `@haverstack/conformance-fixtures` exports `getGovernanceLogFixtures`. An adapter may implement the optional `getGovernanceLog()` on `StackRecordAdapter`, and `Stack` then asks it instead of reading the journals.
+
+- [#529](https://github.com/haverstack/core/pull/529) [`0e9ab13`](https://github.com/haverstack/core/commit/0e9ab1303540f06e156bc04740a46cc11b198f05) Thanks [@cuibonobo-agent](https://github.com/apps/cuibonobo-agent)! - `APIAdapter` reports a page whose `cursor` cannot be followed. When a server left `cursor` out of a page, or sent one that did not move the read on, `getVersions()`, `getJournal()` and `listBlobs()` returned what they had read so far as if it were the whole list. They now throw an `APIAdapterError` naming the endpoint, as `getGovernanceLog()` does. A server must answer `cursor: null` on the last page. A `limit` below 1 passed straight to one of these methods is now sent for the server to refuse, rather than answered with an empty list.
+
+### Patch Changes
+
+- Updated dependencies [[`a6b9e2d`](https://github.com/haverstack/core/commit/a6b9e2dcca8a497db459d3b0356d791faf2b6a87), [`9a33fc9`](https://github.com/haverstack/core/commit/9a33fc97564ea426f5a9727a7b88c106640c6e24), [`0e9ab13`](https://github.com/haverstack/core/commit/0e9ab1303540f06e156bc04740a46cc11b198f05), [`08f0b8a`](https://github.com/haverstack/core/commit/08f0b8acadd40e1da11b7f3d57caa26406feb97c), [`93359fb`](https://github.com/haverstack/core/commit/93359fb131afabed3a793ac18a6789849c40735a), [`0212878`](https://github.com/haverstack/core/commit/02128783e39bc16e311dfc96f582e114591428c9), [`c190558`](https://github.com/haverstack/core/commit/c190558980d96f312dd55d45098c715d49add89b), [`b086b67`](https://github.com/haverstack/core/commit/b086b67ac31099534e2d4bd3b7b1c179efcaffec), [`14b97a8`](https://github.com/haverstack/core/commit/14b97a832a6854e1238de3de94ec20498f15a6db), [`9bc052b`](https://github.com/haverstack/core/commit/9bc052b94c26d2eae2b9510fbd9d71f76c7f8d72)]:
+  - @haverstack/core@0.50.0
+  - @haverstack/wire-types@0.49.0
+
 ## 0.48.0
 
 ### Minor Changes
