@@ -154,7 +154,7 @@ import {
   queryAllPages,
   loadRevokedCids,
   loadStackRoster,
-  loadSucceededDids,
+  loadSuccessions,
   lookupEntityByDid,
 } from './reads.js';
 import { succeed } from './succession.js';
@@ -336,7 +336,7 @@ export class Stack implements StackClient {
         await assertDelegationHolds(verified, {
           ownerEntityId: this.ownerEntityId,
           revocations: () => loadRevokedCids((q) => this.query(q)),
-          succeeded: () => loadSucceededDids((q) => this.query(q)),
+          successions: () => loadSuccessions((q) => this.query(q)),
           stackRoster: () => loadStackRoster((id) => this.get(id)),
         });
         return verified;
@@ -463,6 +463,12 @@ export class Stack implements StackClient {
       read: (links) => this.readChain(links),
       write: (content) =>
         this.createChecked(`${SYSTEM_TYPES.SUCCESSION}@1`, content, { createdBy: holder }),
+      queryWithin: (query, reach) => {
+        const resolved = resolveQuery(query);
+        return this.adapter.queryReadable
+          ? this.adapter.queryReadable(resolved, reach)
+          : this.adapter.queryRecords(resolved);
+      },
     });
   }
 

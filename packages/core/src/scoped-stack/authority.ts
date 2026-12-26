@@ -24,7 +24,7 @@ import {
   findFirstMatch,
   loadGrantRecords,
   loadRevokedCids,
-  loadSucceededDids,
+  loadSuccessions,
   loadInstallRecords,
   loadRosterRoles,
   loadStackRoster,
@@ -114,7 +114,7 @@ export class ScopeAuthority {
       delegation: () => (this.delegation ? this.delegation() : Promise.resolve(null)),
       ownerEntityId: this.stack.ownerEntityId,
       revocations: () => loadRevokedCids((q) => this.stack.query(q)),
-      succeeded: () => loadSucceededDids((q) => this.stack.query(q)),
+      successions: () => loadSuccessions((q) => this.stack.query(q)),
       stackRoster: () => loadStackRoster((id) => this.stack.get(id)),
       reach: (verb, snapshot) => this.buildReach(verb, snapshot),
     });
@@ -240,13 +240,29 @@ export class ScopeAuthority {
 
     const families = (action: GrantAction) =>
       this.familiesConveying(subject, SUBJECT_SIDE, [action], snapshot);
+    const ownFamilies = own ? await families(own) : [];
     reach.within = {
       baseIds: await families(any),
       ...(subject !== null &&
-        own && { authored: { subjectId: subject, baseIds: await families(own) } }),
+        ownFamilies.length > 0 && {
+          authored: { subjectIds: await this.authorsFor(subject, snapshot), baseIds: ownFamilies },
+        }),
       permissions: bit ? await this.elementSets(bit, snapshot) : [],
     };
     return reach;
+  }
+
+  /**
+   * The DIDs whose Records count as authored by `entityId` for an access
+   * decision: its own and any it has succeeded, or none once it has itself
+   * been succeeded. See docs/spec/access-control.md § Authorship follows a
+   * succession.
+   */
+  private async authorsFor(entityId: EntityId, snapshot: AuthoritySnapshot): Promise<EntityId[]> {
+    const successions = await snapshot.successions();
+    if (successions.has(entityId)) return [];
+    const succeeded = [...successions].filter(([, to]) => to === entityId).map(([from]) => from);
+    return [entityId, ...succeeded];
   }
 
   /**
@@ -421,6 +437,9 @@ export class ScopeAuthority {
 
     if (this.subjectId === this.stack.ownerEntityId) return true;
 
+    const uploaders = await this.authorsFor(this.subjectId, snapshot);
+    if (uploaders.length === 0) return false;
+
     // `includeUnlisted`, as hasReadableReference() above: withholding a
     // record from enumeration decides nothing about what it conveys, and
     // the uploader clause does not lapse. See docs/spec/unlisted.md.
@@ -429,7 +448,7 @@ export class ScopeAuthority {
           await this.stack.query({
             filter: {
               typeId: `${SYSTEM_TYPES.ATTACHMENT}@1`,
-              createdBy: { subjectId: this.subjectId },
+              createdBy: { subjectId: uploaders },
               content: { fileId },
               includeUnlisted: true,
             },
@@ -440,7 +459,7 @@ export class ScopeAuthority {
           await queryAllPages((q) => this.stack.query(q), {
             filter: {
               typeId: `${SYSTEM_TYPES.ATTACHMENT}@1`,
-              createdBy: { subjectId: this.subjectId },
+              createdBy: { subjectId: uploaders },
               includeUnlisted: true,
             },
           })
@@ -503,9 +522,15 @@ export class ScopeAuthority {
    * side at a time. See
    * docs/spec/access-control.md § Delegation: principal and subject.
    */
-  private mayReshare(entityId: EntityId | null, record: ReachedRecord): boolean {
+  private async mayReshare(
+    entityId: EntityId | null,
+    record: ReachedRecord,
+    snapshot: AuthoritySnapshot,
+  ): Promise<boolean> {
     if (!entityId) return false;
-    return entityId === this.stack.ownerEntityId || entityId === record.createdBy?.subjectId;
+    if (entityId === this.stack.ownerEntityId) return true;
+    const author = record.createdBy?.subjectId;
+    return author !== undefined && (await this.authorsFor(entityId, snapshot)).includes(author);
   }
 
   /**
@@ -519,8 +544,8 @@ export class ScopeAuthority {
     if (familyPolicy(record.typeId).writers === 'group-managers') {
       return this.isGroupManager(record);
     }
-    if (!this.mayReshare(this.principalId, record)) return false;
-    if (this.delegated && !this.mayReshare(this.subjectId, record)) return false;
+    if (!(await this.mayReshare(this.principalId, record, snapshot))) return false;
+    if (this.delegated && !(await this.mayReshare(this.subjectId, record, snapshot))) return false;
     return this.canRead(record, snapshot);
   }
 }

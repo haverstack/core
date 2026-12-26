@@ -88,7 +88,8 @@ export const succeedFixtures: ConformanceFixture<
       'Presenting a chain whose succession is already recorded, with the same from, to and ' +
       'commitment, answers 200 with that succession rather than 409, so a client that lost the ' +
       'first response can retry. Assumes succeed-records-the-succession has been applied. A ' +
-      'server must not record a second _succession.',
+      'server must not record a second _succession, and finishes any move of authority the ' +
+      'first request left undone.',
     ...REQUEST,
     requestBody: { delegationChain: [SUCCESSION_FIXTURE_COMMITMENT, SUCCESSION_FIXTURE_LINK] },
     responseStatus: 200,

@@ -6,21 +6,30 @@
  * stack's verifier and held to the same bounds and revocations; what is
  * asked here besides is whether this stack recorded the commitment it
  * starts from, and that each identity is succeeded once. The Record is
- * written first and the new card after it, so a retry finds the Record and
- * finishes. See docs/spec/identity.md § Succession.
+ * written first; the authority naming the old DID then moves, one Record
+ * per write, and the new card comes last. Each step skips what is already
+ * done, so a retry finds the Record and finishes. See docs/spec/identity.md
+ * § Succession.
  */
 
 import { DelegationRefusedError, StackConflictError } from '../errors.js';
+import { matchesGrantTarget, sameActions } from '../grants.js';
 import { SYSTEM_TYPES } from '../types/index.js';
 import { base64urlDecode } from '../wire/auth.js';
 import { assertChainHolds } from './delegations.js';
 import { isUnset } from './field-rules.js';
-import { findSuccession, loadRevokedCids } from './reads.js';
+import { findSuccession, loadGrantRecords, loadRevokedCids, queryAllPages } from './reads.js';
 import type {
   Actor,
+  Association,
+  AssociationEdit,
+  AuthorityAssociation,
   DeepReadonly,
   EntityContent,
   EntityId,
+  PlainQuery,
+  QueryResult,
+  Reach,
   StackRecord,
   SuccessionContent,
   VerifiedDelegation,
@@ -33,6 +42,8 @@ export type SuccessionAccess = {
   read: (chain: DeepReadonly<Uint8Array[]>) => Promise<VerifiedDelegation>;
   /** The only write of the family; Stack.create() refuses it. */
   write: (content: SuccessionContent) => Promise<StackRecord & { content: SuccessionContent }>;
+  /** A query within a reach, or among every Record where the adapter has no queryReadable(). */
+  queryWithin: (query: PlainQuery, reach: Reach) => Promise<QueryResult>;
 };
 
 /**
@@ -43,7 +54,7 @@ export async function succeed(
   stack: Stack,
   chain: DeepReadonly<Uint8Array[]>,
   holder: Actor | undefined,
-  { read, write }: SuccessionAccess,
+  { read, write, queryWithin }: SuccessionAccess,
 ): Promise<StackRecord & { content: SuccessionContent }> {
   const verified = await read(chain);
   // A commitment alone reads as a succession to the offline successor key.
@@ -72,6 +83,12 @@ export async function succeed(
     await assertMaySucceed(stack, claim, card, read);
   }
   const record = finishing ? held : await write(claim);
+  // The owner's authority is `_config`'s to name, not a grant's or a roster's.
+  if (from !== stack.ownerEntityId) {
+    await moveGrants(stack, from, to, holder);
+    await moveAccess(stack, from, to, holder, queryWithin);
+    await moveRosters(stack, from, to, holder);
+  }
   if (card) await ensureCard(stack, to, card, holder);
   return record;
 }
@@ -102,6 +119,112 @@ async function assertMaySucceed(
   if (next && !isUnset((next.content as EntityContent).successor)) {
     throw refuse(from, `"${to}" has a successor commitment of its own, and succession is one-shot`);
   }
+}
+
+/** A grant `to` already holds the like of is withdrawn instead, as revokeType() withdraws one. */
+async function moveGrants(
+  stack: Stack,
+  from: EntityId,
+  to: EntityId,
+  actor: Actor | undefined,
+): Promise<void> {
+  const grants = await loadGrantRecords((q) => stack.query(q));
+  const naming = (entityId: EntityId) =>
+    grants.filter((g) => matchesGrantTarget(g.content, { kind: 'entity', entityId }));
+  const held = naming(to);
+  for (const grant of naming(from)) {
+    const { baseId, actions } = grant.content;
+    if (held.some((h) => h.content.baseId === baseId && sameActions(h.content.actions, actions))) {
+      await stack.delete(grant.id, { actor });
+    } else {
+      await stack.patchContent(grant.id, { grantee: { kind: 'entity', entityId: to } }, { actor });
+      held.push(grant);
+    }
+  }
+}
+
+/** How many Records moveAccess() reads per page. */
+const MOVE_BATCH = 100;
+
+async function moveAccess(
+  stack: Stack,
+  from: EntityId,
+  to: EntityId,
+  actor: Actor | undefined,
+  queryWithin: SuccessionAccess['queryWithin'],
+): Promise<void> {
+  const move = async (record: StackRecord) => {
+    const edits = renames(record.permissions, (p) =>
+      p.kind === 'permission' && p.grantee.kind === 'entity' && p.grantee.entityId === from
+        ? { ...p, grantee: { kind: 'entity', entityId: to } }
+        : null,
+    );
+    if (edits.length > 0) await stack.editAccess(record.id, edits, { actor });
+  };
+
+  // No query returns `_config`, though it can be shared like any Record.
+  const config = await stack.get(SYSTEM_TYPES.CONFIG);
+  if (config) await move(config);
+
+  const naming = (label: 'read' | 'write'): AuthorityAssociation[] => [
+    { kind: 'permission', label, grantee: { kind: 'entity', entityId: from } },
+  ];
+  const reach: Reach = { within: { baseIds: [], permissions: [naming('read'), naming('write')] } };
+  let cursor: string | undefined;
+  do {
+    const page = await queryWithin(
+      { filter: { includeUnlisted: true }, limit: MOVE_BATCH, cursor },
+      reach,
+    );
+    for (const record of page.records) await move(record);
+    cursor = page.cursor ?? undefined;
+  } while (cursor);
+}
+
+async function moveRosters(
+  stack: Stack,
+  from: EntityId,
+  to: EntityId,
+  actor: Actor | undefined,
+): Promise<void> {
+  const groups = await queryAllPages((q) => stack.query(q), {
+    filter: {
+      baseId: SYSTEM_TYPES.GROUP,
+      relatedTo: { target: { kind: 'entity', entityId: from } },
+      includeUnlisted: true,
+    },
+  });
+  for (const group of groups) {
+    const edits = renames(group.associations, (a) =>
+      a.kind === 'relationship' &&
+      (a.label === 'member' || a.label === 'admin') &&
+      a.target.kind === 'entity' &&
+      a.target.entityId === from
+        ? { ...a, target: { kind: 'entity', entityId: to } }
+        : null,
+    );
+    if (edits.length > 0) await stack.editAssociations(group.id, edits, { actor });
+  }
+}
+
+/**
+ * The edits replacing each element `rename` answers for. One list, so a
+ * roster never passes through having no admin, and an add of an element
+ * already held leaves the one.
+ */
+function renames<T extends Association>(
+  elements: T[] | undefined,
+  rename: (element: T) => Association | null,
+): AssociationEdit[] {
+  return (elements ?? []).flatMap((element): AssociationEdit[] => {
+    const association = rename(element);
+    return association
+      ? [
+          { op: 'remove', association: element },
+          { op: 'add', association },
+        ]
+      : [];
+  });
 }
 
 /** Card `to` under the name the owner gave `from`, unless a card claims it already. */

@@ -887,7 +887,7 @@ How the identity that follows another tells a served stack so. What a succession
 
 **`delegationChain` is `[commitment, succession, ...]`**, encoded as [`/auth/token`'s](#the-handshake) is: base64url envelopes, root first. It is the body's only key, and `parseSucceedBody()` reads it.
 
-**`200` carries the succession the stack holds**: `from`, the chain's subject, and `to`, its audience. Presenting the same succession again is not a conflict. It answers the same `200`, so a client that lost the response sends the request again.
+**`200` carries the succession the stack holds**: `from`, the chain's subject, and `to`, its audience. Presenting the same succession again is not a conflict. It answers the same `200`, so a client that lost the response sends the request again. The server has [moved the old identity's authority](./identity.md#what-moves-and-what-stays) to the new one by the time it answers, and a repeated request finishes any move an earlier one left undone.
 
 | Status  | Code                 | When                                                                                                                                                                                                                                         |
 | ------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
