@@ -32,6 +32,7 @@ import { validatePatchValues } from '../validate.js';
 import { ChangeEmitter, assertSinceUsable } from '../stack/changes.js';
 import { SYSTEM_TYPES } from '../types/index.js';
 import type {
+  Actor,
   ActorOptions,
   AppContent,
   AppId,
@@ -63,6 +64,7 @@ import type {
   StackRecord,
   StackType,
   SubscribeOptions,
+  SuccessionContent,
   TypeId,
   TypeSchema,
   Unsubscribe,
@@ -70,6 +72,7 @@ import type {
   VersionsQuery,
 } from '../types/index.js';
 import {
+  DelegationRefusedError,
   StackNotFoundError,
   StackPermissionError,
   StackValidationError,
@@ -154,6 +157,11 @@ export type ScopedStackInit = {
   assertOpen: () => void;
   /** The app's migrations, which collection() migrates records through. */
   migrations: MigrationRegistry;
+  /** Stack.succeed() for the session presenting the chain. */
+  succeed: (
+    chain: DeepReadonly<Uint8Array[]>,
+    holder: Actor,
+  ) => Promise<StackRecord & { content: SuccessionContent }>;
   /** Stack.query() within a reach over type families — see query(). */
   queryReadable: (
     split: DeepReadonly<SplitQuery>,
@@ -175,6 +183,7 @@ export class ScopedStack implements StackClient {
   private readonly changes: ChangeEmitter;
   private readonly assertStackOpen: () => void;
   private readonly migrations: MigrationRegistry;
+  private readonly succeedAs: ScopedStackInit['succeed'];
   private readonly queryReadable: ScopedStackInit['queryReadable'];
   // Assigned only when the Stack has the method, so its absence carries
   // through. See docs/spec/adapters.md § Adapter capabilities.
@@ -199,6 +208,7 @@ export class ScopedStack implements StackClient {
     this.changes = init.changes;
     this.assertStackOpen = init.assertOpen;
     this.migrations = init.migrations;
+    this.succeedAs = init.succeed;
     this.queryReadable = init.queryReadable;
     if (init.stack.listBlobs) {
       this.listBlobs = async (query) => {
@@ -557,6 +567,31 @@ export class ScopedStack implements StackClient {
     if (!roster) return null;
     if (!(await this.#authority.canRead(roster, snapshot))) return null;
     return this.present(roster);
+  }
+
+  /**
+   * Its holder's to present, as any chain is: the session's subject has to
+   * be the chain's audience, and no other standing is asked, the owner's
+   * included. See docs/spec/identity.md § Succession.
+   */
+  async succeed(
+    chain: DeepReadonly<Uint8Array[]>,
+  ): Promise<StackRecord & { content: SuccessionContent }> {
+    await this.#begin();
+    const holder = this.#authority.requester;
+    if (!holder) {
+      throw new DelegationRefusedError('A succession is presented by the identity it names.');
+    }
+    return this.succeedAs(chain, holder);
+  }
+
+  /**
+   * Read by whoever may read the old DID's card: `_succession` can't be
+   * granted, and who follows an identity is part of what the card says of it.
+   * See docs/spec/identity.md § Following an old DID.
+   */
+  async getSuccession(did: EntityId): Promise<{ from: EntityId; to: EntityId } | null> {
+    return (await this.getEntityByDid(did)) ? this.stack.getSuccession(did) : null;
   }
 
   /**

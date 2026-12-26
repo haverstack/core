@@ -54,6 +54,7 @@ const delegation = (
   families: [...new Set(allowed.map(([, baseId]) => baseId))],
   verbs: [...new Set(allowed.map(([verb]) => verb))],
   cids,
+  issuers: [subjectId],
 });
 
 /** Whether `s` refuses a chain whose one link is `cid`, as revoked. */
@@ -413,6 +414,7 @@ test('a succession chain is refused every record verb', async () => {
     notBefore: null,
     expiresAt: null,
     cids: ['zdpuCommitment', 'zdpuSuccession'],
+    issuers: [OWNER, 'did:key:z6MkOffline'],
   });
   const view = stack.asActor({ subjectId: OWNER, principalId: APP, delegationChain: chain });
   const calls: Record<RecordVerb, () => Promise<unknown>> = {
@@ -448,6 +450,8 @@ test('every scoped verb refuses a delegation that no longer holds', async () => 
     ['getEntityByDid', () => view.getEntityByDid(OWNER)],
     ['getOwnerEntity', () => view.getOwnerEntity()],
     ['getStackRoster', () => view.getStackRoster()],
+    ['succeed', () => view.succeed([])],
+    ['getSuccession', () => view.getSuccession(OWNER)],
     ['query', () => view.query({})],
     ['patchContent', () => view.patchContent(note, { text: 'z' })],
     ['setParent', () => view.setParent(note, null)],

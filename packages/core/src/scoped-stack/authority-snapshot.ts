@@ -3,8 +3,8 @@
  * -------------------------------------------------------
  * The authority one request acts with, read once: the `_grant` Records,
  * the roles the subject holds on rosters, the session's delegation, the
- * revoked CIDs and the stack's own roster that can end it, and the reach
- * each verb builds from them — each loaded on first use and shared after,
+ * revoked CIDs, succeeded DIDs and stack's own roster that can end it, and
+ * the reach each verb builds from them — each loaded on first use and shared after,
  * so an operation reads each at most once however many Records it decides.
  * An operation takes its own and drops it when done; a subscription holds
  * one for its life. Events clear what Record writes move. Whether the
@@ -20,6 +20,7 @@ import { SYSTEM_TYPES } from '../types/index.js';
 import type { RosterRoles } from '../access.js';
 import type {
   DataAssociation,
+  EntityId,
   Reach,
   RecordVerb,
   StackRecord,
@@ -39,6 +40,7 @@ export class AuthoritySnapshot {
   private readonly roleSet: Lazy<Awaited<ReturnType<RosterRoles>>>;
   private readonly delegationSet: Lazy<VerifiedRecordDelegation | null>;
   private readonly revokedSet: Lazy<ReadonlySet<string>>;
+  private readonly succeededSet: Lazy<ReadonlySet<EntityId>>;
   private readonly stackRosterSet: Lazy<DataAssociation[] | null>;
   private readonly reaches = new Map<RecordVerb, Lazy<Reach>>();
 
@@ -47,6 +49,7 @@ export class AuthoritySnapshot {
     this.roleSet = new Lazy(sources.roles);
     this.delegationSet = new Lazy(sources.delegation);
     this.revokedSet = new Lazy(sources.revocations);
+    this.succeededSet = new Lazy(sources.succeeded);
     this.stackRosterSet = new Lazy(sources.stackRoster);
   }
 
@@ -57,8 +60,8 @@ export class AuthoritySnapshot {
 
   /**
    * The session's delegation if it holds now, refused with
-   * DelegationRefusedError if it doesn't, or null without one. Revocations
-   * and the stack's own roster are read only for a session that has one.
+   * DelegationRefusedError if it doesn't, or null without one. Revocations,
+   * successions and the stack's own roster are read only for a session that has one.
    */
   async delegationHolding(): Promise<VerifiedRecordDelegation | null> {
     const delegation = await this.delegationSet.get();
@@ -66,6 +69,7 @@ export class AuthoritySnapshot {
     await assertDelegationHolds(delegation, {
       ownerEntityId: this.sources.ownerEntityId,
       revocations: () => this.revokedSet.get(),
+      succeeded: () => this.succeededSet.get(),
       stackRoster: () => this.stackRosterSet.get(),
     });
     return delegation;
@@ -92,6 +96,7 @@ export class AuthoritySnapshot {
       this.stackRosterSet.clear();
     } else if (typeFamily === SYSTEM_TYPES.CONFIG) this.stackRosterSet.clear();
     else if (typeFamily === SYSTEM_TYPES.REVOCATION) this.revokedSet.clear();
+    else if (typeFamily === SYSTEM_TYPES.SUCCESSION) this.succeededSet.clear();
     else return;
     this.reaches.clear();
   }

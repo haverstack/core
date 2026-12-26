@@ -183,6 +183,7 @@ export type {
   InstallContent,
   InstallRequest,
   RevocationContent,
+  SuccessionContent,
   TypeGrant,
   PutAttachmentOptions,
   ConfigContent,

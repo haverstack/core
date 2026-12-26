@@ -112,10 +112,19 @@ A valid chain doesn't show which commitment came first: someone who steals the i
 
 `delegationVerifier()` reads each chain as one of two kinds, named by `kind`:
 
-- **`'succession'`:** every link's command is exactly `SUCCEED_COMMAND`, with an empty policy. It reports the subject, the audience as `principalId`, the time bounds and the CIDs, and no families or verbs.
+- **`'succession'`:** every link's command is exactly `SUCCEED_COMMAND`, with an empty policy. It reports the subject, the audience as `principalId`, the time bounds and each link's CID and issuer, and no families or verbs.
 - **`'record'`:** no link's command covers `SUCCEED_COMMAND`. It reports families and verbs as well, as above.
 
 Any other chain is refused: one mixing the two commands, a succession with a policy, or a link naming a parent of both, such as `/haverstack` or `/`. A stack refuses a session carrying a succession, so it never authorizes a record verb. Whoever acts on a succession must check its time bounds and revocations, since the verifier checks neither. See [Identity § Successor commitment](../../docs/spec/identity.md#successor-commitment).
+
+A stack that recorded the commitment acts on the chain with `succeed()`, which checks both and ends the delegations the old DID issued:
+
+```ts
+await stack.succeed([commitment.bytes, succession.bytes]);
+await stack.getSuccession(identityDid); // { from: identityDid, to: newDid }
+```
+
+See [Identity § Succession](../../docs/spec/identity.md#succession).
 
 ## Readings of the spec
 

@@ -67,6 +67,8 @@ const POLICIES: ReadonlyMap<string, FamilyPolicy> = new Map<string, FamilyPolicy
   [SYSTEM_TYPES.CONFIG, { writers: 'owner-alone' }],
   // See docs/spec/access-control.md § Revoking a delegation.
   [SYSTEM_TYPES.REVOCATION, { writers: 'owner-alone' }],
+  // `Stack` refuses the owner too: see docs/spec/identity.md § Succession.
+  [SYSTEM_TYPES.SUCCESSION, { writers: 'owner-alone' }],
   // Managed, not merely written: see docs/spec/identity.md § Group.
   [SYSTEM_TYPES.GROUP, { writers: 'group-managers', rosterAssociations: true }],
   // See docs/spec/identity.md § DID bindings.

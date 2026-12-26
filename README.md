@@ -352,7 +352,7 @@ Every identity — a record's author, permissions, grants, group membership, the
 
 The `_entity` record type is a **local profile** about a DID, not the identity itself — a petname card (`{ did, name, handle?, successor? }`) with a display name you chose for that DID. Two stacks can hold different `_entity` cards with different names for the same DID; that's correct, it's each owner's own contact card. `Stack.open(adapter, { ownerProfile })` creates the owner's own card on first run. The optional `successor` is not a label but that identity's own signed commitment to the key that may name its replacement, and is immutable once set.
 
-See [Identity](./docs/spec/identity.md) in the spec for the full model, including authentication (challenge–response, not a shared secret) and what's deliberately deferred (key rotation).
+See [Identity](./docs/spec/identity.md) in the spec for the full model, including authentication (challenge–response, not a shared secret) what happens when a key is lost (`stack.succeed()` records the identity that follows it), and what's deliberately deferred (key rotation).
 
 #### Key custody
 
@@ -364,7 +364,7 @@ See [Identity](./docs/spec/identity.md) in the spec for the full model, includin
 
 On every path, reconstruct the key with `importDidPrivateKeyJwk()` (or read the `CryptoKey` straight back out of IndexedDB) and hand it to `signWithDid()` / `buildAuthChallengePayload()` when authenticating to a server — see [Identity § Authentication](./docs/spec/identity.md#authentication-challengeresponse) in the spec.
 
-**The asymmetry that makes this matter:** losing the key doesn't break anything local — nothing in the stack ever asks for it again, `open()` only needs the `did`. But you can never again authenticate as that identity to any server, because there's no recovery path — `did:key` identity _is_ the key (see [Deferred: key rotation](./docs/spec/identity.md#deferred-key-rotation)). An early "didn't bother persisting it" decision is invisible until the day you want to serve or share the stack, and by then it's permanent. Persist it from the first run, even if you don't yet know why you'd need it.
+**The asymmetry that makes this matter:** losing the key doesn't break anything local — nothing in the stack ever asks for it again, `open()` only needs the `did`. But you can never again authenticate as that identity to any server, because there's no way to get the key back; at most, a [successor committed to beforehand](./docs/spec/identity.md#successor-commitment) can name a new identity to follow it — `did:key` identity _is_ the key (see [Deferred: key rotation](./docs/spec/identity.md#deferred-key-rotation)). An early "didn't bother persisting it" decision is invisible until the day you want to serve or share the stack, and by then it's permanent. Persist it from the first run, even if you don't yet know why you'd need it.
 
 ### Types
 

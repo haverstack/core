@@ -20,7 +20,7 @@ import { isValidIdFormat } from '../id.js';
 import { validateRecordId } from './record-id.js';
 import { baseIdOf } from '../schema.js';
 import { base64urlDecode } from '../wire/auth.js';
-import { findFirstMatch } from './reads.js';
+import { findFirstMatch, findSuccession } from './reads.js';
 import { EVERY_RECORD, SYSTEM_TYPES } from '../types/index.js';
 import type { ValidationError } from '../validate.js';
 import type {
@@ -70,7 +70,7 @@ export async function checkContentWrite(
     !isUnset(content.successor) &&
     content.successor !== held.successor
   ) {
-    await checkSuccessorCommitment(verifyDelegation, content as unknown as EntityContent);
+    await checkSuccessorCommitment(stack, verifyDelegation, content as unknown as EntityContent);
   }
   if (
     family === SYSTEM_TYPES.ATTACHMENT &&
@@ -103,6 +103,32 @@ function checkImmutableFields(existing: StackRecord, next: Record<string, unknow
     if (isUnset(held) || next[field] === held) continue;
     throw new StackConflictError(`Cannot change ${family}.${field}: it is immutable once set.`);
   }
+}
+
+/**
+ * Refuse a write to a `_succession` through any verb. It is Stack.succeed()'s
+ * alone to write, so this binds the owner too.
+ * See docs/spec/identity.md § Succession.
+ */
+export function assertNotSuccession(typeId: TypeId): void {
+  if (baseIdOf(typeId) !== SYSTEM_TYPES.SUCCESSION) return;
+  throw new StackConflictError(
+    'A _succession record is written only by succeed(), and is never changed or deleted.',
+  );
+}
+
+/**
+ * assertNotSuccession() for a purge, which never reads the record it
+ * destroys: the family is searched for `id` instead. Nothing slips in
+ * between, since no record moves into or out of the family.
+ */
+export async function assertNotSuccessionId(stack: Stack, id: RecordId): Promise<void> {
+  const record = await findFirstMatch(
+    (q) => stack.query(q),
+    { filter: { baseId: SYSTEM_TYPES.SUCCESSION, ...EVERY_RECORD } },
+    (r) => r.id === id,
+  );
+  if (record) assertNotSuccession(record.typeId);
 }
 
 // -------------------------------------------------------
@@ -142,10 +168,12 @@ async function checkBindingUnique(
 /**
  * A card's `successor` is its own DID's commitment, and a commitment is all
  * it is: one link of the succession kind. Its time bounds and revocations
- * are for whoever acts on the succession.
+ * are for whoever acts on the succession. Succession is one-shot, so a DID
+ * that has succeeded another commits to none.
  * See docs/spec/identity.md § Recording it on a card.
  */
 async function checkSuccessorCommitment(
+  stack: Stack,
   verifyDelegation: DelegationVerifier | undefined,
   { did, successor }: EntityContent,
 ): Promise<void> {
@@ -163,6 +191,9 @@ async function checkSuccessorCommitment(
   if (verified.kind !== 'succession') throw refuse('it does not name a successor');
   if (verified.cids.length !== 1) throw refuse('a commitment is a chain of exactly one link');
   if (verified.subjectId !== did) throw refuse('it is the commitment of a different identity');
+  if (await findSuccession(stack, 'to', did)) {
+    throw refuse('the did the card names has itself succeeded another identity');
+  }
 }
 
 // -------------------------------------------------------
