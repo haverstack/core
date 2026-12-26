@@ -61,10 +61,13 @@ describe('delegation fixtures', () => {
   });
 });
 
+const recordTheSuccession = (stack: Stack) =>
+  stack.succeed([SUCCESSION_FIXTURE_COMMITMENT, SUCCESSION_FIXTURE_LINK].map(decode));
+
 /** The state each fixture's description assumes, beyond the recorded commitment. */
 const SEEDS: Record<string, (stack: Stack) => Promise<unknown>> = {
-  'succeed-same-succession-again': (stack) =>
-    stack.succeed([SUCCESSION_FIXTURE_COMMITMENT, SUCCESSION_FIXTURE_LINK].map(decode)),
+  'succeed-same-succession-again': recordTheSuccession,
+  'succeed-same-succession-after-expiry': recordTheSuccession,
   'succeed-already-succeeded-by-another': (stack) =>
     stack.succeed([SUCCESSION_FIXTURE_COMMITMENT, SUCCESSION_FIXTURE_FOREIGN_LINK].map(decode)),
   'succeed-revoked-link': (stack) =>

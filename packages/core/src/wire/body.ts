@@ -2,10 +2,11 @@
  * Stack — Wire Request Bodies
  * -------------------------------------------------------
  * The JSON bodies of the endpoints core specifies but runs no server for:
- * the auth handshake, `POST /identity/succeed`, the per-aspect record writes, `POST /types`,
- * `POST /records/:id/migrate` and `POST /installs`. Each parser names every key its endpoint
- * defines, so a server refuses the rest without keeping its own copy of
- * the list — a copy that drifts the first time core adds a field.
+ * the auth handshake, `POST /identity/succeed`, the per-aspect record
+ * writes, `POST /types`, `POST /records/:id/migrate` and `POST /installs`.
+ * Each parser names every key its endpoint defines, so a server refuses the
+ * rest without keeping its own copy of the list — a copy that drifts the
+ * first time core adds a field.
  *
  * The error split is the one `POST /records` makes: a body that is not an
  * object, carries a key its endpoint does not define, or lacks a field the

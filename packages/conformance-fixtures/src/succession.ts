@@ -96,6 +96,20 @@ export const succeedFixtures: ConformanceFixture<
     responseBody: { from: SUCCESSION_FIXTURE_FROM, to: AUTH_FIXTURE_DID },
   },
   {
+    name: 'succeed-same-succession-after-expiry',
+    description:
+      'Time bounds and revocations are asked when a succession is recorded, not when it is ' +
+      'presented again. Assumes succeed-records-the-succession has been applied. A chain with ' +
+      'the same from, to and commitment answers 200 though its link has expired, where ' +
+      'succeed-expired-link, with nothing recorded, is refused.',
+    ...REQUEST,
+    requestBody: {
+      delegationChain: [SUCCESSION_FIXTURE_COMMITMENT, SUCCESSION_FIXTURE_EXPIRED_LINK],
+    },
+    responseStatus: 200,
+    responseBody: { from: SUCCESSION_FIXTURE_FROM, to: AUTH_FIXTURE_DID },
+  },
+  {
     name: 'succeed-already-succeeded-by-another',
     description:
       'An identity is succeeded once. Assumes the stack has recorded that ' +
