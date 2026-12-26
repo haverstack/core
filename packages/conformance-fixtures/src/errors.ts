@@ -4,8 +4,8 @@ import type { ConformanceFixture } from './types.js';
 // Pins the wire error body contract (docs/spec/wire-format.md § Error
 // responses): { error: { code, message, details? } }, `code`
 // authoritative. Each fixture assumes the state its description names.
-// One exception: 401 has no wire error body — it fires before any DID has
-// verified, so there's no core error to serialize yet.
+// One exception: a refused session's 401 has no wire error body — it fires
+// before any DID has verified, so there's no core error to serialize yet.
 
 export const errorResponseFixtures: ConformanceFixture<unknown, WireError>[] = [
   {
@@ -1490,9 +1490,9 @@ export const errorResponseFixtures: ConformanceFixture<unknown, WireError>[] = [
       '("who are you?"). This is distinct from error-permission-denied\'s 403, which means the ' +
       "requester's DID *did* verify but their permissions/grants don't cover the operation " +
       '("your claim is genuine; no") — a server must keep the two statuses apart, never collapse ' +
-      'unverified and verified-but-ungranted into one. Unlike every other code in this file, 401 ' +
-      'carries no JSON body: APIAdapter checks response status before ever attempting to parse ' +
-      'one, and reconstructs APIAdapterAuthError from status alone.',
+      'unverified and verified-but-ungranted into one. Unlike every other status in this file, ' +
+      'this one carries no JSON body, and APIAdapter reconstructs APIAdapterAuthError from ' +
+      'status alone.',
     method: 'PATCH',
     path: '/records/1hk153x00001/content',
     requestBody: { title: 'New title' },

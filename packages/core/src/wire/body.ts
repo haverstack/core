@@ -2,10 +2,11 @@
  * Stack — Wire Request Bodies
  * -------------------------------------------------------
  * The JSON bodies of the endpoints core specifies but runs no server for:
- * the auth handshake, the per-aspect record writes, `POST /types`,
- * `POST /records/:id/migrate` and `POST /installs`. Each parser names every key its endpoint
- * defines, so a server refuses the rest without keeping its own copy of
- * the list — a copy that drifts the first time core adds a field.
+ * the auth handshake, `POST /identity/succeed`, the per-aspect record
+ * writes, `POST /types`, `POST /records/:id/migrate` and `POST /installs`.
+ * Each parser names every key its endpoint defines, so a server refuses the
+ * rest without keeping its own copy of the list — a copy that drifts the
+ * first time core adds a field.
  *
  * The error split is the one `POST /records` makes: a body that is not an
  * object, carries a key its endpoint does not define, or lacks a field the
@@ -123,6 +124,26 @@ export function parseAuthTokenBody(body: unknown): WireAuthTokenRequest {
     signature: requiredString(b, 'signature', label),
     ...(chain !== undefined && { delegationChain: chain }),
   };
+}
+
+// -------------------------------------------------------
+// POST /identity/succeed
+// -------------------------------------------------------
+
+/** `[commitment, succession, ...]`, encoded as `/auth/token`'s chain is. */
+export type WireSucceedRequest = { delegationChain: string[] };
+
+/**
+ * Parse a `POST /identity/succeed` body. Who presents the chain is the
+ * session's subject, never named here, and whether the chain holds is
+ * `succeed()`'s. See docs/spec/wire-format.md § Succession.
+ */
+export function parseSucceedBody(body: unknown): WireSucceedRequest {
+  const label = 'succeed body';
+  const b = requireKnownBody(body, ['delegationChain'], label);
+  if (b.delegationChain === undefined)
+    throw new StackBadRequestError(`Invalid ${label}: delegationChain is required`);
+  return { delegationChain: delegationChainField(b) };
 }
 
 /** `delegationChain`: base64url envelopes, root first. */

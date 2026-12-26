@@ -24,7 +24,7 @@
  * adapter.
  */
 
-import { StackError } from '@haverstack/core';
+import { DelegationRefusedError, StackError } from '@haverstack/core';
 import type {
   GovernanceLogPage,
   GovernanceLogQuery,
@@ -54,12 +54,13 @@ import type {
 } from '@haverstack/core';
 import { OwnerMismatchError, filtersContent } from '@haverstack/core/adapter';
 import type { AdapterQuery, BlobInfo, BlobsQuery, StackAdapter } from '@haverstack/core/adapter';
-import { contentDispositionFilename } from '@haverstack/core/wire';
+import { base64urlEncode, contentDispositionFilename } from '@haverstack/core/wire';
 import type { DidCredential } from '@haverstack/core/wire';
 import {
   isWireError,
   deserializeError,
   errorForStatus,
+  isWireAuthError,
   isProtocolCompatible,
   isValidCursor,
   supportsChangeFeed,
@@ -79,6 +80,7 @@ import {
 import type {
   WireRecord,
   WireRosterResponse,
+  WireSucceedResponse,
   WireQueryResponse,
   WireType,
   WireVersion,
@@ -166,12 +168,15 @@ export type APIAdapterOpenOptions = {
  * `bytes` is sent as-is under the Content-Type in `headers`, in place of a
  * JSON body. The caller names it because a typed array from another realm
  * is not `instanceof Uint8Array`, so the body's type cannot tell.
+ * `presentsChain` marks a body whose delegation chain the server may refuse
+ * apart from the session: see refusedChain().
  */
 type RequestOptions = {
   nullOn404?: boolean;
   ifMatch?: number;
   bytes?: Uint8Array;
   headers?: Record<string, string>;
+  presentsChain?: boolean;
 };
 
 // -------------------------------------------------------
@@ -444,11 +449,20 @@ export class APIAdapter implements StackAdapter {
   /**
    * Send a request, and on 401 renew the session once and repeat it. The
    * headers are rebuilt per attempt so the retry carries the new token.
-   * Without a credential there is nothing to renew and the 401 stands.
+   * Without a credential there is nothing to renew and the 401 stands. A
+   * refused chain is not a refused session, so it is thrown, never renewed.
    */
-  private async send(url: string, build: (token: string | undefined) => RequestInit) {
-    const attempt = (token: string | undefined): Promise<Response> =>
-      fetchOrThrow(this.baseUrl, url, build(token));
+  private async send(
+    url: string,
+    build: (token: string | undefined) => RequestInit,
+    presentsChain = false,
+  ): Promise<Response> {
+    const attempt = async (token: string | undefined): Promise<Response> => {
+      const res = await fetchOrThrow(this.baseUrl, url, build(token));
+      const refusal = presentsChain && res.status === 401 ? await refusedChain(res) : null;
+      if (refusal) throw refusal;
+      return res;
+    };
 
     const stale = this.token;
     let res = await attempt(stale);
@@ -489,9 +503,9 @@ export class APIAdapter implements StackAdapter {
     method: string,
     path: string,
     body?: unknown,
-    { nullOn404 = false, ifMatch, bytes, headers: extra }: RequestOptions = {},
+    { nullOn404 = false, ifMatch, bytes, headers: extra, presentsChain }: RequestOptions = {},
   ): Promise<T | null | undefined> {
-    const res = await this.send(`${this.baseUrl}${path}`, (token) => {
+    const build = (token: string | undefined): RequestInit => {
       const headers = authHeaders(token, extra);
       if (body !== undefined) headers['Content-Type'] = 'application/json';
       // Opt-in optimistic-concurrency precondition (see Stack's ifVersion).
@@ -500,7 +514,8 @@ export class APIAdapter implements StackAdapter {
       if (ifMatch !== undefined) headers['If-Match'] = `"${ifMatch}"`;
       const encoded = bytes ?? (body !== undefined ? JSON.stringify(body) : undefined);
       return { method, headers, body: encoded as BodyInit | undefined };
-    });
+    };
+    const res = await this.send(`${this.baseUrl}${path}`, build, presentsChain);
 
     if (res.status === 404 && nullOn404) return null;
     if (!res.ok) throw await this.errorForResponse(res, method, path);
@@ -564,6 +579,23 @@ export class APIAdapter implements StackAdapter {
   async getStackRoster(): Promise<StackRecord | null> {
     const raw = await this.requestNullable<WireRosterResponse>('/roster');
     return raw ? parseRecord(raw) : null;
+  }
+
+  /**
+   * `POST /identity/succeed`: present `[commitment, succession, ...]`,
+   * encoded, as the identity it names, and get the succession the server
+   * holds. Safe to retry. Rejects with DelegationRefusedError when the chain
+   * is refused, and StackConflictError when the stack's records contradict
+   * it. See docs/spec/wire-format.md § Succession.
+   */
+  async succeed(chain: DeepReadonly<Uint8Array[]>): Promise<{ from: EntityId; to: EntityId }> {
+    const path = '/identity/succeed';
+    const body = { delegationChain: chain.map(base64urlEncode) };
+    const raw = await this.request<WireSucceedResponse>('POST', path, body, {
+      presentsChain: true,
+    });
+    const { from, to } = requireBody(raw, `POST ${path}`);
+    return { from, to };
   }
 
   /**
@@ -1110,6 +1142,14 @@ export class APIAdapter implements StackAdapter {
     }
   }
 }
+
+/** What a 401 says of the chain its request presented, or null when it refuses the session. */
+const refusedChain = async (res: Response): Promise<DelegationRefusedError | null> => {
+  const body = await readJsonBody(res);
+  return isWireAuthError(body) && body.error.code === 'invalid_delegation'
+    ? new DelegationRefusedError(body.error.message)
+    : null;
+};
 
 const isNumber = (value: unknown): value is number => typeof value === 'number';
 const isString = (value: unknown): value is string => typeof value === 'string';

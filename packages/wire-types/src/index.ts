@@ -38,6 +38,8 @@ export { supportsHead } from './head.js';
 
 export type { WireRosterResponse } from './roster.js';
 
+export type { WireSucceedRequest, WireSucceedResponse } from './succession.js';
+
 export type { WireErrorCode, WireError } from './errors.js';
 export {
   WIRE_ERROR_STATUS,
