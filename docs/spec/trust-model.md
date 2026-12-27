@@ -20,7 +20,7 @@ What a stack's data is protected from, and what it isn't. This page is a summary
 
 `APIAdapter`'s `ownerEntityId` option states the owner a client expects:
 
-- **What it adds:** `open()` fails when the server reports any other owner, which catches a misdirected URL or a mismatched owner before the client writes anything.
+- **What it adds:** `open()` fails when the server reports any other owner, which catches a misdirected URL or a mismatched owner before the client writes anything. A static token has already been sent by then; a [DID credential](./wire-format.md#authentication) has sent nothing secret.
 - **What it doesn't:** it proves nothing about the server. One that reports the expected DID passes, whoever runs it.
 
 See [Wire format § Identity is trusted on transport](./wire-format.md#identity-is-trusted-on-transport).
@@ -35,7 +35,7 @@ See [Wire format § Identity is trusted on transport](./wire-format.md#identity-
 
 - **The data is still readable where it is stored.** Opening a local stack asks for no key.
 - **A new identity can follow the old one, once**, if the old one [committed to a successor](./identity.md#successor-commitment) and the stack recorded that commitment. [Succession](./identity.md#succession) moves its authority, a stack's ownership included.
-- **Otherwise the new key is a new identity**, and people who know its holder give it access again.
+- **Otherwise the new key is a new identity**, and people who know its holder give it access again. Nobody can do that for a served stack's owner: [only a succession changes who owns a stack](./identity.md#succeeding-the-owner), so without one the new identity can't be its owner through the server.
 
 ## What access control defends against
 
@@ -49,7 +49,9 @@ It doesn't defend against:
 
 - **The host**, which is what enforces it.
 - **Anyone holding the file.** A copy or a backup of a store is the whole stack, with nothing checking who opens it.
-- **A seized device.** A store on it is readable as any file there is, and a key or token on it acts as its holder until it is revoked. [Device keys](../../README.md#device-keys) keep the identity key itself off the device.
+- **A seized device.** A store on it is readable as any file there is, and a credential on it acts as its holder. How that ends depends on which one it is:
+  - **A token or a device key** can be cut off: the token is revoked, or [the delegation to the key is](./access-control.md#revoking-a-delegation).
+  - **An identity key** can't be revoked: whoever has it goes on being that identity. A recorded [succession](./identity.md#succession) ends its authority in a stack, but takes a successor committed to beforehand. Without one, a stack's owner can still withdraw what a member's identity was given, and nothing ends the authority of the owner's own. A [device key](../../README.md#device-keys) is what lets the identity key stay off the device.
 
 ## Leaving a host
 
