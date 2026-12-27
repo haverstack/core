@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, test, expect, expectTypeOf } from 'vitest';
+import { generateSealingKeyBytes, sealingKeyId } from '@haverstack/core/seal';
 import type { ReadonlyRejecters } from '@haverstack/core/testing';
 import type * as recovery from '../src/recovery.js';
 import {
@@ -180,4 +181,11 @@ describe('refusals', () => {
 
 test('every recovery function accepts readonly arguments', () => {
   expectTypeOf<ReadonlyRejecters<typeof recovery>>().toEqualTypeOf<never>();
+});
+
+test("shares of a group's sealing key rebuild it, and its key id proves it", async () => {
+  const bytes = generateSealingKeyBytes();
+  const shares = toRecoveryPhrases(bytes, { threshold: 3, shares: 5 });
+  const rebuilt = await fromRecoveryPhrases(shares.slice(2));
+  expect(await sealingKeyId(rebuilt)).toBe(await sealingKeyId(bytes));
 });

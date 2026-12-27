@@ -243,6 +243,10 @@ The fundamental unit of data. Every record has:
 
 **Key custody.** Nothing in `@haverstack/core` or any adapter stores the `privateKey` — only the public `did` travels with stack data. Persisting it (JWK via `exportDidPrivateKeyJwk()`/`importDidPrivateKeyJwk()`, or the `CryptoKey` itself in a browser's IndexedDB) is the app's job. [`@haverstack/keys`](https://github.com/haverstack/core/tree/main/packages/keys) is the replaceable default: it keeps the identity key offline as written-down words, commits to a successor key that can name a new identity if that one is lost, and gives each device a key of its own that the identity delegates to. Losing the identity key doesn't break anything local — but you can never again authenticate as that identity to a server, since `did:key` identity _is_ the key. See [Key custody](https://github.com/haverstack/core#key-custody) in the main README for per-platform recipes.
 
+### Sealed records
+
+`@haverstack/core/seal` encrypts a record's content in the client, for the few records a group would rather its host couldn't read. The key stays with the group, and a record whose key is lost is lost. See [Sealed Records](https://github.com/haverstack/core/blob/main/docs/spec/sealed.md) in the spec.
+
 ### Types
 
 Types define the schema for a record's content. They are identified by a namespaced, versioned string:
