@@ -112,6 +112,7 @@ This is a monorepo. Packages are published to npm under the `@haverstack` scope.
 | [`@haverstack/commons`](./packages/commons)                                   | Canonical Schema Commons type definitions (`note`, `task`, `contact`, ...)        |
 | [`@haverstack/wire-types`](./packages/wire-types)                             | HTTP wire types, error mapping and serialization — for server implementers        |
 | [`@haverstack/ucan`](./packages/ucan)                                         | UCAN 1.0 delegations: issue, decode and validate a chain — opt-in                 |
+| [`@haverstack/keys`](./packages/keys)                                         | SLIP-39 recovery phrases for the keys a person writes down — opt-in               |
 | [`@haverstack/conformance-fixtures`](./packages/conformance-fixtures)         | Request/response fixtures a server can test its wire implementation against       |
 | [`@haverstack/adapter-conformance`](./packages/adapter-conformance)           | Runnable vitest suite an adapter implementation can test itself against           |
 
@@ -364,7 +365,7 @@ See [Identity](./docs/spec/identity.md) in the spec for the full model, includin
 
 On every path, reconstruct the key with `importDidPrivateKeyJwk()` (or read the `CryptoKey` straight back out of IndexedDB) and hand it to `signWithDid()` / `buildAuthChallengePayload()` when authenticating to a server — see [Identity § Authentication](./docs/spec/identity.md#authentication-challengeresponse) in the spec.
 
-**The asymmetry that makes this matter:** losing the key doesn't break anything local — nothing in the stack ever asks for it again, `open()` only needs the `did`. But you can never again authenticate as that identity to any server, because there's no way to get the key back; at most, a [successor committed to beforehand](./docs/spec/identity.md#successor-commitment) can name a new identity to follow it — `did:key` identity _is_ the key (see [Deferred: key rotation](./docs/spec/identity.md#deferred-key-rotation)). An early "didn't bother persisting it" decision is invisible until the day you want to serve or share the stack, and by then it's permanent. Persist it from the first run, even if you don't yet know why you'd need it.
+**The asymmetry that makes this matter:** losing the key doesn't break anything local — nothing in the stack ever asks for it again, `open()` only needs the `did`. But you can never again authenticate as that identity to any server, because there's no way to get back a key you kept no copy of; at most, a [successor committed to beforehand](./docs/spec/identity.md#successor-commitment) can name a new identity to follow it — `did:key` identity _is_ the key (see [Deferred: key rotation](./docs/spec/identity.md#deferred-key-rotation)). An early "didn't bother persisting it" decision is invisible until the day you want to serve or share the stack, and by then it's permanent. Persist it from the first run, even if you don't yet know why you'd need it. [`@haverstack/keys`](./packages/keys) writes a key as words to keep on paper, and rebuilds it from them.
 
 ### Types
 

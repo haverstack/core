@@ -64,6 +64,7 @@ const EXPECTATIONS = {
   '@haverstack/adapter-api': [['.', ['APIAdapter']]],
   '@haverstack/commons': [['.', ['NOTE', 'defineCommonsTypes']]],
   '@haverstack/conformance-fixtures': [['.', ['discoveryFixtures', 'allConformanceFixtures']]],
+  '@haverstack/keys': [['.', ['toRecoveryPhrases', 'fromRecoveryPhrases', 'keypairFromSeed']]],
   '@haverstack/ucan': [['.', ['issueDelegation', 'decodeDelegation', 'validateChain']]],
 };
 

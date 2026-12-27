@@ -9,6 +9,10 @@
 export { InvalidDidError, generateDidKeypair, verifyDidSignature } from './did.js';
 export type { DidKeypair } from './did.js';
 
+// For a caller holding a public key it didn't get from generateDidKeypair(),
+// such as @haverstack/keys rebuilding one from a seed.
+export { didFromPublicKey } from './did.js';
+
 // No in-repo caller: a server validates its configured owner DID with this
 // at startup.
 export { isValidDid } from './did.js';

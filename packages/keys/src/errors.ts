@@ -1,0 +1,30 @@
+/**
+ * Why recovery material was refused. Outside the StackError hierarchy, like
+ * core's InvalidDidError: rebuilding a key begins no Stack operation, so
+ * there is no wire code or status to carry.
+ */
+export type RecoveryErrorCode =
+  /** A phrase is not SLIP-39: an unknown word, a wrong length or a failed checksum. */
+  | 'invalid-phrase'
+  /** Fewer phrases than the threshold. */
+  | 'too-few-shares'
+  /** More phrases than the threshold. SLIP-39 combines exactly that many. */
+  | 'too-many-shares'
+  /** The phrases do not all come from one split. */
+  | 'mixed-shares'
+  /** The rebuilt key's did:key is not the expected one. */
+  | 'wrong-key'
+  /** Not a 32-byte Ed25519 seed, or a key that has none. */
+  | 'invalid-seed'
+  /** A threshold and share count SLIP-39 does not allow. */
+  | 'invalid-split';
+
+export class RecoveryError extends Error {
+  readonly code: RecoveryErrorCode;
+
+  constructor(code: RecoveryErrorCode, message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = 'RecoveryError';
+    this.code = code;
+  }
+}
