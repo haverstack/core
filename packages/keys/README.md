@@ -1,10 +1,15 @@
 # @haverstack/keys
 
-Key custody for [Haverstack](../../README.md): write a key down as words, and rebuild it from them.
+Key custody for [Haverstack](../../README.md): write a key down as words and rebuild it from them, and keep a device's own key in a store you can replace.
 
-`@haverstack/core` stores no private key. It takes a `{ did, sign }` credential and leaves the key behind it to the app. This package is one replaceable answer to backing that key up; nothing in core requires it.
+`@haverstack/core` stores no private key. It takes a `{ did, sign }` credential and leaves the key behind it to the app. This package is one replaceable answer to where that key goes; nothing in core requires it.
 
-Everything it writes is [SLIP-39](https://github.com/satoshilabs/slips/blob/master/slip-0039.md) with an empty passphrase, so the words work in any SLIP-39 tool without this package. [Recovery material](../../docs/spec/recovery.md) specifies which key each phrase set holds.
+| Key                                 | Where it goes                                                                     |
+| ----------------------------------- | --------------------------------------------------------------------------------- |
+| The identity key, the successor key | On paper, as [phrases](#writing-a-key-down). **Never in a store.**                |
+| A device key                        | In a [key store](#storing-a-device-key) on that device. It is never written down. |
+
+Every phrase it writes is [SLIP-39](https://github.com/satoshilabs/slips/blob/master/slip-0039.md) with an empty passphrase, so the words work in any SLIP-39 tool without this package. [Recovery material](../../docs/spec/recovery.md) specifies which key each phrase set holds.
 
 > **Status:** Early development. APIs are unstable.
 
@@ -14,7 +19,11 @@ Everything it writes is [SLIP-39](https://github.com/satoshilabs/slips/blob/mast
 npm install @haverstack/keys
 ```
 
-It runs in Node. The SLIP-39 library uses Node's `crypto` and `Buffer`, so a browser app needs a bundler that polyfills both.
+| Entry point              | Holds                                                       | Runs in                                                                                                            |
+| ------------------------ | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `@haverstack/keys`       | Phrases, seeds and keypairs                                 | Node. The SLIP-39 library uses Node's `crypto` and `Buffer`, so a browser app needs a bundler that polyfills both. |
+| `@haverstack/keys/store` | `KeyStore`, `credentialFromStore()` and the browser default | Anywhere, with no polyfill. `IndexedDBKeyStore` needs IndexedDB, and a browser that has Ed25519 in Web Crypto.     |
+| `@haverstack/keys/node`  | The Node default                                            | Node                                                                                                               |
 
 ## Writing a key down
 
@@ -73,6 +82,101 @@ A seed is the 32-byte Ed25519 private key.
 - `keypairFromSeed(seed)` returns the `{ did, publicKey, privateKey }` that `generateDidKeypair()` does. Core's `exportDidPrivateKeyJwk()` takes the private key from there.
 - `seedFromPrivateKey(privateKey)` takes a private key from `generateDidKeypair()` or `importDidPrivateKeyJwk()`. The key must be extractable, as those are.
 - `didFromSeed(seed)` returns the seed's `did:key`.
+
+## Storing a device key
+
+A device key is an ordinary `did:key` that belongs to one device or one app install. It is not the person's identity: the identity [delegates](../ucan/README.md#issuing) to it, and the device authenticates as itself, acting for the identity. If the device is lost, revoke that delegation and delegate to a new key. Nothing needs the old one back.
+
+```ts
+import { IndexedDBKeyStore, credentialFromStore } from '@haverstack/keys/store';
+
+const store = new IndexedDBKeyStore();
+if (!(await store.get('device'))) await store.create('device'); // first run
+
+const credential = await credentialFromStore(store, 'device'); // { did, sign }
+```
+
+`credential` is what `APIAdapter` and `@haverstack/ucan` take. The private key stays in the store. To act for the identity, add the chain it signed: `{ ...credential, delegationChain }`.
+
+`credentialFromStore()` throws `KeyStoreError` with the code `no-key` when the store holds no key of that name. It doesn't create one, because a new key is a new DID that nothing has been delegated to.
+
+**`create()` replaces any key already under the name**, so check with `get()` first, as above. Two tabs doing that at the same moment can both create a key, and the later one wins; hold a [Web Lock](https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API) around it if your app opens in several tabs at once.
+
+**Don't put the identity key or the successor key in a store.** A store is as safe as the device it is on, and it is lost with that device. Those two keys have to outlive every device, so they are [written down](#writing-a-key-down). No store has a method that takes an existing key.
+
+### The defaults
+
+**In a browser, `IndexedDBKeyStore`** keeps a non-extractable `CryptoKey` in IndexedDB. Web Crypto refuses to export it, to your code, to an injected script or to the devtools console. A script running on your page can still _sign_ with it while it runs there.
+
+- `new IndexedDBKeyStore({ database })` names the database, `haverstack-keys` by default. Use one that holds nothing else.
+- The key belongs to the page's origin, and clearing the site's data deletes it. A browser short of space may also evict it, unless the app asks it not to with `navigator.storage.persist()`.
+
+**In Node, `FileKeyStore`** keeps each key in a JWK file, at a path you choose:
+
+```ts
+import { FileKeyStore } from '@haverstack/keys/node';
+
+const store = new FileKeyStore({ path: (name) => `/var/lib/my-app/keys/${name}.jwk.json` });
+```
+
+- The file has mode `0600` however it came to be there: `create()` writes a new file and renames it into place, so a wider mode on an existing file doesn't survive. Windows ignores the mode.
+- **The key in it is not encrypted.** Any process running as the same user can read it, and so can whoever holds a backup of the disk. This is the floor the [Key custody](../../README.md#key-custody) recipes describe; a desktop app should plug in the OS keychain instead.
+- It is the JWK `exportDidPrivateKeyJwk()` returns, and any file holding one works. A file holding anything else throws `KeyStoreError` with the code `invalid-key`.
+- `path` receives the name as you gave it. Don't build a name from untrusted input.
+
+### Writing your own store
+
+Everything else takes a `KeyStore`, so to replace a default you pass a different object. Implement three methods:
+
+| Method         | Resolves to                        | Must                                                                                               |
+| -------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `create(name)` | `{ did, sign }`                    | Generate an Ed25519 key, replace any key under `name`, and resolve once it would survive a restart |
+| `get(name)`    | `{ did, sign }`, or `null` if none | Give the same `did` every time, for as long as the key is there                                    |
+| `delete(name)` | nothing                            | Remove the key, and do nothing if there is none. A `sign` already handed out may keep working      |
+
+`did` is the key's `did:key`, which `didFromPublicKey()` from `@haverstack/core/did` derives. `sign(payload)` resolves to the raw 64-byte Ed25519 signature over exactly the bytes it is given. It may take as long as it needs, so it can prompt. If the user declines, or the store is locked, reject with an error of your own; the caller sees it unchanged. Don't resolve `get()` to `null` for that, since an app takes `null` to mean it should create a key.
+
+**An OS keychain** stores text, so keep the JWK as the secret and the DID beside it. `keychain` stands for whichever binding your platform has:
+
+```ts
+import {
+  exportDidPrivateKeyJwk,
+  generateDidKeypair,
+  importDidPrivateKeyJwk,
+  signWithDid,
+} from '@haverstack/core/did';
+import type { KeyStore } from '@haverstack/keys/store';
+
+const keychainStore: KeyStore = {
+  async create(name) {
+    const { did, privateKey } = await generateDidKeypair();
+    const jwk = await exportDidPrivateKeyJwk(privateKey);
+    await keychain.set(name, JSON.stringify({ did, jwk }));
+    return { did, sign: (payload) => signWithDid(privateKey, payload) };
+  },
+  async get(name) {
+    const secret = await keychain.get(name);
+    if (secret === null) return null;
+    const { did, jwk } = JSON.parse(secret);
+    const privateKey = await importDidPrivateKeyJwk(jwk);
+    return { did, sign: (payload) => signWithDid(privateKey, payload) };
+  },
+  async delete(name) {
+    await keychain.delete(name);
+  },
+};
+```
+
+To ask the user on every signature, read the secret inside `sign` instead, and keep the DID somewhere that needs no prompt.
+
+**A passkey** can't be the key itself. A WebAuthn signature covers the authenticator's own data and a hash of the challenge, never the bytes `sign` is given, so it doesn't verify as one. Use the passkey to _unlock_ an Ed25519 key, with the [PRF extension](https://www.w3.org/TR/webauthn-3/#prf-extension), which gives the same 32 secret bytes for the same passkey and salt:
+
+- `create` registers a passkey with PRF enabled, derives an AES-GCM key from its output with HKDF, generates an Ed25519 keypair, and stores the private key encrypted under that AES key, beside the credential ID, the salt and the DID.
+- `get` reads the record and returns its DID without prompting.
+- `sign` asks for the passkey, decrypts the private key, signs and drops it.
+- `delete` removes the record. The passkey itself stays in the user's password manager until they remove it there.
+
+Not every authenticator supports PRF, so check for it in `create` and reject if it is missing.
 
 ## The SLIP-39 implementation
 
