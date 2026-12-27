@@ -14,6 +14,7 @@ The spec is split into focused documents:
 | [Identity](./spec/identity.md)                | DIDs, entities, apps, groups, authentication, successors, key rotation       |
 | [Recovery material](./spec/recovery.md)       | What a person writes down to rebuild a key, as SLIP-39 phrases               |
 | [Access control](./spec/access-control.md)    | Record-level permissions, type-level grants, `ScopedStack` enforcement       |
+| [Trust model](./spec/trust-model.md)          | What a stack's data is protected from and what it isn't, by deployment       |
 | [App installs](./spec/apps.md)                | Manifests, the `_install` record, and migration by an installed app          |
 | [Unlisted records](./spec/unlisted.md)        | Withholding a Record from enumeration, orthogonal to who may read it         |
 | [Refusals & disclosure](./spec/disclosure.md) | Which refusal a Record answers with, and what a refusal is allowed to reveal |
