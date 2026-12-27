@@ -1,7 +1,7 @@
 {
   "name": "@haverstack/keys",
   "version": "0.0.0",
-  "description": "Key custody for Haverstack: SLIP-39 recovery phrases for the keys a person writes down, and replaceable stores for device keys",
+  "description": "Key custody for Haverstack: SLIP-39 recovery phrases for the keys a person writes down, replaceable stores for device keys, and the identity they make up",
   "type": "module",
   "exports": {
     ".": {
@@ -45,6 +45,7 @@
   },
   "dependencies": {
     "@haverstack/core": "workspace:^",
+    "@haverstack/ucan": "workspace:^",
     "shamir-mnemonic-ts": "1.3.1"
   },
   "devDependencies": {

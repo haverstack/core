@@ -1,6 +1,6 @@
 # @haverstack/keys
 
-Key custody for [Haverstack](../../README.md): write a key down as words and rebuild it from them, and keep a device's own key in a store you can replace.
+Key custody for [Haverstack](../../README.md): create an identity whose key stays offline, write its keys down as words, keep each device's own key in a store you can replace, and name a new identity if the old one is lost.
 
 `@haverstack/core` stores no private key. It takes a `{ did, sign }` credential and leaves the key behind it to the app. This package is one replaceable answer to where that key goes; nothing in core requires it.
 
@@ -21,11 +21,118 @@ npm install @haverstack/keys
 
 | Entry point              | Holds                                                       | Runs in                                                                                                            |
 | ------------------------ | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `@haverstack/keys`       | Phrases, seeds and keypairs                                 | Node. The SLIP-39 library uses Node's `crypto` and `Buffer`, so a browser app needs a bundler that polyfills both. |
+| `@haverstack/keys`       | Identities, phrases, seeds and keypairs                     | Node. The SLIP-39 library uses Node's `crypto` and `Buffer`, so a browser app needs a bundler that polyfills both. |
 | `@haverstack/keys/store` | `KeyStore`, `credentialFromStore()` and the browser default | Anywhere, with no polyfill. `IndexedDBKeyStore` needs IndexedDB, and a browser that has Ed25519 in Web Crypto.     |
 | `@haverstack/keys/node`  | The Node default                                            | Node                                                                                                               |
 
+## The model
+
+**One key offline, one successor key written down, and devices that hold only delegations.**
+
+- **The identity key is you.** Your DID is its public half. It is written on its own sheet and kept offline, and comes out only to add a device or to act as the identity itself.
+- **The successor key says who comes after you.** When the identity is created it signs a _commitment_: "this other key may name my replacement". That key is written down too, as your recovery kit or as shares held by people you trust, and signs nothing until you need it.
+- **Each device has a key of its own.** The identity signs a _delegation_ to it: "this key may act for me". Lose the device and that delegation is revoked; your identity is untouched.
+
+The commitment, the delegations and the succession are all [UCAN delegations](../ucan/README.md), and both written-down keys are SLIP-39 phrases. Nothing here has a format of its own.
+
+| What happened                              | What you do                                                                                              |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| You got a new device                       | [Delegate to it](#adding-a-device) with the identity phrase                                              |
+| You lost a device                          | Have each stack's owner [revoke its delegation](../../docs/spec/access-control.md#revoking-a-delegation) |
+| The identity phrase is lost or was exposed | [Recover by succession](#recovering-by-succession) with the kit or the shares                            |
+| The kit is lost, or too many shares are    | Nothing replaces it: a card's commitment never changes. Guard the identity phrase                        |
+
+### Creating an identity
+
+```ts
+import { base64urlEncode } from '@haverstack/core/wire';
+import { createIdentity } from '@haverstack/keys';
+
+const { did, commitment, device, identityPhrases, recoveryPhrases } = await createIdentity({
+  store, // any KeyStore, see "Storing a device key"
+  deviceName: 'device',
+  shares: { threshold: 3, shares: 5 }, // optional; one phrase holding the whole key without it
+});
+
+const successor = base64urlEncode(commitment.bytes); // for ownerProfile.successor, and for cards
+```
+
+Show both phrase sets to be written down, and then drop them. **They are returned once and stored nowhere**: the store receives the device key and neither of the others.
+
+- **`identityPhrases`** is one phrase on its own sheet, kept apart from the kit. Write `did` beside it.
+- **`recoveryPhrases`** is the kit, or the shares to hand out. Write `commitment.aud`, the successor's DID, beside each, and keep a copy of `successor` with each: it isn't secret, and recovery can't happen without it.
+- **Record `successor` on your card in each stack at once**, by passing it in `ownerProfile` for your own. A stack acts only on [the commitment it recorded](../../docs/spec/identity.md#recording-it-on-a-card), so one that recorded none can't follow you to a new identity.
+- **Keep `device.delegation.bytes` on the device.** It isn't secret either, and the device can't act for you without it. Keep `device.delegation.cid` somewhere else as well: a revocation names it, and a lost device can't tell you what it was.
+
+Creating a key replaces any the store already holds under `deviceName`.
+
+### Acting from a device
+
+`device.delegation` covers every record verb and names no families of Records. A stack [accepts a chain only when it names them](../../docs/spec/access-control.md#signed-delegations), so the device signs one more link that does, to itself or to an app's key. A new app then needs only the device, and the identity key stays offline:
+
+```ts
+import { RECORD_COMMAND, issueDelegation } from '@haverstack/ucan';
+
+const { credential, delegation } = device;
+const families = await issueDelegation({
+  issuer: credential,
+  subject: did,
+  audience: credential.did, // or an app's DID
+  cmd: RECORD_COMMAND,
+  pol: [['==', '.baseId', 'commons/note']],
+  exp: Math.floor(Date.now() / 1000) + 30 * 24 * 3600,
+});
+
+// What APIAdapter takes as its `credential`:
+const session = { ...credential, delegationChain: [delegation.bytes, families.bytes] };
+```
+
+**So a device you delegate to can choose any family you can reach.** The delegation never expires, and revoking its CID ends every chain the device extended from it. What a delegation never carries is what the identity does alone, such as granting, revoking and managing groups.
+
+### Adding a device
+
+```ts
+import { delegateDevice } from '@haverstack/keys';
+
+const { credential, delegation } = await delegateDevice({
+  identityPhrases, // typed in from the sheet
+  store,
+  deviceName: 'device',
+  expectedDid: did,
+});
+```
+
+It rebuilds the identity key in memory, signs with it and keeps nothing. Pass `expectedDid` whenever you know it: a sheet doesn't say which key it holds, and without it a kit typed in by mistake delegates from the wrong key.
+
+### Recovering by succession
+
+```ts
+import { base64urlDecode } from '@haverstack/core/wire';
+import { recoverIdentity } from '@haverstack/keys';
+import { decodeDelegation } from '@haverstack/ucan';
+
+const chain = await recoverIdentity({
+  phrases, // the kit, or exactly `threshold` shares
+  commitment: await decodeDelegation(base64urlDecode(successor)), // the copy kept with them
+  newDid,
+  exp, // optional, Unix seconds
+});
+
+// Signed in as newDid itself, not through a device:
+await stack.succeed(chain.map((link) => link.bytes));
+```
+
+`stack` is an `APIAdapter` for a served stack, which posts the chain to [`POST /identity/succeed`](../../docs/spec/wire-format.md#succession), or a `Stack` opened with `delegationVerifier()`. Present the chain to every stack that recorded the commitment.
+
+**This gives you a new identity, not the old one back.** The old identity key is never rebuilt. Each stack records that the new DID follows the old one, moves the old one's grants and group memberships to it and ends the delegations the old one signed, so delegate to your devices again from the new identity. **Ownership doesn't move**: a stack [owned by the old DID](../../docs/spec/identity.md#what-moves-and-what-stays) records the succession and still belongs to the old DID.
+
+**You can do this once.** A succession to a new `did:key` carries no new successor, and [a stack that recorded one](../../docs/spec/identity.md#succession-is-one-shot) refuses any commitment from the new identity. If you lose the recovered identity's key as well, nothing can name a third. If you expect to change keys more than once, use a DID method that rotates its keys.
+
+The new identity can come from `createIdentity()`, for its offline phrase and its device delegation. **Don't record its commitment on any card, and discard its `recoveryPhrases`**: a stack refuses the succession if the new DID's card already carries a successor. To sign in as the new identity itself, rebuild its key from its phrase, as in [Rebuilding it](#rebuilding-it).
+
 ## Writing a key down
+
+`createIdentity()` does this for both keys. These are the pieces, for an app that arranges them itself:
 
 ```ts
 import { generateDidKeypair } from '@haverstack/core/did';
@@ -45,7 +152,7 @@ Write `successor.did` beside the words. It isn't secret, and it is how a rebuilt
 
 **The words alone don't make `successor` a successor.** The identity must also sign a commitment naming it, with `issueSuccessorCommitment()` from [`@haverstack/ucan`](../ucan/README.md), while it still has its key. Record it as the `successor` on the identity's card in each stack, since a stack acts only on [the commitment it recorded](../../docs/spec/identity.md#recording-it-on-a-card). Keep a copy with the kit and with each share too: it isn't secret, and a succession can't be proven without it.
 
-**Neither the kit nor the shares restore the identity.** The successor key can only name a new DID, which is [a different identity](../../docs/spec/identity.md#deferred-key-rotation). A stack records who follows whom with [`succeed()`](../../docs/spec/identity.md#succession), which gives the new DID a card but moves no grant or roster entry to it. To get the same identity back, write its own key down too, as a separate 1-of-1 phrase kept offline.
+**Neither the kit nor the shares restore the identity.** The successor key can only name a new DID, which is [a different identity](../../docs/spec/identity.md#deferred-key-rotation). A stack records who follows whom with [`succeed()`](../../docs/spec/identity.md#succession), which moves the old one's grants and roster entries to the new DID and leaves everything it wrote attributed to the old one. To get the same identity back, write its own key down too, as a separate 1-of-1 phrase kept offline.
 
 Each call is a new split, and phrases from two splits never combine, so replacing one lost share means handing out a new set. The old set still rebuilds the key for whoever holds enough of it. SLIP-39 allows up to 16 shares, and a threshold of 1 only with one share.
 
@@ -96,7 +203,7 @@ if (!(await store.get('device'))) await store.create('device'); // first run
 const credential = await credentialFromStore(store, 'device'); // { did, sign }
 ```
 
-`credential` is what `APIAdapter` and `@haverstack/ucan` take. The private key stays in the store. To act for the identity, add the chain it signed: `{ ...credential, delegationChain }`.
+`credential` is what `APIAdapter` and `@haverstack/ucan` take. The private key stays in the store. To act for the identity, add [the chain that leads to it](#acting-from-a-device): `{ ...credential, delegationChain }`.
 
 `credentialFromStore()` throws `KeyStoreError` with the code `no-key` when the store holds no key of that name. It doesn't create one, because a new key is a new DID that nothing has been delegated to.
 

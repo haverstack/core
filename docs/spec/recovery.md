@@ -28,7 +28,7 @@ Core reads and writes none of this, since [key custody is not its job](./identit
 
 **A 1-of-1 phrase is the key.** Whoever reads it holds the key, as does any group holding `k` shares.
 
-**Only the offline identity key's phrase restores the same identity.** The kit and the shares let the old identity say who follows it, and a stack that recorded the commitment on the old identity's card can [record that succession](./identity.md#succession). That [rotates nothing](./identity.md#deferred-key-rotation): the new DID is a different identity with a card of its own, the grants and roster entries naming the old one stay with it, and the delegations it issued end.
+**Only the offline identity key's phrase restores the same identity.** The kit and the shares let the old identity say who follows it, and a stack that recorded the commitment on the old identity's card can [record that succession](./identity.md#succession). That [rotates nothing](./identity.md#deferred-key-rotation): the new DID is a different identity with a card of its own. [Grants and roster entries](./identity.md#what-moves-and-what-stays) naming the old one move to it, ownership of a stack does not, and the delegations the old one issued end.
 
 ## Keys a device holds
 
@@ -36,7 +36,7 @@ Core reads and writes none of this, since [key custody is not its job](./identit
 
 **An app that signs as the identity itself, with no device key, does keep a working copy of the identity key**, by the [Key custody](../../README.md#key-custody) recipes rather than in a key store. The phrase is still what outlives the device. The successor key has no working copy: an app holds it only while writing it down or signing with it.
 
-Where a device key lives is the app's choice. `@haverstack/keys` defines a `KeyStore` interface for it, which creates a named key and hands back its DID and a signer, never the key. Its two defaults are a non-extractable key in a browser's IndexedDB and an owner-only JWK file in Node. The interface has no way to hand a store an existing key, so an identity or successor key has no path into one.
+Where a device key lives is the app's choice. `@haverstack/keys` defines a `KeyStore` interface for it, which creates a named key and hands back its DID and a signer, never the key. `createIdentity()` and `delegateDevice()` create the key and sign its delegation: every record verb, no families and no expiry. The device then signs a further link naming the families of each session, which [every chain must](./access-control.md#signed-delegations), so the identity key stays offline when a device meets a new family. The store's two defaults are a non-extractable key in a browser's IndexedDB and an owner-only JWK file in Node. The interface has no way to hand a store an existing key, so an identity or successor key has no path into one.
 
 ## Rebuilding a key
 

@@ -65,7 +65,7 @@ const EXPECTATIONS = {
   '@haverstack/commons': [['.', ['NOTE', 'defineCommonsTypes']]],
   '@haverstack/conformance-fixtures': [['.', ['discoveryFixtures', 'allConformanceFixtures']]],
   '@haverstack/keys': [
-    ['.', ['toRecoveryPhrases', 'fromRecoveryPhrases', 'keypairFromSeed']],
+    ['.', ['createIdentity', 'recoverIdentity', 'toRecoveryPhrases', 'fromRecoveryPhrases']],
     ['/store', ['credentialFromStore', 'IndexedDBKeyStore', 'KeyStoreError']],
     ['/node', ['FileKeyStore']],
   ],
