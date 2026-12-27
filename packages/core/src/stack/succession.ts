@@ -6,10 +6,10 @@
  * stack's verifier and held to the same bounds and revocations; what is
  * asked here besides is whether this stack recorded the commitment it
  * starts from, and that each identity is succeeded once. The Record is
- * written first; the authority naming the old DID then moves, one Record
- * per write, and the new card comes last. Each step skips what is already
- * done, so a retry finds the Record and finishes. See docs/spec/identity.md
- * § Succession.
+ * written first, then the new card, then ownership if the old DID holds it,
+ * then the authority naming the old DID, one Record per write. Each step
+ * skips what is already done, so a retry finds the Record and finishes. See
+ * docs/spec/identity.md § Succession.
  */
 
 import { DelegationRefusedError, StackConflictError } from '../errors.js';
@@ -42,6 +42,8 @@ export type SuccessionAccess = {
   read: (chain: DeepReadonly<Uint8Array[]>) => Promise<VerifiedDelegation>;
   /** The only write of the family; Stack.create() refuses it. */
   write: (content: SuccessionContent) => Promise<StackRecord & { content: SuccessionContent }>;
+  /** The only change of `_config.ownerEntityId`, which is immutable to every verb. */
+  setOwner: (to: EntityId, actor: Actor | undefined) => Promise<void>;
   /** A query within a reach, or among every Record where the adapter has no queryReadable(). */
   queryWithin: (query: PlainQuery, reach: Reach) => Promise<QueryResult>;
 };
@@ -54,7 +56,7 @@ export async function succeed(
   stack: Stack,
   chain: DeepReadonly<Uint8Array[]>,
   holder: Actor | undefined,
-  { read, write, queryWithin }: SuccessionAccess,
+  { read, write, setOwner, queryWithin }: SuccessionAccess,
 ): Promise<StackRecord & { content: SuccessionContent }> {
   const verified = await read(chain);
   // A commitment alone reads as a succession to the offline successor key.
@@ -83,13 +85,13 @@ export async function succeed(
     await assertMaySucceed(stack, claim, card, read);
   }
   const record = finishing ? held : await write(claim);
-  // The owner's authority is `_config`'s to name, not a grant's or a roster's.
-  if (from !== stack.ownerEntityId) {
-    await moveGrants(stack, from, to, holder);
-    await moveAccess(stack, from, to, holder, queryWithin);
-    await moveRosters(stack, from, to, holder);
-  }
+  // Before ownership, so an owner always has a card: a reopen with
+  // `ownerProfile` after a failure here would otherwise mint one.
   if (card) await ensureCard(stack, to, card, holder);
+  if (from === stack.ownerEntityId) await setOwner(to, holder);
+  await moveGrants(stack, from, to, holder);
+  await moveAccess(stack, from, to, holder, queryWithin);
+  await moveRosters(stack, from, to, holder);
   return record;
 }
 

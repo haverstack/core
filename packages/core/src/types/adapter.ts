@@ -161,7 +161,11 @@ export type PutAttachmentOptions = {
 export interface StackRecordAdapter {
   capabilities: StackCapabilities;
 
-  /** DID of the stack owner. Set during adapter initialization. */
+  /**
+   * DID of the stack owner: what the store's `_config` names. Read at open,
+   * and followed when a patchContent() on `_config` changes it.
+   * See docs/spec/adapters.md § Construction.
+   */
   ownerEntityId: EntityId;
 
   /**

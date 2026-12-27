@@ -144,7 +144,9 @@ export type APIAdapterOpenOptions = {
   /**
    * The DID this client expects to own the stack at `url`. Asserted, never
    * used to create: open() throws OwnerMismatchError when discovery reports
-   * anything else. Omit when the URL is the only expectation you have.
+   * anything else, the new DID included once the owner's identity has been
+   * succeeded. Omit when the URL is the only expectation you have.
+   * See docs/spec/identity.md § Succeeding the owner.
    */
   ownerEntityId?: EntityId;
   /**
@@ -234,7 +236,8 @@ type PagedRead<C extends number | string, W extends { cursor: C | null }, R, T> 
 
 export class APIAdapter implements StackAdapter {
   readonly capabilities: StackCapabilities;
-  readonly ownerEntityId: string;
+  /** The owner discovery reported, or the one a succeed() here has since moved it to. */
+  private owner: string;
 
   /** Members and apps write a hosted store too. */
   readonly writers = 'shared';
@@ -291,7 +294,7 @@ export class APIAdapter implements StackAdapter {
     reportsHead: boolean,
   ) {
     this.capabilities = capabilities;
-    this.ownerEntityId = ownerEntityId;
+    this.owner = ownerEntityId;
     if (blobListing) {
       this.listBlobs = (query = {}) =>
         this.readList('/blobs', {
@@ -309,6 +312,10 @@ export class APIAdapter implements StackAdapter {
     if (reportsHead) {
       this.head = async () => (await this.requestBody<WireHeadResponse>('GET', '/head')).head;
     }
+  }
+
+  get ownerEntityId(): string {
+    return this.owner;
   }
 
   /**
@@ -595,6 +602,7 @@ export class APIAdapter implements StackAdapter {
       presentsChain: true,
     });
     const { from, to } = requireBody(raw, `POST ${path}`);
+    if (from === this.owner) this.owner = to;
     return { from, to };
   }
 

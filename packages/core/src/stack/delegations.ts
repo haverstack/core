@@ -29,7 +29,7 @@ const CLOCK_SKEW_MS = 60_000;
 
 /** What this stack holds that can end a delegation, each read when first asked. */
 export type DelegationConditions = {
-  ownerEntityId: EntityId;
+  ownerEntityId: () => EntityId;
   /** See loadRevokedCids(). */
   revocations: () => Promise<ReadonlySet<string>>;
   /** See loadSuccessions(). */
@@ -77,7 +77,7 @@ export async function assertDelegationHolds(
       'The delegation chain has a link issued by an identity that another has succeeded.',
     );
   }
-  if (delegation.subjectId !== conditions.ownerEntityId) return;
+  if (delegation.subjectId !== conditions.ownerEntityId()) return;
   const roster = await conditions.stackRoster();
   if (roster && groupRoleFromAssociations(roster, delegation.principalId) !== 'admin') {
     throw new DelegationRefusedError(

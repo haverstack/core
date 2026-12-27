@@ -1470,7 +1470,7 @@ export const errorResponseFixtures: ConformanceFixture<unknown, WireError>[] = [
     description:
       'PATCH /records/_config/content that would change ownerEntityId returns 409 / code ' +
       '"conflict", the refusal every immutable field earns. ownerEntityId defines stack ' +
-      'ownership, read once at open and consulted by every permission check thereafter.',
+      'ownership and is consulted by every permission check; only a succession moves it.',
     method: 'PATCH',
     path: '/records/_config/content',
     requestBody: { ownerEntityId: 'did:key:z6MkvVv7EXm3g3XZ8k4hqYqK5zqfSj6pS4KvL5s6cQzYzZq3' },

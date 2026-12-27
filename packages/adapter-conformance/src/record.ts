@@ -394,6 +394,14 @@ export function runRecordAdapterConformance(options: RecordAdapterConformanceOpt
         const { records } = await adapter.queryRecords(resolveQuery({}));
         expect(records.some((r) => r.id === SYSTEM_TYPES.CONFIG)).toBe(false);
       });
+
+      test('ownerEntityId follows a write to it', async () => {
+        // A shared store's owner is its server's to move, not this write's.
+        if (adapter.writers === 'shared') return;
+        const to = 'did:key:z6MkSucceeded';
+        await adapter.patchContent(SYSTEM_TYPES.CONFIG, { ownerEntityId: to });
+        expect(adapter.ownerEntityId).toBe(to);
+      });
     });
 
     // -----------------------------------------------------------------
