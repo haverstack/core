@@ -60,7 +60,40 @@ Two kinds of family belong to no app. **System families** (`_entity`, `_grant`, 
 
 **Using a family is a request; owning one is control of its schema.** Any app may ask for grants on any grantable family — another app's, a commons one, `_entity` — and the owner sees each such request, with the family's owner, in the plan. Only the owner of a family defines its versions and migrates its records, so two apps can never publish rival versions of the same family. An app that wants to add to records it does not own defines a family of its own and links its records to them with `relationship` associations; the shared family is untouched.
 
-**Residual, stated rather than fixed:** `appId` is the app's own claim. Any key can present a manifest under `com.example.notes`. Where that app is not installed, approving it gives the key the app's families. Where it is, approving it links the key to the existing install: the key is registered as that app, holds its grants and may migrate its types, and the manifest's `requests` replace those of every key already linked. The plan names the `appId` asking and the keys already linked, so the owner is the check. Proving who publishes an app is deferred alongside [key rotation](./identity.md#deferred-key-rotation), which is the same problem: tying a key to an identity that outlives it.
+**A namespace says who owns a family, not who is asking.** `appId` is the app's own claim, and any key can make it: see [Who publishes an app](#who-publishes-an-app).
+
+## Who publishes an app
+
+**The stack doesn't prove who published an app. The owner decides, for each key.** Any key can present a manifest under `com.example.notes`. Where that app is not installed, approving it gives the key the app's families. Where it is, approving it links the key to the existing install: the key is registered as that app, holds its grants and may migrate its types, and the manifest's `requests` replace those of every key already linked.
+
+**Nothing joins or upgrades an install unapproved.** Each key and each changed manifest is a plan the owner approves, so protecting a live install takes no signature. Nor is an install tied to the first key linked to it: that key is as likely as any to be the one lost with its device, and its replacement would then be refused.
+
+**A manifest carries no signature, and an install pins no publisher**, because neither would tell the owner who the publisher is:
+
+- **A `did:key` publisher is trusted on first use.** The first manifest a stack sees under an `appId` names its own publisher, whoever wrote it. Pinning that publisher would protect an impostor's install as well as a genuine one.
+- **A `did:web` publisher whose domain is the `appId` needs no pin.** The `appId` already says which domain to check.
+- **A [delegation](./access-control.md#signed-delegations) from the publisher to the app's key would prove only what the publisher checked before signing it.** For an app on people's own devices that may be nothing: a service that signs for every copy signs for an impostor's too.
+- **[Succession](./identity.md#succession) doesn't carry a publisher across a change of key.** It holds only in a stack that recorded the publisher's commitment beforehand, and works once.
+
+### An app that is its own publisher
+
+**A domain is the one publisher worth proving, and an app its publisher runs can prove it as its own identity.** A hosted service can hold a `did:web` identity and [authenticate](./identity.md#authentication-challengeresponse) with it, on a server whose `verifyDid` resolves that method. The key asking to be installed is then `did:web:notes.example.com`, and whoever controls that domain controls the app. It agrees with the `appId` when the domain, with its labels reversed, is exactly the `appId`, and the DID has no port or path: `did:web:example.com:notes` names a page on a domain, not the domain.
+
+- **It is something to show the owner, not a rule.** No plan is refused for lacking it, and core doesn't compute it. Most apps hold a `did:key`, and an `appId` need not be a domain anyone controls.
+- **It proves who controls the domain now.** A domain is [rented](./identity.md), and may change hands.
+- **The app can change its keys and stay installed**, since its DID, and so its card and grants, stay the same.
+
+An app on someone's device can't do this, since every copy would hold the publisher's key. Proving its publisher's domain would take a delegation from the `did:web` identity to each device's key, which is deferred until a publisher has an issuing service whose word is worth showing.
+
+### Recognizing the key
+
+**The owner can check that a request came from the app in front of them.** The app shows the end of its own DID, the approval page shows the end of the plan's `did`, and the owner approves only if they match. This is what catches a stranger's request made under the name of an app the owner is setting up.
+
+- **An app that holds its own key SHOULD show it while its request is pending**: on its screen, or in its log if it has none.
+- **For a `did:key`, show the last twelve characters.** They are too many to search for a matching key. Its beginning identifies nothing: every Ed25519 `did:key` starts `did:key:z6Mk`.
+- **Any other DID is shown whole**, since a `did:web` is read rather than compared.
+
+**It doesn't show that the app is genuine.** A counterfeit the owner installed on their own device shows its own key, and that key matches. Where the owner got the app is what answers for that.
 
 ## Plan, then apply
 
@@ -88,6 +121,17 @@ type InstallPlan = {
 A key whose `_app` card the owner soft-deleted counts as new: `installApp()` undeletes the card and restores its grants, so the owner approves that as they would a key never seen before, and the plan is never empty. `linkedKeys` lists only keys with a live card.
 
 `linkedKeys` matters most beside `newKey`: a new key on an existing install joins those keys as the same app (see [Who owns a family](#who-owns-a-family)), and `requestsAdded` and `requestsRemoved` apply to all of them.
+
+**What to tell the owner first is which kind of approval this is**, and `existing` and `newKey` say:
+
+| `existing`                    | `newKey` | What the owner is approving                                                                                                                                               |
+| ----------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `null`                        | `true`   | An app not installed here before. Its `appId` and `name` are its own claims                                                                                               |
+| Live                          | `true`   | Another key joining an app already installed. A second device and an impostor look the same here, so this is where [comparing the key](#recognizing-the-key) matters most |
+| Live                          | `false`  | A change asked for by a key already approved                                                                                                                              |
+| [Soft-deleted](#uninstalling) | Either   | Installing again an app that was uninstalled. Every key in `linkedKeys` gets its grants back too                                                                          |
+
+**A linked key is easiest to recognize by its `_app` card**: the owner's label for it, and when it was added. A card starts with the manifest's `name`, so two devices look alike until the owner relabels one. The plan says nothing of where else a key is installed. A stack can't see other stacks, and here a key is registered to one `appId` only.
 
 `foreignRequests` are the requests on families outside the app's own namespace, each naming the family's [owner](#who-owns-a-family): another app's `appId`, `'commons'`, `'system'`, or `null` for a family with no namespace. They are the requests an approval most needs to show — an app asking to read another app's records, or `_entity`, is asking for reach beyond its own data.
 

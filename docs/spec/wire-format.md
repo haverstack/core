@@ -776,7 +776,7 @@ What [`head()`](./portability.md#copying-a-stack) answers locally: where the sto
 POST /installs  — present an app's manifest for the owner to approve
 ```
 
-How an app holding its own key asks to be installed (see [App installs § Over the wire](./apps.md#over-the-wire)). Only the asking is specified here; the owner approves through whatever the server offers, with `Stack.planInstall()` and `installApp()`, naming the key.
+How an app holding its own key asks to be installed (see [App installs § Over the wire](./apps.md#over-the-wire)). Only the asking is specified here; the owner approves through whatever the server offers, with `Stack.planInstall()` and `installApp()`, naming the key. The session proves which key is asking, not [who published the app](./apps.md#who-publishes-an-app), so the approval page shows the key for the owner to [recognize](./apps.md#recognizing-the-key).
 
 **The body is `{ "manifest": { … } }`**, an `AppManifest`: `appId`, `name`, optional `version`, `types` (each read as a [`POST /types`](#types) body is) and `requests` (each `{ baseId, actions }`). `parseInstallBody()` from `@haverstack/core/wire` reads it, refusing an unknown key at either level with **400** like any other [unrecognized input](#unrecognized-input). **The key being installed is never in the body**: it is the session's principal.
 
