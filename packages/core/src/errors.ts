@@ -390,8 +390,8 @@ export class ScopeUnavailableError extends Error {
  * expired, revoked, issued by an identity since succeeded, not from its
  * subject to its principal, or acting as the owner for a key the stack's
  * roster doesn't name an admin. Thrown by every operation of a view scoped
- * to it, and by succeed() for a succession chain it can't act on. A server answers a bodyless
- * 401, so it carries no coded body and is not a StackError.
+ * to it, and by succeed() for a succession chain it can't act on. A server
+ * answers 401, outside the codes StackErrors carry, so it is not one.
  * See docs/spec/wire-format.md § The taxonomy root.
  */
 export class DelegationRefusedError extends Error {

@@ -320,7 +320,7 @@ type SuccessionContent = {
 
 **Delegations `from` issued end.** A record delegation with any link issued by `from` is [refused from the next operation](./access-control.md#delegations-end-at-succession). The new identity issues them again.
 
-There is no wire endpoint for it. A server refuses a `_succession` sent to `POST /records` as it refuses any other, so a succession is recorded where the stack's own storage is.
+**A served stack takes one at [`POST /identity/succeed`](./wire-format.md#succession)**, from a session for `to`. A server refuses a `_succession` sent to `POST /records` as it refuses any other write of the family.
 
 ### What moves and what stays
 

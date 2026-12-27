@@ -3,6 +3,7 @@ import {
   parseAssociationEditsBody,
   parseAuthChallengeBody,
   parseAuthTokenBody,
+  parseSucceedBody,
   parseContentPatchBody,
   parseParentBody,
   parseUnlistedBody,
@@ -34,6 +35,7 @@ describe('body parsers — shared refusals', () => {
   const parsers = {
     parseAuthChallengeBody,
     parseAuthTokenBody,
+    parseSucceedBody,
     parseContentPatchBody,
     parseParentBody,
     parseUnlistedBody,
@@ -106,6 +108,26 @@ describe('parseAuthTokenBody', () => {
       const { [key]: _, ...rest } = body;
       expect(() => parseAuthTokenBody(rest)).toThrow(StackBadRequestError);
       expect(pathOf(() => parseAuthTokenBody({ ...body, [key]: null }))).toBe(key);
+    }
+  });
+});
+
+describe('parseSucceedBody', () => {
+  test('reads a chain of base64url envelopes', () => {
+    const body = { delegationChain: ['glhA', 'gl-_'] };
+    expect(parseSucceedBody(body)).toEqual(body);
+  });
+
+  test('an absent chain or another key is 400', () => {
+    expect(() => parseSucceedBody({})).toThrow(StackBadRequestError);
+    expect(() => parseSucceedBody({ delegationChain: ['glhA'], to: DID })).toThrow(
+      new StackBadRequestError('Unknown key in succeed body: to'),
+    );
+  });
+
+  test('a chain that is not a non-empty array of base64url strings is 422 naming it', () => {
+    for (const delegationChain of [[], 'glhA', ['gl+/'], [1], null]) {
+      expect(pathOf(() => parseSucceedBody({ delegationChain }))).toBe('delegationChain');
     }
   });
 });

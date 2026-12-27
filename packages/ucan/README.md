@@ -76,7 +76,7 @@ await tokens.createToken({ subjectId, principalId: did, delegationChain: chain }
 const scoped = stack.asActor(await tokens.lookupToken(bearer));
 ```
 
-Answer `DelegationRefusedError` with `invalid_delegation` at `/auth/token` and with 401 on any other request. Passing the same `resolveKey` to both means a server authenticates as principals exactly the identities it accepts as issuers.
+Answer `DelegationRefusedError` with a 401: coded `invalid_delegation` at the two endpoints a chain is presented to, `/auth/token` and [`/identity/succeed`](../../docs/spec/wire-format.md#succession), and with no body on any other request. Passing the same `resolveKey` to both means a server authenticates as principals exactly the identities it accepts as issuers.
 
 Haverstack's commands mirror its grant actions: `/haverstack/record/create`, `/haverstack/record/read`, `/haverstack/record/update` and `/haverstack/record/delete`, each with `{ baseId }` as the arguments a policy constrains. `/haverstack/record` covers all four and will never cover more, so delegating it can't later grant something new. A chain must name the families it allows, as a grant does: each link's policy is empty or `[['==', '.baseId', family]]`, or an `or` of those, and at least one link names them. `delegationVerifier()` refuses a policy it can't read as that list, such as a `like` pattern, and reports the families and verbs a chain names; the stack decides what they convey, by the grant rules. The delegation counts on the app's side of the stack's permission check, beside grants naming the app, and never reaches further than the subject's own grants. `delegationVerifier()` reads what a chain is; the stack checks whether it holds, so the verifier keeps no clock, no revocation list and no roster. A did:key link's signature is checked once and remembered by CID, up to a bound, so reading a chain on every operation stays cheap.
 
@@ -124,7 +124,7 @@ await stack.succeed([commitment.bytes, succession.bytes]);
 await stack.getSuccession(identityDid); // { from: identityDid, to: newDid }
 ```
 
-See [Identity § Succession](../../docs/spec/identity.md#succession).
+When the stack is behind a server, the new identity authenticates as itself and presents the chain with `APIAdapter.succeed()`, which posts it to `/identity/succeed`. See [Identity § Succession](../../docs/spec/identity.md#succession) and [Wire format § Succession](../../docs/spec/wire-format.md#succession).
 
 ## Readings of the spec
 
