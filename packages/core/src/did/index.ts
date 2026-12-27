@@ -22,7 +22,7 @@ export { isValidDid } from './did.js';
 // verifyDidSignature() cannot verify, without attempting one.
 export { isValidDidKey } from './did.js';
 
-// No in-repo caller: root README.md § Key custody documents
+// The key-custody journey root README.md § Key custody documents:
 // exportDidPrivateKeyJwk() -> store -> importDidPrivateKeyJwk() ->
-// signWithDid() as the key-custody journey an app follows.
+// signWithDid(). @haverstack/keys/node follows it for device keys.
 export { signWithDid, exportDidPrivateKeyJwk, importDidPrivateKeyJwk } from './did.js';

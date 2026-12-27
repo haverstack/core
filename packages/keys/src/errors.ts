@@ -28,3 +28,20 @@ export class RecoveryError extends Error {
     this.code = code;
   }
 }
+
+/** Why a key store refused. Outside the StackError hierarchy for the same reason. */
+export type KeyStoreErrorCode =
+  /** The store holds no key of that name. */
+  | 'no-key'
+  /** What the store holds under the name is not an Ed25519 private key. */
+  | 'invalid-key';
+
+export class KeyStoreError extends Error {
+  readonly code: KeyStoreErrorCode;
+
+  constructor(code: KeyStoreErrorCode, message: string) {
+    super(message);
+    this.name = 'KeyStoreError';
+    this.code = code;
+  }
+}

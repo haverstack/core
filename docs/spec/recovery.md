@@ -24,9 +24,19 @@ Core reads and writes none of this, since [key custody is not its job](./identit
 
 **The successor key's phrases don't hold the commitment naming it**, and a succession can't be proven without that commitment. It isn't secret either, so keep a copy with the kit and with each share.
 
+**The identity key and the successor key are always written down, and never go in a key store:** see [Keys a device holds](#keys-a-device-holds).
+
 **A 1-of-1 phrase is the key.** Whoever reads it holds the key, as does any group holding `k` shares.
 
 **Only the offline identity key's phrase restores the same identity.** The kit and the shares let the old identity say who follows it, and a stack that recorded the commitment on the old identity's card can [record that succession](./identity.md#succession). That [rotates nothing](./identity.md#deferred-key-rotation): the new DID is a different identity with a card of its own, the grants and roster entries naming the old one stay with it, and the delegations it issued end.
+
+## Keys a device holds
+
+**A device key goes in a key store and is never written down. The identity key and the successor key are written down and never go in a key store.** A device key is a `did:key` of its own, which the identity [delegates to](./access-control.md#signed-delegations). Losing it loses no identity: the owner revokes the delegation and delegates to a new key. The identity key and the successor key have to outlive every device, and whoever takes one from a device has the identity, or the power to name what follows it, rather than one delegation.
+
+**An app that signs as the identity itself, with no device key, does keep a working copy of the identity key**, by the [Key custody](../../README.md#key-custody) recipes rather than in a key store. The phrase is still what outlives the device. The successor key has no working copy: an app holds it only while writing it down or signing with it.
+
+Where a device key lives is the app's choice. `@haverstack/keys` defines a `KeyStore` interface for it, which creates a named key and hands back its DID and a signer, never the key. Its two defaults are a non-extractable key in a browser's IndexedDB and an owner-only JWK file in Node. The interface has no way to hand a store an existing key, so an identity or successor key has no path into one.
 
 ## Rebuilding a key
 

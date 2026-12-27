@@ -1,12 +1,20 @@
 {
   "name": "@haverstack/keys",
   "version": "0.0.0",
-  "description": "Key custody for Haverstack: SLIP-39 recovery phrases for the keys a person writes down",
+  "description": "Key custody for Haverstack: SLIP-39 recovery phrases for the keys a person writes down, and replaceable stores for device keys",
   "type": "module",
   "exports": {
     ".": {
       "import": "./dist/index.js",
       "types": "./dist/index.d.ts"
+    },
+    "./store": {
+      "import": "./dist/store.js",
+      "types": "./dist/store.d.ts"
+    },
+    "./node": {
+      "import": "./dist/node.js",
+      "types": "./dist/node.d.ts"
     }
   },
   "main": "./dist/index.js",
@@ -25,6 +33,7 @@
     "slip39",
     "recovery",
     "key custody",
+    "key store",
     "did"
   ],
   "scripts": {
@@ -40,6 +49,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
+    "fake-indexeddb": "^6.2.9",
     "typescript": "^5.5.0",
     "vitest": "^4.1.12"
   }

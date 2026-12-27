@@ -28,6 +28,16 @@ export const assertSeed = (seed: Uint8Array): void => {
   }
 };
 
+/** The keypair of an extractable private key, whose public half and DID follow from it. */
+export const keypairFromPrivateKey = async (privateKey: CryptoKey): Promise<DidKeypair> => {
+  // Web Crypto derives a public key only as the `x` of an exported private one.
+  const { kty, crv, x } = await exportDidPrivateKeyJwk(privateKey);
+  const publicKey = await crypto.subtle.importKey('jwk', { kty, crv, x }, 'Ed25519', true, [
+    'verify',
+  ]);
+  return { did: await didFromPublicKey(publicKey), publicKey, privateKey };
+};
+
 /** The keypair a seed stands for, in the form `generateDidKeypair()` returns. */
 export const keypairFromSeed = async (seed: Uint8Array): Promise<DidKeypair> => {
   assertSeed(seed);
@@ -38,12 +48,7 @@ export const keypairFromSeed = async (seed: Uint8Array): Promise<DidKeypair> => 
   } finally {
     pkcs8.fill(0);
   }
-  // Web Crypto derives a public key only as the `x` of an exported private one.
-  const { kty, crv, x } = await exportDidPrivateKeyJwk(privateKey);
-  const publicKey = await crypto.subtle.importKey('jwk', { kty, crv, x }, 'Ed25519', true, [
-    'verify',
-  ]);
-  return { did: await didFromPublicKey(publicKey), publicKey, privateKey };
+  return keypairFromPrivateKey(privateKey);
 };
 
 /** The did:key a seed stands for. */
