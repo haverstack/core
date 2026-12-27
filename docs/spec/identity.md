@@ -16,7 +16,7 @@ One claim in the served topology falls outside that guarantee, and it is named r
 
 `@haverstack/core/did` generates and verifies `did:key` (Ed25519) via `generateDidKeypair()` / `verifyDidSignature()` / etc. (`did/did.ts`) using Web Crypto only — zero infrastructure, zero resolution, zero registry, no dependency. Other methods are valid `entityId` values but core doesn't mint or resolve them.
 
-**Key custody is not this library's job.** `generateDidKeypair()` returns a `privateKey`; nothing in `@haverstack/core` or any adapter stores it — only the public DID travels with stack data. Where the private key lives (OS keychain, encrypted file, hardware key) and how it's backed up is an app/UX concern. What a person writes down to rebuild one has a specified form, so it outlives the app that wrote it: see [Recovery material](./recovery.md).
+**Key custody is not this library's job.** `generateDidKeypair()` returns a `privateKey`; nothing in `@haverstack/core` or any adapter stores it — only the public DID travels with stack data. Where the private key lives (OS keychain, encrypted file, hardware key) and how it's backed up is an app/UX concern. `@haverstack/keys` supplies defaults, and an app may replace any of them: the identity key is written down and kept offline, a [successor](#successor-commitment) key it commits to is written down apart from it, and each device holds a key of its own in a replaceable store, with a [delegation](./access-control.md#signed-delegations) from the identity. Core requires none of it. What a person writes down to rebuild one has a specified form, so it outlives the app that wrote it: see [Recovery material](./recovery.md).
 
 ## Entity
 
@@ -260,7 +260,7 @@ A `did:key` can't change its key, so an identity meant to last names its success
 | `exp`, `nbf` | neither, since it may be needed at any time         | `exp` allowed                         |
 | Signed       | when the identity is created, by the identity's key | when it is needed, by the offline key |
 
-`@haverstack/ucan` issues them with `issueSuccessorCommitment()` and `issueSuccession()`. The offline key signs nothing until it is needed, and the commitment holds no secret, but the succession can't be proven without it, so it has to be kept where losing the identity's key doesn't lose it too.
+`@haverstack/ucan` issues them with `issueSuccessorCommitment()` and `issueSuccession()`, which `@haverstack/keys` calls when it creates an identity and when it recovers one. The offline key signs nothing until it is needed, and the commitment holds no secret, but the succession can't be proven without it, so it has to be kept where losing the identity's key doesn't lose it too.
 
 **A succession is a delegation chain like any other.** `[commitment, succession]`, root first, runs from the old DID as its subject to the new DID as its audience, and is validated by the same signature and link checks. `delegationVerifier()` reports it with `kind: 'succession'`, its subject, its audience as `principalId`, its time bounds and each link's CID. It reports each link's issuer too. Its bounds and the stack's [`_revocation` Records](./access-control.md#revoking-a-delegation) apply as they do to every chain. The verifier reports what they are checked against and enforces neither: [`succeed()`](#succession) checks both, and so must anything else that acts on a succession. The commitment alone is also such a chain, ending at the successor key itself.
 
