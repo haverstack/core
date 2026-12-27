@@ -180,8 +180,8 @@ export type SuccessionContent = {
 /** Content for _config records — one singleton per stack, created on initialization. */
 export type ConfigContent = {
   /**
-   * DID of the stack owner. Immutable — see docs/spec.md § The `_config`
-   * record for why ownership transfer isn't a field write.
+   * DID of the stack owner. No write verb changes it; only succeed() does.
+   * See docs/spec/identity.md § Succeeding the owner.
    */
   ownerEntityId: EntityId;
   /**

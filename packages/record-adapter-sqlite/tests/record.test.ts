@@ -235,6 +235,24 @@ describe('open create modes', () => {
     },
   );
 
+  test('a store whose owner was succeeded opens under the new one, and refuses the old', async () => {
+    const adapter = await initAdapter({ ownerEntityId: 'owner-abc' });
+    await adapter.patchContent('_config', { ownerEntityId: 'owner-xyz' });
+    await adapter.close();
+    expect(adapter.ownerEntityId).toBe('owner-xyz');
+
+    await expect(
+      NativeSQLiteRecordAdapter.open({
+        path: dbPath,
+        create: 'ifMissing',
+        ownerEntityId: 'owner-abc',
+      }),
+    ).rejects.toThrow(OwnerMismatchError);
+    const reopened = await NativeSQLiteRecordAdapter.open({ path: dbPath });
+    expect(reopened.ownerEntityId).toBe('owner-xyz');
+    await reopened.close();
+  });
+
   // A store moves to a new storage format only by being copied into one.
   // See docs/spec/adapters.md § Construction.
   test.each([

@@ -101,7 +101,6 @@ export class MemoryAdapter implements StackAdapter {
     },
   };
 
-  readonly ownerEntityId: string;
   readonly writers: StoreWriters = 'owner';
 
   /** Moved by every write method; see head(). */
@@ -117,8 +116,11 @@ export class MemoryAdapter implements StackAdapter {
   // Protected only so IncapableMemoryAdapter can extend; callers go through open().
   protected constructor(opts: DeepReadonly<MemoryAdapterOpenOptions>) {
     const seed = opts.seed ?? newStoreSeed({ ownerEntityId: opts.ownerEntityId });
-    this.ownerEntityId = (seed.config.content as ConfigContent).ownerEntityId;
     this.writeImported(seed.config, seed.history);
+  }
+
+  get ownerEntityId(): string {
+    return (this.records.get(SYSTEM_TYPES.CONFIG)!.content as ConfigContent).ownerEntityId;
   }
 
   /**

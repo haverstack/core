@@ -44,6 +44,7 @@ import type {
   RecordHistory,
   StoreWriters,
 } from '@haverstack/core/adapter';
+import { SYSTEM_TYPES } from '@haverstack/core';
 import { trackWrites } from '@haverstack/core/adapter';
 import type { SqlExecutor } from './executor.js';
 import { SharedSqlRecordLogic } from './record-logic.js';
@@ -75,7 +76,8 @@ export const SQLITE_RECORD_CAPABILITIES: StackCapabilities = {
 export abstract class SharedSqlRecordAdapter implements StackRecordAdapter {
   readonly capabilities: StackCapabilities = SQLITE_RECORD_CAPABILITIES;
 
-  readonly ownerEntityId: string;
+  /** Held rather than queried, so it answers after close(). */
+  private owner: string;
 
   /** Each engine holds its database for one process; see docs/spec/adapters.md § Concurrency & storage ownership. */
   readonly writers: StoreWriters = 'owner';
@@ -87,7 +89,11 @@ export abstract class SharedSqlRecordAdapter implements StackRecordAdapter {
 
   protected constructor(exec: SqlExecutor, config: ConfigContent) {
     this.record = new SharedSqlRecordLogic({ exec });
-    this.ownerEntityId = config.ownerEntityId;
+    this.owner = config.ownerEntityId;
+  }
+
+  get ownerEntityId(): string {
+    return this.owner;
   }
 
   async head(): Promise<string> {
@@ -116,12 +122,14 @@ export abstract class SharedSqlRecordAdapter implements StackRecordAdapter {
     return this.record.getRecord(id);
   }
 
-  patchContent(
+  async patchContent(
     id: string,
     patch: DeepReadonly<Record<string, unknown | null>>,
     opts?: DeepReadonly<MutateOptions>,
   ): Promise<StackRecord> {
-    return this.record.patchContent(id, patch, opts);
+    const record = await this.record.patchContent(id, patch, opts);
+    if (id === SYSTEM_TYPES.CONFIG) this.owner = (record.content as ConfigContent).ownerEntityId;
+    return record;
   }
 
   setParent(

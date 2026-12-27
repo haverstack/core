@@ -70,6 +70,17 @@ describe('APIAdapter.succeed()', () => {
     expect(tokensSent()).toEqual([`Bearer ${TOKEN}`]);
   });
 
+  test('the owner’s own succession moves ownerEntityId, and anyone else’s does not', async () => {
+    const adapter = await openAdapter();
+    const owner = adapter.ownerEntityId;
+    mockFetch.mockResolvedValueOnce(jsonResponse({ from: FROM, to: TO }));
+    await adapter.succeed(CHAIN);
+    expect(adapter.ownerEntityId).toBe(owner);
+    mockFetch.mockResolvedValueOnce(jsonResponse({ from: owner, to: TO }));
+    await adapter.succeed(CHAIN);
+    expect(adapter.ownerEntityId).toBe(TO);
+  });
+
   test('a 409 is a StackConflictError, with or without a body', async () => {
     const adapter = await openAdapter();
     mockFetch.mockResolvedValueOnce(

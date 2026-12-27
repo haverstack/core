@@ -334,7 +334,7 @@ export class Stack implements StackClient {
       this.verifyDelegationChain = async (chain, expect) => {
         const verified = await this.readDelegationChain(chain, expect);
         await assertDelegationHolds(verified, {
-          ownerEntityId: this.ownerEntityId,
+          ownerEntityId: () => this.ownerEntityId,
           revocations: () => loadRevokedCids((q) => this.query(q)),
           successions: () => loadSuccessions((q) => this.query(q)),
           stackRoster: () => loadStackRoster((id) => this.get(id)),
@@ -463,6 +463,7 @@ export class Stack implements StackClient {
       read: (links) => this.readChain(links),
       write: (content) =>
         this.createChecked(`${SYSTEM_TYPES.SUCCESSION}@1`, content, { createdBy: holder }),
+      setOwner: (to, actor) => this.setOwner(to, actor),
       queryWithin: (query, reach) => {
         const resolved = resolveQuery(query);
         return this.adapter.queryReadable
@@ -470,6 +471,15 @@ export class Stack implements StackClient {
           : this.adapter.queryRecords(resolved);
       },
     });
+  }
+
+  /**
+   * patchContent() past the one field it refuses on `_config`, which only
+   * succeed() changes. See docs/spec/identity.md § Succeeding the owner.
+   */
+  private async setOwner(to: EntityId, actor: Actor | undefined): Promise<void> {
+    const config = await this.requireRecord(SYSTEM_TYPES.CONFIG);
+    await this.writePatch(config, { ownerEntityId: to }, { actor });
   }
 
   async getSuccession(did: EntityId): Promise<{ from: EntityId; to: EntityId } | null> {
@@ -962,9 +972,17 @@ export class Stack implements StackClient {
     const existing = await this.requireWritable(id, opts, true);
     const merged = await this.validatePatch(existing, patch);
     if (contentEqual(existing.content, merged)) return existing;
+    return this.writePatch(existing, patch, opts);
+  }
 
+  /** Land a content patch already checked. */
+  private async writePatch(
+    existing: StackRecord,
+    patch: DeepReadonly<Record<string, unknown | null>>,
+    opts: IfVersionOptions & ActorOptions,
+  ): Promise<StackRecord> {
     const change = new PendingChange('patch', { actor: normalizeActor(opts.actor) });
-    const updated = await this.adapter.patchContent(id, patch, {
+    const updated = await this.adapter.patchContent(existing.id, patch, {
       ...this.writeOptions(existing, opts),
       journal: change.journal,
     });

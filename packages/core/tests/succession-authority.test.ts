@@ -419,13 +419,3 @@ describe('an interrupted succession', () => {
     expect((await reread(record)).permissions).toEqual([element('read', NEW)]);
   });
 });
-
-test('the owner’s own succession moves no references', async () => {
-  await card(OWNER);
-  const granted = await grant(OWNER, ['create']);
-  const shared = await note(undefined, [element('read', OWNER)]);
-  await stack.succeed(chainOf(OWNER, NEW));
-  expect(await reread(granted)).toEqual(granted);
-  expect(await reread(shared)).toEqual(shared);
-  expect(stack.ownerEntityId).toBe(OWNER);
-});

@@ -429,7 +429,7 @@ type RevocationContent = { cid: string };
 - **The new identity issues them again.** Nothing is carried over: a delegation is its issuer's signed statement, and only the new key can make one for the new DID.
 - **It does not come undone.** A `_succession` is [never changed or deleted](./identity.md#succession), unlike a `_revocation`, which the owner can lift.
 
-A session carrying no chain is not asked. Grants, permission elements and roster entries naming the old DID [move to the new one](./identity.md#what-moves-and-what-stays) instead of ending.
+A session carrying no chain is not asked. One for the succeeded owner [loses owner standing](./identity.md#succeeding-the-owner) at its next operation. Grants, permission elements and roster entries naming the old DID [move to the new one](./identity.md#what-moves-and-what-stays) instead of ending.
 
 ### Authorship follows a succession
 
