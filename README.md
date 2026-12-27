@@ -357,7 +357,9 @@ See [Identity](./docs/spec/identity.md) in the spec for the full model, includin
 
 #### Key custody
 
-`generateDidKeypair()` returns a `privateKey`; nothing in `@haverstack/core` or any adapter stores it — only the public `did` travels with stack data. Where the key lives, and how it survives a reinstall, is entirely on you. Some starting points:
+`generateDidKeypair()` returns a `privateKey`; nothing in `@haverstack/core` or any adapter stores it — only the public `did` travels with stack data. Where the key lives, and how it survives a reinstall, is entirely on you.
+
+**These recipes are for an app that signs as the identity itself**, as the quick start does: one app on one device, holding the identity key. The copy on the device is for daily use, so [write the key down](./packages/keys) as well. An app that has a [key of its own](#device-keys) doesn't need the identity key on the device at all.
 
 - **Node / server** — write the JWK (`exportDidPrivateKeyJwk()`) to a file outside version control, ideally encrypted at rest (e.g. via your OS keychain, or a secrets manager if the process runs on infrastructure you don't hold in your hands). A bare unencrypted file on disk, permissioned `0600`, is the honest floor for local dev.
 - **Desktop (Electron, Tauri, ...)** — use the platform keychain binding your framework exposes (e.g. Electron's `safeStorage`, or the OS keychain directly) rather than a plain file; these run in a context with real users and real disks that get imaged and backed up by other software.
@@ -367,7 +369,11 @@ On every path, reconstruct the key with `importDidPrivateKeyJwk()` (or read the 
 
 **The asymmetry that makes this matter:** losing the key doesn't break anything local — nothing in the stack ever asks for it again, `open()` only needs the `did`. But you can never again authenticate as that identity to any server, because there's no way to get back a key you kept no copy of; at most, a [successor committed to beforehand](./docs/spec/identity.md#successor-commitment) can name a new identity to follow it — `did:key` identity _is_ the key (see [Deferred: key rotation](./docs/spec/identity.md#deferred-key-rotation)). An early "didn't bother persisting it" decision is invisible until the day you want to serve or share the stack, and by then it's permanent. Persist it from the first run, even if you don't yet know why you'd need it. [`@haverstack/keys`](./packages/keys) writes a key as words to keep on paper, and rebuilds it from them.
 
-**A device can have a key of its own**, which your identity [delegates to](./docs/spec/access-control.md#signed-delegations), so the identity key needn't be on it. `@haverstack/keys` has [stores for device keys](./packages/keys) that follow the Node and browser recipes above, behind an interface an OS keychain or passkey store can implement. The identity key and its successor never go in one.
+##### Device keys
+
+A device can have a key of its own, which your identity [delegates to](./docs/spec/access-control.md#signed-delegations), so the identity key needn't be on it. `@haverstack/keys` has [stores for device keys](./packages/keys): a non-extractable key in a browser's IndexedDB, a `0600` JWK file in Node, and an interface an OS keychain or passkey store can implement.
+
+**The identity key and its successor never go in a key store.** A store makes its own keys and never hands one over, so a key in it can't be written down and is lost with the device. The successor key isn't kept on a device any other way either: it is only ever [written down](./docs/spec/recovery.md#keys-a-device-holds).
 
 ### Types
 

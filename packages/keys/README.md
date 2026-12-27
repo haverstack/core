@@ -102,7 +102,7 @@ const credential = await credentialFromStore(store, 'device'); // { did, sign }
 
 **`create()` replaces any key already under the name**, so check with `get()` first, as above. Two tabs doing that at the same moment can both create a key, and the later one wins; hold a [Web Lock](https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API) around it if your app opens in several tabs at once.
 
-**Don't put the identity key or the successor key in a store.** A store is as safe as the device it is on, and it is lost with that device. Those two keys have to outlive every device, so they are [written down](#writing-a-key-down). No store has a method that takes an existing key.
+**Don't put the identity key or the successor key in a store.** A store is as safe as the device it is on, and it is lost with that device. Those two keys have to outlive every device, so they are [written down](#writing-a-key-down). No store has a method that takes an existing key. An app that signs as the identity itself, with no device key, keeps its working copy by the [Key custody](../../README.md#key-custody) recipes instead, and the key is still written down.
 
 ### The defaults
 
@@ -171,12 +171,12 @@ To ask the user on every signature, read the secret inside `sign` instead, and k
 
 **A passkey** can't be the key itself. A WebAuthn signature covers the authenticator's own data and a hash of the challenge, never the bytes `sign` is given, so it doesn't verify as one. Use the passkey to _unlock_ an Ed25519 key, with the [PRF extension](https://www.w3.org/TR/webauthn-3/#prf-extension), which gives the same 32 secret bytes for the same passkey and salt:
 
-- `create` registers a passkey with PRF enabled, derives an AES-GCM key from its output with HKDF, generates an Ed25519 keypair, and stores the private key encrypted under that AES key, beside the credential ID, the salt and the DID.
+- `create` registers a passkey with PRF enabled and gets the PRF output. Some authenticators report only that PRF is enabled when they register a passkey, so if the output is missing, ask for it with a `navigator.credentials.get()` for the new passkey, which prompts a second time. `create` then derives an AES-GCM key from the output with HKDF, generates an Ed25519 keypair, and stores the private key encrypted under that AES key, beside the credential ID, the salt and the DID.
 - `get` reads the record and returns its DID without prompting.
 - `sign` asks for the passkey, decrypts the private key, signs and drops it.
 - `delete` removes the record. The passkey itself stays in the user's password manager until they remove it there.
 
-Not every authenticator supports PRF, so check for it in `create` and reject if it is missing.
+Not every authenticator supports PRF, so check in `create` that registration reports it enabled, and reject if it doesn't.
 
 ## The SLIP-39 implementation
 
