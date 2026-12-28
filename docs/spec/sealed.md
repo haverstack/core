@@ -130,7 +130,7 @@ Each is AES-256-GCM with the 128-bit tag at the end of the ciphertext. `decrypt`
 
 **It can't be searched, filtered or sorted by.** Those run where the store is, and find ciphertext. A client that wants them opens the Records and does it there.
 
-**What the host can still do:** withhold a Record, delete it, answer with an earlier version of it, or change its unsealed fields, `createdBy` included. Sealing shows that some holder of the key wrote the content for this Record, not which one, nor when.
+**What the host can still do:** withhold a Record, delete it, answer with an earlier version of it, or change its unsealed fields, `createdBy` included. Sealing shows that some holder of the key wrote the content for this Record, not which one, nor when. A removed member still holds the old key, so with the host's help they can write new content that opens under it.
 
 **It protects nothing from the client.** An app given the key reads all it opens, and a web app that the host itself serves can be changed to send the content back. A group that seals against its host doesn't open the Records with software from that host.
 

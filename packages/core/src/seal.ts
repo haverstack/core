@@ -15,6 +15,7 @@ import { StackValidationError } from './errors.js';
 import { validateRecordId } from './stack/record-id.js';
 import {
   dropAbsentFields,
+  isPlainObject,
   validateContent,
   validateContentKeys,
   validateReservedKeys,
@@ -210,6 +211,8 @@ export const sealContent = async <const S extends DeepReadonly<TypeSchema>>(
   return { sealed: [header, '', ...parts].join('.') };
 };
 
+const parseJson = (bytes: Uint8Array): unknown => JSON.parse(new TextDecoder().decode(bytes));
+
 type ParsedJwe = { keyId: string; ciphertext: Uint8Array; params: SealingParams };
 
 const parseJwe = (jwe: unknown): ParsedJwe | null => {
@@ -217,9 +220,9 @@ const parseJwe = (jwe: unknown): ParsedJwe | null => {
   const [header, encryptedKey, ...rest] = jwe.split('.');
   if (encryptedKey !== '' || rest.length !== 3) return null;
   try {
-    const parsed: unknown = JSON.parse(new TextDecoder().decode(base64urlDecode(header!)));
-    if (typeof parsed !== 'object' || parsed === null) return null;
-    const { alg, enc, kid, ...others } = parsed as Record<string, unknown>;
+    const parsed = parseJson(base64urlDecode(header!));
+    if (!isPlainObject(parsed)) return null;
+    const { alg, enc, kid, ...others } = parsed;
     if (alg !== 'dir' || enc !== 'A256GCM' || typeof kid !== 'string') return null;
     if (Object.keys(others).length > 0) return null;
     const [iv, body, tag] = rest.map(base64urlDecode) as [Uint8Array, Uint8Array, Uint8Array];
@@ -229,6 +232,19 @@ const parseJwe = (jwe: unknown): ParsedJwe | null => {
       ciphertext: Uint8Array.from([...body, ...tag]),
       params: { iv, additionalData: utf8(header!) },
     };
+  } catch {
+    return null;
+  }
+};
+
+/** Any key-holder's client may have written the plaintext, so its shape is checked too. */
+const parsePayload = (plaintext: Uint8Array): SealedPayload | null => {
+  try {
+    const parsed = parseJson(plaintext);
+    if (!isPlainObject(parsed)) return null;
+    const { recordId, typeId, content } = parsed;
+    if (typeof recordId !== 'string' || typeof typeId !== 'string') return null;
+    return isPlainObject(content) ? { recordId, typeId, content } : null;
   } catch {
     return null;
   }
@@ -259,7 +275,13 @@ export const openContent = async (
       `Record "${recordId}" was altered, or was not sealed with the key it names.`,
     );
   }
-  const payload = JSON.parse(new TextDecoder().decode(plaintext)) as SealedPayload;
+  const payload = parsePayload(plaintext);
+  if (!payload) {
+    throw new SealedContentError(
+      'malformed',
+      `Record "${recordId}" was sealed around something other than a Record's content.`,
+    );
+  }
   if (payload.recordId !== recordId) {
     throw new SealedContentError(
       'wrong-record',

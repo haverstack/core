@@ -231,10 +231,11 @@ Note that this is about _our_ history, not about inputs we genuinely receive. Ha
 
 ### Stored data is kept
 
-People keep real data in stacks, so what is already stored may not be stranded by a change. That covers two things:
+People keep real data in stacks, so what is already stored may not be stranded by a change. That covers three things:
 
 - **The storage format** of a stack's SQLite database, defined in [`docs/spec/portability.md` § The portable format](./docs/spec/portability.md#the-portable-format). A change to it bumps the format version, `FORMAT_VERSION` in `packages/sqlite-shared/src/schema.ts`, and the same change ships a tested way to read a store in the previous storage format, so that `copyStack()` can carry it into a new one. An adapter refuses a store in another storage format with `FormatMismatchError`, so a bump without that reader leaves existing stores unreadable.
 - **The schemas of system types** (`packages/core/src/stack/system-types.ts`) **and of Draft commons types** (`packages/commons`). Under an existing version they change only by additive evolution, as [`docs/spec/data-model.md` § Schema drift detection](./docs/spec/data-model.md#schema-drift-detection) defines it. Anything else is a new version with a migration. Proposed commons types are docs-only and may change freely; see [`docs/commons/README.md`](./docs/commons/README.md).
+- **The sealed format**, defined in [`docs/spec/sealed.md` § The format](./docs/spec/sealed.md#the-format). `openContent()` in `packages/core/src/seal.ts` goes on reading content sealed under any earlier one: no migration can rewrite it, since only the key's holders can open it.
 
 ---
 

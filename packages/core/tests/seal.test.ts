@@ -195,6 +195,26 @@ describe('opening', () => {
     }
   });
 
+  test('a plaintext that is not in the format', async () => {
+    for (const plaintext of [
+      'not JSON',
+      'null',
+      '[]',
+      JSON.stringify({ typeId: Note.id, content: {} }),
+      JSON.stringify({ recordId, content: {} }),
+      JSON.stringify({ recordId, typeId: Note.id }),
+      JSON.stringify({ recordId, typeId: Note.id, content: [] }),
+    ]) {
+      // A key-holder's faulty client: it encrypts correctly, around the wrong thing.
+      const faulty: SealingKey = {
+        ...key,
+        encrypt: (_plaintext, params) => key.encrypt(new TextEncoder().encode(plaintext), params),
+      };
+      const content = await seal('a', faulty);
+      expect(await refusal(openContent([key], { recordId, content }))).toBe('malformed');
+    }
+  });
+
   test('a custody failure is reported as itself', async () => {
     const locked = { ...key, decrypt: () => Promise.reject(new Error('Keychain is locked')) };
     const content = await seal('a');
