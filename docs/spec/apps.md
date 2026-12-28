@@ -68,8 +68,9 @@ Two kinds of family belong to no app. **System families** (`_entity`, `_grant`, 
 
 **Nothing joins or upgrades an install unapproved.** Each key and each changed manifest is a plan the owner approves, so protecting a live install takes no signature. Nor is an install tied to the first key linked to it: that key is as likely as any to be the one lost with its device, and its replacement would then be refused.
 
-**A manifest carries no signature, and an install pins no publisher**, because neither would tell the owner who the publisher is:
+**A manifest carries no signature, and an install pins no publisher**, because neither would tell the owner who is asking:
 
+- **A signature covers the manifest, not the key presenting it.** Any key could present a genuine signed manifest.
 - **A `did:key` publisher is trusted on first use.** The first manifest a stack sees under an `appId` names its own publisher, whoever wrote it. Pinning that publisher would protect an impostor's install as well as a genuine one.
 - **A `did:web` publisher whose domain is the `appId` needs no pin.** The `appId` already says which domain to check.
 - **A [delegation](./access-control.md#signed-delegations) from the publisher to the app's key would prove only what the publisher checked before signing it.** For an app on people's own devices that may be nothing: a service that signs for every copy signs for an impostor's too.
@@ -120,16 +121,16 @@ type InstallPlan = {
 
 A key whose `_app` card the owner soft-deleted counts as new: `installApp()` undeletes the card and restores its grants, so the owner approves that as they would a key never seen before, and the plan is never empty. `linkedKeys` lists only keys with a live card.
 
-`linkedKeys` matters most beside `newKey`: a new key on an existing install joins those keys as the same app (see [Who owns a family](#who-owns-a-family)), and `requestsAdded` and `requestsRemoved` apply to all of them.
+`linkedKeys` matters most beside `newKey`: a new key on an existing install joins those keys as the same app (see [Who publishes an app](#who-publishes-an-app)), and `requestsAdded` and `requestsRemoved` apply to all of them.
 
 **What to tell the owner first is which kind of approval this is**, and `existing` and `newKey` say:
 
-| `existing`                    | `newKey` | What the owner is approving                                                                                                                                               |
-| ----------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `null`                        | `true`   | An app not installed here before. Its `appId` and `name` are its own claims                                                                                               |
-| Live                          | `true`   | Another key joining an app already installed. A second device and an impostor look the same here, so this is where [comparing the key](#recognizing-the-key) matters most |
-| Live                          | `false`  | A change asked for by a key already approved                                                                                                                              |
-| [Soft-deleted](#uninstalling) | Either   | Installing again an app that was uninstalled. Every key in `linkedKeys` gets its grants back too                                                                          |
+| `existing`                    | `newKey` | What the owner is approving                                                                                                                                                                                           |
+| ----------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `null`                        | `true`   | An app not installed here before. Its `appId` and `name` are its own claims                                                                                                                                           |
+| Live                          | `true`   | A key joining an app already installed, or rejoining it after the owner deleted its card. A second device and an impostor look the same here, so this is where [comparing the key](#recognizing-the-key) matters most |
+| Live                          | `false`  | A change asked for by a key already approved                                                                                                                                                                          |
+| [Soft-deleted](#uninstalling) | Either   | Installing again an app that was uninstalled. Every key in `linkedKeys` gets its grants back too                                                                                                                      |
 
 **A linked key is easiest to recognize by its `_app` card**: the owner's label for it, and when it was added. A card starts with the manifest's `name`, so two devices look alike until the owner relabels one. The plan says nothing of where else a key is installed. A stack can't see other stacks, and here a key is registered to one `appId` only.
 
