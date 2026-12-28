@@ -48,6 +48,7 @@ See [Wire format § Identity is trusted on transport](./wire-format.md#identity-
 It doesn't defend against:
 
 - **The host**, which is what enforces it. The most a stack can withhold from its host is the content of the Records its members [seal](./sealed.md).
+- **An app that isn't what it says it is.** An app's name and `appId` are its own claims, and the owner's approval is the only check on them ([App installs § Who publishes an app](./apps.md#who-publishes-an-app)). Whatever its name, it reaches only the types it was granted.
 - **Anyone holding the file.** A copy or a backup of a store is the whole stack, with nothing checking who opens it.
 - **A seized device.** A store on it is readable as any file there is, and a credential on it acts as its holder. How that ends depends on which one it is:
   - **A token or a device key** can be cut off: the token is revoked, or [the delegation to the key is](./access-control.md#revoking-a-delegation).

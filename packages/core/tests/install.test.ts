@@ -685,6 +685,23 @@ describe('uninstallApp()', () => {
     expect(await stack.listTypeGrants()).toHaveLength(1);
   });
 
+  test('installing again through a new key restores every linked key, and the plan names them', async () => {
+    await install(manifest());
+    await stack.uninstallApp('com.example.notes');
+    const plan = await stack.planInstall(manifest(), { did: OTHER_DID });
+    expect(plan).toMatchObject({ newKey: true, linkedKeys: [APP_DID] });
+    expect(plan.existing?.deletedAt).toBeDefined();
+
+    const grantees = (await linkedGrants(await apply(plan))).map((g) => g.grantee);
+    expect(grantees).toHaveLength(2);
+    expect(grantees).toEqual(
+      expect.arrayContaining([
+        { kind: 'entity', entityId: APP_DID },
+        { kind: 'entity', entityId: OTHER_DID },
+      ]),
+    );
+  });
+
   test('an unknown appId is not found', async () => {
     await expect(stack.uninstallApp('com.example.none')).rejects.toThrow(StackNotFoundError);
   });
@@ -909,6 +926,26 @@ describe('answerInstall()', () => {
     expect(await scoped.answerInstall(manifest())).toEqual({ status: 'pending' });
     const install = await apply(await stack.planInstall(manifest(), { did: APP_DID }));
     expect(await scoped.answerInstall(manifest())).toEqual({ status: 'installed', install });
+  });
+
+  test('an app authenticated as a did:web is planned and granted under that DID', async () => {
+    const did = 'did:web:notes.example.com';
+    expect(await stack.asEntity(did).answerInstall(manifest())).toEqual({ status: 'pending' });
+    const plan = await stack.planInstall(manifest(), { did });
+    expect(plan.did).toBe(did);
+    const record = await apply(plan);
+    expect((await linkedGrants(record)).map((g) => g.grantee)).toEqual([
+      { kind: 'entity', entityId: did },
+    ]);
+  });
+
+  test('a new key asking under an installed appId is pending, not joined to it', async () => {
+    const before = await install(manifest());
+    expect(await stack.asEntity(OTHER_DID).answerInstall(manifest())).toEqual({
+      status: 'pending',
+    });
+    expect(await stack.get(before.id)).toEqual(before);
+    expect(await stack.listTypeGrants()).toHaveLength(1);
   });
 
   test('a changed manifest is pending again', async () => {
