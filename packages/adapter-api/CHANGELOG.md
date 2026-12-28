@@ -1,5 +1,13 @@
 # @haverstack/adapter-api
 
+## 0.49.1
+
+### Patch Changes
+
+- [#545](https://github.com/haverstack/core/pull/545) [`157f0ec`](https://github.com/haverstack/core/commit/157f0ec40ae01f417bc8a8e49587fa733bc0d7b4) Thanks [@cuibonobo-agent](https://github.com/apps/cuibonobo-agent)! - Add a README covering what the package is for and how to use it.
+
+- [#549](https://github.com/haverstack/core/pull/549) [`a55f1e3`](https://github.com/haverstack/core/commit/a55f1e372cf01250505a6b6472439c64c4d0258d) Thanks [@cuibonobo-agent](https://github.com/apps/cuibonobo-agent)! - The README now appears on npm for every package, and a release is refused if any package lacks one.
+
 ## 0.49.0
 
 ### Minor Changes
