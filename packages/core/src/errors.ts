@@ -9,7 +9,7 @@
  * Several errors sit deliberately outside that root (UseAfterCloseError,
  * InvalidAdapterError, OwnerMismatchError, ElementSetMovedError, ScopeUnavailableError, and — in their own
  * modules — IdGenerationError, InvalidDidError, InvalidAuthChallengeError,
- * StoredVersionError and MisfitError): they report a local programming error, malformed
+ * StoredVersionError, SealedContentError and MisfitError): they report a local programming error, malformed
  * local input or an assembled topology, not a state a request can be in, so
  * no server ever responds with one.
  *

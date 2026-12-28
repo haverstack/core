@@ -33,7 +33,7 @@ These mirror `.github/workflows/ci.yml` exactly, so a clean local run means a gr
 
 **`pnpm run typecheck` requires `pnpm run build` first.** Packages import each other through their published entry points (`@haverstack/core`, `@haverstack/sqlite-shared`, …), which resolve to `dist/*.d.ts`. Without a build, those imports fail with `TS2307: Cannot find module '@haverstack/core'`, and every type that came through them degrades to `unknown` — producing a cascade of unrelated-looking errors (`TS18046: 'err' is of type 'unknown'`) in code that is perfectly fine. CI encodes this: its `typecheck` job declares `needs: build`. If you see a wall of `unknown` errors, check whether the _first_ error in the list is a missing module, and build before doing anything else.
 
-**`pnpm test` does not need a build.** Each package's `vitest.config.ts` aliases `@haverstack/*` specifiers to the other package's `src/` files, so tests always run against current source rather than a stale `dist`. A new cross-package dependency needs a matching alias added to the dependent package's vitest config, or its tests will resolve to `dist` and behave inconsistently. Subpath specifiers (`@haverstack/core/testing`, `@haverstack/core/did`, `@haverstack/core/wire`, `@haverstack/core/adapter`) each need their own alias entry pointing at the matching entry-point file, listed before the bare `@haverstack/core` entry so the more specific match wins.
+**`pnpm test` does not need a build.** Each package's `vitest.config.ts` aliases `@haverstack/*` specifiers to the other package's `src/` files, so tests always run against current source rather than a stale `dist`. A new cross-package dependency needs a matching alias added to the dependent package's vitest config, or its tests will resolve to `dist` and behave inconsistently. Subpath specifiers (`@haverstack/core/testing`, `@haverstack/core/did`, `@haverstack/core/wire`, `@haverstack/core/seal`, `@haverstack/core/adapter`) each need their own alias entry pointing at the matching entry-point file, listed before the bare `@haverstack/core` entry so the more specific match wins.
 
 ---
 
@@ -231,10 +231,11 @@ Note that this is about _our_ history, not about inputs we genuinely receive. Ha
 
 ### Stored data is kept
 
-People keep real data in stacks, so what is already stored may not be stranded by a change. That covers two things:
+People keep real data in stacks, so what is already stored may not be stranded by a change. That covers three things:
 
 - **The storage format** of a stack's SQLite database, defined in [`docs/spec/portability.md` § The portable format](./docs/spec/portability.md#the-portable-format). A change to it bumps the format version, `FORMAT_VERSION` in `packages/sqlite-shared/src/schema.ts`, and the same change ships a tested way to read a store in the previous storage format, so that `copyStack()` can carry it into a new one. An adapter refuses a store in another storage format with `FormatMismatchError`, so a bump without that reader leaves existing stores unreadable.
 - **The schemas of system types** (`packages/core/src/stack/system-types.ts`) **and of Draft commons types** (`packages/commons`). Under an existing version they change only by additive evolution, as [`docs/spec/data-model.md` § Schema drift detection](./docs/spec/data-model.md#schema-drift-detection) defines it. Anything else is a new version with a migration. Proposed commons types are docs-only and may change freely; see [`docs/commons/README.md`](./docs/commons/README.md).
+- **The sealed format**, defined in [`docs/spec/sealed.md` § The format](./docs/spec/sealed.md#the-format). `openContent()` in `packages/core/src/seal.ts` goes on reading content sealed under any earlier one: no migration can rewrite it, since only the key's holders can open it.
 
 ---
 
@@ -288,7 +289,7 @@ docs/
   commons/                   # Schema Commons — shared, app-neutral record types
 packages/
   core/                      # Stack, ScopedStack, types, schema, validation, MemoryAdapter
-                             #   Entry points: . | ./adapter | ./wire | ./did | ./testing
+                             #   Entry points: . | ./adapter | ./wire | ./did | ./seal | ./testing
   sqlite-shared/             # Internal: shared SQL logic, bundled into consumers, not published
   record-adapter-sqlite/     # Node native SQLite (node:sqlite), FTS5, WAL; NativeTokenStore
   record-adapter-do-sqlite/  # Cloudflare Durable Objects SQLite storage, FTS5

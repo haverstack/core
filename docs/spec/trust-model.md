@@ -4,9 +4,9 @@ What a stack's data is protected from, and what it isn't. This page is a summary
 
 ## The host can read everything
 
-**Whoever runs the process that opens a stack's storage can read every Record in it.** Core doesn't encrypt: not the store at rest, and not anything inside a Record. That covers metadata as much as content: a Record's type, timestamps, associations, permissions and authorship are all stored in the clear, as are attachments and [history](./versioning.md#version-history).
+**Whoever runs the process that opens a stack's storage can read every Record in it.** `Stack` and the adapters don't encrypt: not the store at rest, and not anything inside a Record. That covers metadata as much as content: a Record's type, timestamps, associations, permissions and authorship are all stored in the clear, as are attachments and [history](./versioning.md#version-history).
 
-**Only holding the host yourself protects them.** Encrypting the disk keeps out someone who takes it while it is locked, not the host that unlocks it. An app that encrypts a value before writing it hides that value, and none of the metadata around it.
+**Only holding the host yourself protects them.** Encrypting the disk keeps out someone who takes it while it is locked, not the host that unlocks it. A client that [seals a Record's content](./sealed.md) before writing it hides that content from the host, and none of the metadata around it.
 
 ## Direct adapter access is full trust
 
@@ -47,7 +47,7 @@ See [Wire format § Identity is trusted on transport](./wire-format.md#identity-
 
 It doesn't defend against:
 
-- **The host**, which is what enforces it.
+- **The host**, which is what enforces it. The most a stack can withhold from its host is the content of the Records its members [seal](./sealed.md).
 - **An app that isn't what it says it is.** An app's name and `appId` are its own claims, and the owner's approval is the only check on them ([App installs § Who publishes an app](./apps.md#who-publishes-an-app)). Whatever its name, it reaches only the types it was granted.
 - **Anyone holding the file.** A copy or a backup of a store is the whole stack, with nothing checking who opens it.
 - **A seized device.** A store on it is readable as any file there is, and a credential on it acts as its holder. How that ends depends on which one it is:

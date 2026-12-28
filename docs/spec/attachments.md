@@ -19,6 +19,8 @@ const meta = await stack.getAttachmentRecords(record.content.fileId)
 await stack.deleteAttachment(fileId)
 ```
 
+**A file is stored as it is given.** [Sealing a Record](./sealed.md) covers its content and not the files attached to it.
+
 ## The `_attachment` record type
 
 Attachment metadata is modeled as a Record of the built-in system type `_attachment`, separate from the binary content which is stored by the adapter.

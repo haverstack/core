@@ -12,6 +12,7 @@
  *                attachment-download policy shared by both sides of a
  *                client/server connection
  *   ./adapter  — the interfaces a storage adapter implements
+ *   ./seal     — content encrypted before the host sees it
  *   ./testing  — the in-memory MemoryAdapter for tests
  * Storage adapters are published as separate packages — adapter-local,
  * adapter-api, record-adapter-sqlite, record-adapter-do-sqlite,

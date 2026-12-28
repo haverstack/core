@@ -156,6 +156,21 @@ Write `successor.did` beside the words. It isn't secret, and it is how a rebuilt
 
 Each call is a new split, and phrases from two splits never combine, so replacing one lost share means handing out a new set. The old set still rebuilds the key for whoever holds enough of it. SLIP-39 allows up to 16 shares, and a threshold of 1 only with one share.
 
+### A group's sealing key
+
+The 32 bytes of a [sealing key](../../docs/spec/sealed.md#the-key) are split and rebuilt by the same two functions. A sealing key has no DID, so compare its key id instead of passing `expectedDid`:
+
+```ts
+import { generateSealingKeyBytes, sealingKeyId } from '@haverstack/core/seal';
+
+const bytes = generateSealingKeyBytes();
+const keyId = await sealingKeyId(bytes); // write it beside each share
+const shares = toRecoveryPhrases(bytes, { threshold: 3, shares: 5 });
+
+const rebuilt = await fromRecoveryPhrases(shares.slice(0, 3));
+if ((await sealingKeyId(rebuilt)) !== keyId) throw new Error('These shares hold another key.');
+```
+
 ## Rebuilding it
 
 ```ts
