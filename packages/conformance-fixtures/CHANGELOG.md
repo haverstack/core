@@ -1,5 +1,27 @@
 # @haverstack/conformance-fixtures
 
+## 0.44.0
+
+### Minor Changes
+
+- [#526](https://github.com/haverstack/core/pull/526) [`9a33fc9`](https://github.com/haverstack/core/commit/9a33fc97564ea426f5a9727a7b88c106640c6e24) Thanks [@cuibonobo-agent](https://github.com/apps/cuibonobo-agent)! - Members can find the stack's own roster. The new `getStackRoster()` on `StackClient` returns the `_group` record that `_config.rosterId` names, or `null` when none is designated or the caller cannot read it. `ScopedStack` gates and presents it as `get()` does. Being designated gives nobody read access, so a group its members should see needs a `read` permission of its own.
+
+  Over the wire it is the new `GET /roster`, which answers with the record, or `404` when there is no roster the caller can read. `APIAdapter.getStackRoster()` calls it, `@haverstack/wire-types` exports `WireRosterResponse`, and `@haverstack/conformance-fixtures` exports `getRosterFixtures`. A server must add the endpoint. An adapter may implement the optional `getStackRoster()` on `StackRecordAdapter`, and `Stack` then asks it instead of reading `_config`.
+
+- [#529](https://github.com/haverstack/core/pull/529) [`0e9ab13`](https://github.com/haverstack/core/commit/0e9ab1303540f06e156bc04740a46cc11b198f05) Thanks [@cuibonobo-agent](https://github.com/apps/cuibonobo-agent)! - The governance log is served over the wire. The new `GET /governance` takes `after` and `limit` and answers `{ entries, cursor }`. A server may return a page shorter than the `limit` asked for, and `cursor` is `null` only at the end of the log. It answers `403` to a requester who may not read the log, `404` when no roster is designated (or the requester may not learn of it), and `400` for a bad window. A server must add the endpoint, and one built on core answers it from `ScopedStack.getGovernanceLog()`.
+
+  `APIAdapter.getGovernanceLog()` calls it and follows the cursor, so a member connected to a server gets the same log a local caller does. `@haverstack/core/wire` exports `parseGovernanceLogParams()`, `@haverstack/wire-types` exports `WireGovernanceLogEntry`, `WireGovernanceLogResponse` and `serializeGovernanceLogEntry()`, and `@haverstack/conformance-fixtures` exports `getGovernanceLogFixtures`. An adapter may implement the optional `getGovernanceLog()` on `StackRecordAdapter`, and `Stack` then asks it instead of reading the journals.
+
+- [#532](https://github.com/haverstack/core/pull/532) [`bd28628`](https://github.com/haverstack/core/commit/bd286286edffa0816a374ad2ebf751c9821fa49a) Thanks [@cuibonobo-agent](https://github.com/apps/cuibonobo-agent)! - A succession can be presented to a served stack. The new `POST /identity/succeed` takes `{ delegationChain }`, encoded as `/auth/token` encodes one, from a session whose subject is the chain's audience, and answers `{ from, to }`. A refused chain is `401` with code `invalid_delegation`, and one that contradicts what the stack holds is `409`. Presenting a recorded succession again answers `200`, even once its link has expired or been revoked. A server must add the endpoint, and one built on core answers it from `asActor(session).succeed(chain)`.
+
+  `APIAdapter.succeed(chain)` calls it, rejecting with `DelegationRefusedError` or `StackConflictError`. `@haverstack/core/wire` exports `parseSucceedBody()` and `WireSucceedRequest`, `@haverstack/wire-types` exports `WireSucceedRequest` and `WireSucceedResponse`, and `@haverstack/conformance-fixtures` exports `succeedFixtures` and the real envelopes they carry.
+
+### Patch Changes
+
+- [#535](https://github.com/haverstack/core/pull/535) [`2d6f6c4`](https://github.com/haverstack/core/commit/2d6f6c4711cdb904d4b8f9cdb342fb86e9ae84fa) Thanks [@cuibonobo-agent](https://github.com/apps/cuibonobo-agent)! - The description of the `error-conflict-config-owner-change` fixture says that only a succession moves `ownerEntityId`.
+- Updated dependencies [[`9a33fc9`](https://github.com/haverstack/core/commit/9a33fc97564ea426f5a9727a7b88c106640c6e24), [`0e9ab13`](https://github.com/haverstack/core/commit/0e9ab1303540f06e156bc04740a46cc11b198f05), [`bd28628`](https://github.com/haverstack/core/commit/bd286286edffa0816a374ad2ebf751c9821fa49a)]:
+  - @haverstack/wire-types@0.49.0
+
 ## 0.43.0
 
 ### Minor Changes
