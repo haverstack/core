@@ -30,7 +30,7 @@ type StackRecord = {
 
 **Design principle:** native fields are things the library needs to operate (routing, querying, syncing, hierarchy). Everything semantic and domain-specific goes in `content`.
 
-**Design principle:** prefer what can be undone. Recoverable operations come first — a [soft delete](./versioning.md#deletion) before a purge, a [restore](./versioning.md#restore-semantics) as a new version, a [deleted Group](./identity.md#deleting-a-group-withdraws-it) that `undelete()` brings back — and an irreversible one, such as purge, is carved out and named.
+**Design principle:** prefer what can be undone. A [soft delete](./versioning.md#deletion) is the default, a [restore](./versioning.md#restore-semantics) is a new version, and `undelete()` brings back a [deleted Group](./identity.md#deleting-a-group-withdraws-it); an irreversible operation, such as [purge](./versioning.md#purge), is carved out and named.
 
 `RecordId`, `TypeId`, `BaseId`, `FileId`, `AppId` and `EntityId` are all `string` at runtime. The aliases name which identifier space a value belongs to, and the spec's type blocks use them in the same places the exported types do.
 
