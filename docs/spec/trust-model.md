@@ -8,6 +8,8 @@ What a stack's data is protected from, and what it isn't. This page is a summary
 
 **Only holding the host yourself protects them.** Encrypting the disk keeps out someone who takes it while it is locked, not the host that unlocks it. A client that [seals a Record's content](./sealed.md) before writing it hides that content from the host, and none of the metadata around it.
 
+On someone else's host, the rest depends on how that host behaves. [What to expect from a community host](../guides/community-host.md) describes what a good one commits to.
+
 ## Direct adapter access is full trust
 
 **Code that holds the adapter, or the files behind it, is outside every invariant `Stack` keeps.** It can read, change or destroy anything, permissions and authorship included. Two sections carry the rule: [Access control § The `write` bit](./access-control.md#the-write-bit-a-recoverability-trust-model), for why permissions mean something only to a requester on the far side of a server, and [Adapters § Concurrency & storage ownership](./adapters.md#concurrency--storage-ownership), for why apps share a stack through a server and never through its file.

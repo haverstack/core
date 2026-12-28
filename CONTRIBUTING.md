@@ -287,6 +287,7 @@ docs/
                              #   refusals & disclosure, versioning, journal, attachments,
                              #   events, adapters, wire format, change feed
   commons/                   # Schema Commons — shared, app-neutral record types
+  guides/                    # Non-normative guides for people running or using stacks
 packages/
   core/                      # Stack, ScopedStack, types, schema, validation, MemoryAdapter
                              #   Entry points: . | ./adapter | ./wire | ./did | ./seal | ./testing
