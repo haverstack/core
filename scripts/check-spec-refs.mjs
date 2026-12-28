@@ -6,8 +6,14 @@
  * heading breaks both silently — nothing fails to build, and the reader who
  * follows the link is the one who finds out. This checks both directions:
  *
- *   1. Every intra-repo markdown anchor link resolves to a real heading.
+ *   1. Every intra-repo markdown anchor link resolves to a real heading, in
+ *      `docs/`, the root documents and each package's README.
  *   2. Every `§` citation in TypeScript resolves to a real heading.
+ *
+ * An intra-repo link is a relative one or an absolute one under `REPO_URL`,
+ * which is resolved against the local files. A package README is also read on
+ * npm, where a relative path can't be relied on to resolve, so there a
+ * relative link to another file is itself a failure, with or without an anchor.
  *
  * A `§` name is matched by longest heading prefix rather than by parsing where
  * the name ends, because headings legitimately contain the characters a
@@ -25,6 +31,9 @@ import { join, resolve, dirname, relative, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+/** Where a repo file is read on GitHub; the rest of the URL is its repo path. */
+const REPO_URL = 'https://github.com/haverstack/core/blob/main/';
 
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.git', '.changeset']);
 
@@ -86,11 +95,15 @@ const markdown = new Map(); // repo-relative path -> headings
 for (const path of walk(join(repoRoot, 'docs'), '.md')) {
   markdown.set(relative(repoRoot, path), headingsOf(path));
 }
-for (const root of ['README.md', 'CONTRIBUTING.md', 'AGENTS.md', 'SECURITY.md']) {
+const packageReadmes = new Set(
+  readdirSync(join(repoRoot, 'packages')).map((name) => join('packages', name, 'README.md')),
+);
+const rootDocs = ['README.md', 'CONTRIBUTING.md', 'AGENTS.md', 'SECURITY.md'];
+for (const path of [...rootDocs, ...packageReadmes]) {
   try {
-    markdown.set(root, headingsOf(join(repoRoot, root)));
+    markdown.set(path, headingsOf(join(repoRoot, path)));
   } catch {
-    // A root doc that doesn't exist is not this script's business.
+    // A root doc or package README that doesn't exist is not this script's business.
   }
 }
 
@@ -114,10 +127,20 @@ for (const path of markdown.keys()) {
     const line = rawLine.replace(/`[^`]*`/g, (span) => ' '.repeat(span.length));
     for (const m of line.matchAll(/\]\(([^)\s]+)\)/g)) {
       const target = m[1];
-      if (/^(https?:|mailto:)/.test(target) || !target.includes('#')) continue;
+      const inRepo = target.startsWith(REPO_URL);
+      if (!inRepo && /^(https?:|mailto:)/.test(target)) continue;
+      const [file, anchor] = (inRepo ? target.slice(REPO_URL.length) : target).split('#');
+      const base = inRepo ? '.' : dirname(path);
+      const targetPath = file ? normalize(join(base, file)) : path;
+      if (!inRepo && file && packageReadmes.has(path)) {
+        const absolute = REPO_URL + targetPath + (anchor ? `#${anchor}` : '');
+        failures.push(
+          `${path}:${i + 1}  relative link: ${target} — this file is read on npm, so use ${absolute}`,
+        );
+        continue;
+      }
+      if (anchor === undefined) continue;
       anchorLinks++;
-      const [file, anchor] = target.split('#');
-      const targetPath = file ? normalize(join(dirname(path), file)) : path;
       const headings = markdown.get(targetPath);
       if (!headings) failures.push(`${path}:${i + 1}  no such file: ${target}`);
       else if (!headings.slugs.has(anchor))
@@ -176,7 +199,7 @@ for (const path of walk(join(repoRoot, 'packages'), '.ts')) {
 if (failures.length) {
   for (const f of failures) console.error(f);
   console.error(
-    `\n${failures.length} unresolved reference(s) — checked ${anchorLinks} anchor links and ${citations} § citations.`,
+    `\n${failures.length} bad reference(s) — checked ${anchorLinks} anchor links and ${citations} § citations.`,
   );
   console.error('A renamed heading needs its inbound references updated in the same change.\n');
   process.exit(1);

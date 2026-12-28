@@ -58,7 +58,7 @@ Policies are parsed, so a delegation decodes only when its policy is well-formed
 
 ## Serving delegated sessions
 
-A server opens its stack with `delegationVerifier()`. The stack then checks the chain a session carries on every operation, against its own clock and revocations and, for a chain [acting as the stack's owner](../../docs/spec/access-control.md#acting-as-the-owner), the stack's own roster, so a server never handles a verified delegation itself:
+A server opens its stack with `delegationVerifier()`. The stack then checks the chain a session carries on every operation, against its own clock and revocations and, for a chain [acting as the stack's owner](https://github.com/haverstack/core/blob/main/docs/spec/access-control.md#acting-as-the-owner), the stack's own roster, so a server never handles a verified delegation itself:
 
 ```ts
 import { delegationVerifier, didVerifier } from '@haverstack/ucan';
@@ -76,11 +76,11 @@ await tokens.createToken({ subjectId, principalId: did, delegationChain: chain }
 const scoped = stack.asActor(await tokens.lookupToken(bearer));
 ```
 
-Answer `DelegationRefusedError` with a 401: coded `invalid_delegation` at the two endpoints a chain is presented to, `/auth/token` and [`/identity/succeed`](../../docs/spec/wire-format.md#succession), and with no body on any other request. Passing the same `resolveKey` to both means a server authenticates as principals exactly the identities it accepts as issuers.
+Answer `DelegationRefusedError` with a 401: coded `invalid_delegation` at the two endpoints a chain is presented to, `/auth/token` and [`/identity/succeed`](https://github.com/haverstack/core/blob/main/docs/spec/wire-format.md#succession), and with no body on any other request. Passing the same `resolveKey` to both means a server authenticates as principals exactly the identities it accepts as issuers.
 
 Haverstack's commands mirror its grant actions: `/haverstack/record/create`, `/haverstack/record/read`, `/haverstack/record/update` and `/haverstack/record/delete`, each with `{ baseId }` as the arguments a policy constrains. `/haverstack/record` covers all four and will never cover more, so delegating it can't later grant something new. A chain must name the families it allows, as a grant does: each link's policy is empty or `[['==', '.baseId', family]]`, or an `or` of those, and at least one link names them. `delegationVerifier()` refuses a policy it can't read as that list, such as a `like` pattern, and reports the families and verbs a chain names; the stack decides what they convey, by the grant rules. The delegation counts on the app's side of the stack's permission check, beside grants naming the app, and never reaches further than the subject's own grants. `delegationVerifier()` reads what a chain is; the stack checks whether it holds, so the verifier keeps no clock, no revocation list and no roster. A did:key link's signature is checked once and remembered by CID, up to a bound, so reading a chain on every operation stays cheap.
 
-The stack's owner revokes a delegation by writing a `_revocation` Record naming one of its CIDs, which `verifyDelegationChain()` reports. See [Access control § Revoking a delegation](../../docs/spec/access-control.md#revoking-a-delegation).
+The stack's owner revokes a delegation by writing a `_revocation` Record naming one of its CIDs, which `verifyDelegationChain()` reports. See [Access control § Revoking a delegation](https://github.com/haverstack/core/blob/main/docs/spec/access-control.md#revoking-a-delegation).
 
 ## Naming a successor
 
@@ -108,14 +108,14 @@ chain.subject; // identityDid
 chain.audience; // newDid
 ```
 
-A valid chain doesn't show which commitment came first: someone who steals the identity's key can sign a rival commitment to a successor of their own, and a succession from it validates equally well. A stack opened with `delegationVerifier()` can record the commitment on the identity's `_entity` card, as `successor: base64urlEncode(commitment.bytes)` (from `@haverstack/core/wire`), where it is immutable once set. See [Identity § Recording it on a card](../../docs/spec/identity.md#recording-it-on-a-card).
+A valid chain doesn't show which commitment came first: someone who steals the identity's key can sign a rival commitment to a successor of their own, and a succession from it validates equally well. A stack opened with `delegationVerifier()` can record the commitment on the identity's `_entity` card, as `successor: base64urlEncode(commitment.bytes)` (from `@haverstack/core/wire`), where it is immutable once set. See [Identity § Recording it on a card](https://github.com/haverstack/core/blob/main/docs/spec/identity.md#recording-it-on-a-card).
 
 `delegationVerifier()` reads each chain as one of two kinds, named by `kind`:
 
 - **`'succession'`:** every link's command is exactly `SUCCEED_COMMAND`, with an empty policy. It reports the subject, the audience as `principalId`, the time bounds and each link's CID and issuer, and no families or verbs.
 - **`'record'`:** no link's command covers `SUCCEED_COMMAND`. It reports families and verbs as well, as above.
 
-Any other chain is refused: one mixing the two commands, a succession with a policy, or a link naming a parent of both, such as `/haverstack` or `/`. A stack refuses a session carrying a succession, so it never authorizes a record verb. Whoever acts on a succession must check its time bounds and revocations, since the verifier checks neither. See [Identity § Successor commitment](../../docs/spec/identity.md#successor-commitment).
+Any other chain is refused: one mixing the two commands, a succession with a policy, or a link naming a parent of both, such as `/haverstack` or `/`. A stack refuses a session carrying a succession, so it never authorizes a record verb. Whoever acts on a succession must check its time bounds and revocations, since the verifier checks neither. See [Identity § Successor commitment](https://github.com/haverstack/core/blob/main/docs/spec/identity.md#successor-commitment).
 
 A stack that recorded the commitment acts on the chain with `succeed()`, which checks both and ends the delegations the old DID issued:
 
@@ -124,7 +124,7 @@ await stack.succeed([commitment.bytes, succession.bytes]);
 await stack.getSuccession(identityDid); // { from: identityDid, to: newDid }
 ```
 
-When the stack is behind a server, the new identity authenticates as itself and presents the chain with `APIAdapter.succeed()`, which posts it to `/identity/succeed`. See [Identity § Succession](../../docs/spec/identity.md#succession) and [Wire format § Succession](../../docs/spec/wire-format.md#succession).
+When the stack is behind a server, the new identity authenticates as itself and presents the chain with `APIAdapter.succeed()`, which posts it to `/identity/succeed`. See [Identity § Succession](https://github.com/haverstack/core/blob/main/docs/spec/identity.md#succession) and [Wire format § Succession](https://github.com/haverstack/core/blob/main/docs/spec/wire-format.md#succession).
 
 ## Readings of the spec
 
