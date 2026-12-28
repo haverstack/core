@@ -1,6 +1,6 @@
 {
   "name": "@haverstack/keys",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Key custody for Haverstack: SLIP-39 recovery phrases for the keys a person writes down, replaceable stores for device keys, and the identity they make up",
   "type": "module",
   "exports": {
