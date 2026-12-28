@@ -1,5 +1,11 @@
 # @haverstack/wire-types
 
+## 0.49.1
+
+### Patch Changes
+
+- [#549](https://github.com/haverstack/core/pull/549) [`a55f1e3`](https://github.com/haverstack/core/commit/a55f1e372cf01250505a6b6472439c64c4d0258d) Thanks [@cuibonobo-agent](https://github.com/apps/cuibonobo-agent)! - The README now appears on npm for every package, and a release is refused if any package lacks one.
+
 ## 0.49.0
 
 ### Minor Changes

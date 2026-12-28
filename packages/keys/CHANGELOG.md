@@ -1,5 +1,13 @@
 # @haverstack/keys
 
+## 0.1.1
+
+### Patch Changes
+
+- [#546](https://github.com/haverstack/core/pull/546) [`09ed994`](https://github.com/haverstack/core/commit/09ed994a3671cf442506d4ad19236c0ad147913b) Thanks [@cuibonobo-agent](https://github.com/apps/cuibonobo-agent)! - README links to the spec and to other packages are absolute URLs, so they work on npm.
+
+- [#549](https://github.com/haverstack/core/pull/549) [`a55f1e3`](https://github.com/haverstack/core/commit/a55f1e372cf01250505a6b6472439c64c4d0258d) Thanks [@cuibonobo-agent](https://github.com/apps/cuibonobo-agent)! - The README now appears on npm for every package, and a release is refused if any package lacks one.
+
 ## 0.1.0
 
 ### Minor Changes

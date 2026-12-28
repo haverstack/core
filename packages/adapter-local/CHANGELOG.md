@@ -1,5 +1,13 @@
 # @haverstack/adapter-local
 
+## 0.49.1
+
+### Patch Changes
+
+- [#549](https://github.com/haverstack/core/pull/549) [`a55f1e3`](https://github.com/haverstack/core/commit/a55f1e372cf01250505a6b6472439c64c4d0258d) Thanks [@cuibonobo-agent](https://github.com/apps/cuibonobo-agent)! - The README now appears on npm for every package, and a release is refused if any package lacks one.
+
+- [#547](https://github.com/haverstack/core/pull/547) [`4d25bb1`](https://github.com/haverstack/core/commit/4d25bb1f00e3a33454eaaa80ae82848da0aa0d0c) Thanks [@cuibonobo-agent](https://github.com/apps/cuibonobo-agent)! - README: what the package stores, when to choose it, and how to open it and combine it with the other half of a stack's storage.
+
 ## 0.49.0
 
 ### Minor Changes
