@@ -14,10 +14,13 @@ each member's ballot is a **record they author** (`createdBy` = voter, set nativ
 revising a ballot is an ordinary update (version history = a free audit trail), and
 who-may-vote is a grant on `vote@1` — the permission system is the election official.
 
-**A poll is voice, not authority.** Polls and ballots are ordinary Records: nothing in
-the stack reads a result, and no write anywhere is gated on one. What an outcome means —
-advisory, binding by the group's own agreement, or a nudge to whoever holds the stack —
-is each group's to decide, outside the data.
+**A poll is voice, not authority, unless a group's own rules say otherwise.** Polls and
+ballots are ordinary Records, and what an outcome means — advisory, binding by the
+group's own agreement, or a nudge to whoever holds the stack — is each group's to decide,
+outside the data. The one place the stack reads ballots is a group's
+[charter](../spec/charters.md#approvals), where the group has said that a change to its
+roster takes its members' approval. Such a poll names the change in an option's `id`, so
+no other poll is ever read as approving one.
 
 Prior art: ActivityStreams `Question` (Mastodon polls), Doodle/when2meet, Loomio, and
 the social-choice literature (plurality, approval, instant-runoff, Borda and score
@@ -159,9 +162,10 @@ a tie among them.
   and ballot edits; closing early is setting it to now. Readers count ballots as they
   stand and never test a ballot's timestamps against it. No timestamp a reader sees
   moves only when a voter changes their vote — deletes, restores and migrations move
-  `updatedAt` too — and a poll binds nothing, so it needs no deadline enforced against
-  the stack's clocks. An app that ignores `closesAt` can still change a ballot after
-  it, and readers cannot tell.
+  `updatedAt` too — and a [charter](../spec/charters.md#approvals) counts ballots as
+  they stand too, so nothing needs a deadline enforced against the stack's clocks. An
+  app that ignores `closesAt` can still change a ballot after it, and readers cannot
+  tell.
 - **Ballot visibility is the grant system, and @1 is honest about it: polls are open
   ballot by default.** Members with read access to the group's records see who voted
   for what — right for when-to-meet and most small-group decisions. A semi-secret
@@ -215,7 +219,7 @@ a tie among them.
 - Stored results/tallies — computed, see conventions.
 - Anonymous ballots — `ScopedStack.create()` always stamps the requester as `createdBy`,
   and pretending otherwise would be a lie; see ballot visibility above.
-- Quorum/threshold rules — the deciding app's policy (sidecar on the poll), not ballot
-  data.
+- Quorum/threshold rules — the deciding app's policy (sidecar on the poll), or the
+  group's [charter](../spec/charters.md) for changes to its roster, not ballot data.
 - Delegation/proxy voting (liquid democracy) — real prior art (Loomio, LiquidFeedback)
   but a method + trust model, not a field; future proposal.

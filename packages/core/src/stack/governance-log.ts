@@ -2,10 +2,10 @@
  * The governance log
  * -------------------------------------------------------
  * The changes made to who governs a stack, read back for the people they
- * govern: the designated roster's journal, the journals of the grants
- * naming it, and each change of the designation itself. A view over
- * journals that already exist, written against Stack's reads alone, so it
- * stores nothing and there is nothing here for an admin to skip or edit.
+ * govern: the designated roster's journal, the journals of the charter and
+ * the grants naming it, and each change of the designation itself. A view
+ * over journals that already exist, written against Stack's reads alone, so
+ * it stores nothing and there is nothing here for an admin to skip or edit.
  *
  * Stack.getGovernanceLog() serves it whole; ScopedStack.getGovernanceLog()
  * keeps the entries membershipOf() covers.
@@ -13,16 +13,16 @@
  * See docs/spec/journal.md § The governance log.
  */
 
-import { groupRoleFromAssociations } from '../access.js';
 import { StackBadRequestError, StackNotFoundError } from '../errors.js';
 import { matchesGrantTarget } from '../grants.js';
 import { assertWindowInteger } from '../query-validation.js';
 import { bumpsVersion } from '../record-changes.js';
 import { queryAllPages } from './reads.js';
+import { rosterMoves } from './rosters.js';
 import { EVERY_RECORD, SYSTEM_TYPES } from '../types/index.js';
 import type { Stack } from './stack.js';
 import type {
-  Association,
+  CharterContent,
   ConfigContent,
   DeepReadonly,
   EntityId,
@@ -30,7 +30,6 @@ import type {
   GovernanceLogPage,
   GovernanceLogQuery,
   GrantContent,
-  GroupRole,
   RecordId,
   RecordJournalEntry,
   StackRecord,
@@ -77,7 +76,18 @@ export async function loadGovernanceLog(
       )),
     );
   }
-  return [...roster, ...config, ...granted].sort((a, b) => compareKeys(keyOf(a), keyOf(b)));
+  // `groupId` is immutable, so a charter's whole journal is this roster's or none of it.
+  const charters = await queryAllPages((q) => stack.query(q), {
+    filter: { baseId: SYSTEM_TYPES.CHARTER, ...EVERY_RECORD },
+  });
+  const chartered: GovernanceLogEntry[] = [];
+  for (const { id, content } of charters) {
+    if ((content as CharterContent).groupId !== rosterId) continue;
+    chartered.push(...(await stack.getJournal(id)).map((entry) => ({ recordId: id, entry })));
+  }
+  return [...roster, ...config, ...granted, ...chartered].sort((a, b) =>
+    compareKeys(keyOf(a), keyOf(b)),
+  );
 }
 
 /**
@@ -114,33 +124,12 @@ export function membershipOf(
   roster: StackRecord,
   journal: RecordJournalEntry[],
 ): ((logged: GovernanceLogEntry) => boolean) | null {
-  const roleOn = (a: Association): GroupRole | null =>
-    a.kind === 'relationship' ? groupRoleFromAssociations([a], entityId) : null;
-  const movesIn = (entry: RecordJournalEntry) =>
-    (entry.associations ?? []).flatMap(({ op, association }) => {
-      const role = roleOn(association);
-      return role ? [{ role, held: op !== 'remove' }] : [];
-    });
-
-  // A create's entry names no associations, so what the roster began with is
-  // read back from the first move of each role, or from how it stands now.
-  const held = new Set((roster.associations ?? []).map(roleOn).filter((role) => role !== null));
-  for (const { role, held: added } of journal.flatMap(movesIn).reverse()) {
-    if (added) held.delete(role);
-    else held.add(role);
-  }
-
+  const { initial, moves } = rosterMoves(entityId, roster, journal);
   const periods: { from: number; to: number }[] = [];
   const open = (from: Date) => periods.push({ from: from.getTime(), to: Infinity });
-  if (held.size > 0) open(journal[0]?.at ?? roster.createdAt);
+  if (initial) open(journal[0]?.at ?? roster.createdAt);
   const covered = new Set<number>();
-  for (const entry of journal) {
-    const before = held.size > 0;
-    for (const { role, held: added } of movesIn(entry)) {
-      if (added) held.add(role);
-      else held.delete(role);
-    }
-    const after = held.size > 0;
+  for (const { entry, before, after } of moves) {
     if (before || after) covered.add(entry.seq);
     if (!before && after) open(entry.at);
     if (before && !after) periods.at(-1)!.to = entry.at.getTime();

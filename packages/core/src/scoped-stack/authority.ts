@@ -18,6 +18,7 @@ import { familiesDelegated } from '../stack/delegations.js';
 import { filtersContent, splitQuery } from '../query-validation.js';
 import type { SplitQuery } from '../query-validation.js';
 import { baseIdOf, fileRefFields } from '../schema.js';
+import { copy } from '../copy.js';
 import { familyPolicy } from './family-policy.js';
 import { claimedFamilies, familyStanding, INSTALL_APP_LABEL, linkedIds } from '../install.js';
 import {
@@ -26,10 +27,11 @@ import {
   loadRevokedCids,
   loadSuccessions,
   loadInstallRecords,
-  loadRosterRoles,
-  loadStackRoster,
   queryAllPages,
 } from '../stack/reads.js';
+import { loadCharters, loadRosterRoles, loadStackRoster, rosterInForce } from '../stack/rosters.js';
+import { isApproved } from '../stack/approvals.js';
+import type { GroupWrite } from '../charters.js';
 import { AuthoritySnapshot } from './authority-snapshot.js';
 import { SYSTEM_TYPES } from '../types/index.js';
 import type {
@@ -53,8 +55,13 @@ import type {
 } from '../types/index.js';
 import type { Stack } from '../stack/stack.js';
 
-/** What a fence or reshare decision reads: reach, plus a `_group`'s roster. */
-export type GatedRecord = ReachedRecord & DeepReadonly<Pick<StackRecord, 'associations'>>;
+/**
+ * What a fence or reshare decision reads: reach, plus a `_group`'s roster.
+ * A Record a create would make has no id, and so no charter yet.
+ */
+export type GatedRecord = ReachedRecord &
+  DeepReadonly<Pick<StackRecord, 'associations'>> &
+  Partial<Pick<StackRecord, 'id' | 'createdAt'>>;
 
 /**
  * How each side of a request reads a grant. The subject is the entity a
@@ -107,15 +114,16 @@ export class ScopeAuthority {
     return new AuthoritySnapshot({
       grants: () =>
         this.identified ? loadGrantRecords((q) => this.stack.query(q)) : Promise.resolve([]),
-      roles: () =>
+      charters: () => loadCharters(this.stack),
+      roles: (charters) =>
         subject === null
-          ? Promise.resolve(new Map())
-          : loadRosterRoles((q) => this.stack.query(q), subject),
+          ? Promise.resolve({ value: new Map(), until: Infinity })
+          : loadRosterRoles(this.stack, subject, charters),
       delegation: () => (this.delegation ? this.delegation() : Promise.resolve(null)),
       ownerEntityId: () => this.stack.ownerEntityId,
       revocations: () => loadRevokedCids((q) => this.stack.query(q)),
       successions: () => loadSuccessions((q) => this.stack.query(q)),
-      stackRoster: () => loadStackRoster((id) => this.stack.get(id)),
+      stackRoster: (charters) => loadStackRoster(this.stack, charters),
       reach: (verb, snapshot) => this.buildReach(verb, snapshot),
     });
   }
@@ -350,9 +358,46 @@ export class ScopeAuthority {
    * grant, never counts on the principal's side.
    * See docs/spec/access-control.md § Delegation: principal and subject.
    */
-  isGroupManager(record: DeepReadonly<Pick<StackRecord, 'associations'>>): boolean {
-    if (!this.delegated) return this.managesGroup(this.principalId, record);
-    return this.principalUnbounded && this.managesGroup(this.subjectId, record);
+  async isGroupManager(record: GatedRecord, snapshot: AuthoritySnapshot): Promise<boolean> {
+    if (!this.principalUnbounded || !this.subjectId) return false;
+    if (this.subjectId === this.stack.ownerEntityId) return true;
+    if (groupRoleFromAssociations(record.associations, this.subjectId) !== 'admin') return false;
+    const { id, createdAt, associations } = record;
+    if (id === undefined || createdAt === undefined) return true;
+    const charter = (await snapshot.charters()).get(id);
+    const roster = await rosterInForce(this.stack, copy({ id, createdAt, associations }), charter);
+    return groupRoleFromAssociations(roster.value, this.subjectId) === 'admin';
+  }
+
+  /**
+   * Why this request may not make `write` to a Group, or null when it may.
+   * Whatever the Group's charter has a rule for takes that rule's approval,
+   * which may let a member who is no admin through; everything else takes
+   * isGroupManager(). The owner is held to neither.
+   * See docs/spec/charters.md § Rules.
+   */
+  async groupWriteRefusal(
+    record: StackRecord,
+    { changes, other }: GroupWrite,
+    snapshot: AuthoritySnapshot,
+  ): Promise<string | null> {
+    const subject = this.subjectId;
+    const what = `Cannot change group "${record.id}"`;
+    if (!this.principalUnbounded || !subject) return `${what}: only its admins can manage it`;
+    if (subject === this.stack.ownerEntityId) return null;
+
+    const charter = (await snapshot.charters()).get(record.id);
+    const ruled = changes.filter((c) => charter?.content.rules.some((r) => r.action === c.action));
+    const needsManager = other || changes.length === 0 || ruled.length < changes.length;
+    if (needsManager && !(await this.isGroupManager(record, snapshot))) {
+      return `${what}: only its admins can manage it`;
+    }
+    for (const change of ruled) {
+      if (await isApproved(this.stack, record, charter!, change, subject)) continue;
+      const whom = change.entityId === undefined ? '' : ` "${change.entityId}"`;
+      return `${what}: its charter does not allow ${change.action}${whom} without more approval`;
+    }
+    return null;
   }
 
   /**
@@ -361,25 +406,15 @@ export class ScopeAuthority {
    * Group's managers for `_group`. Asked of the Record a create would make
    * as of a stored one. See docs/spec/access-control.md § Per-verb gates.
    */
-  passesWriterFence(record: GatedRecord): boolean {
+  async passesWriterFence(record: GatedRecord, snapshot: AuthoritySnapshot): Promise<boolean> {
     switch (familyPolicy(record.typeId).writers) {
       case 'owner-alone':
         return this.ownerActingAlone;
       case 'group-managers':
-        return this.isGroupManager(record);
+        return this.isGroupManager(record, snapshot);
       case 'ordinary':
         return true;
     }
-  }
-
-  /** Whether one identity, on its own, manages `record` — see isGroupManager(). */
-  private managesGroup(
-    entityId: EntityId | null,
-    record: DeepReadonly<Pick<StackRecord, 'associations'>>,
-  ): boolean {
-    if (!entityId) return false;
-    if (entityId === this.stack.ownerEntityId) return true;
-    return groupRoleFromAssociations(record.associations, entityId) === 'admin';
   }
 
   /**
@@ -542,7 +577,7 @@ export class ScopeAuthority {
    */
   async canReshare(record: GatedRecord, snapshot: AuthoritySnapshot): Promise<boolean> {
     if (familyPolicy(record.typeId).writers === 'group-managers') {
-      return this.isGroupManager(record);
+      return this.isGroupManager(record, snapshot);
     }
     if (!(await this.mayReshare(this.principalId, record, snapshot))) return false;
     if (this.delegated && !(await this.mayReshare(this.subjectId, record, snapshot))) return false;

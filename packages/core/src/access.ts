@@ -133,12 +133,23 @@ export function groupRoleFromAssociations(
 ): GroupRole | null {
   let role: GroupRole | null = null;
   for (const a of associations ?? []) {
-    if (a.kind === 'relationship' && a.target.kind === 'entity' && a.target.entityId === entityId) {
-      if (a.label === 'admin') return 'admin';
-      if (a.label === 'member') role = 'member';
-    }
+    if (rosterEntryEntity(a) !== entityId) continue;
+    if (a.label === 'admin') return 'admin';
+    role = 'member';
   }
   return role;
+}
+
+/**
+ * Whom an association is a roster entry for, or null when it is not one:
+ * a `member` or `admin` relationship with an `entity` target.
+ */
+export function rosterEntryEntity(a: DeepReadonly<Association>): EntityId | null {
+  return a.kind === 'relationship' &&
+    (a.label === 'member' || a.label === 'admin') &&
+    a.target.kind === 'entity'
+    ? a.target.entityId
+    : null;
 }
 
 /**

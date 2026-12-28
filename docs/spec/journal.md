@@ -132,9 +132,10 @@ The projection drops elements from an entry, never the entry: `seq` stays [dense
 
 - **Every write to the designated roster**, the `_group` Record `_config.rosterId` names: its `member` and `admin` associations and any others, its content, its permissions, its parent, its listing, and its delete and undelete. That is its whole journal, from before it was designated too. A delete or undelete can only date from such a time, since [a designated roster cannot be deleted](./identity.md#the-stacks-own-roster).
 - **Every write to a `_grant` whose grantee is the roster**, `{ kind: 'group', groupId: rosterId }` at either role, whether the grant is live, unlisted or soft-deleted. The grantee is read from the content the write found or left, so a grant edited to name someone else keeps the entries from while it named the roster, the edit included, and adds none after.
+- **Every write to the roster's [charter](./charters.md)**, live, unlisted or soft-deleted. That is its whole journal, since a charter never moves to another Group.
 - **Every change to `_config.rosterId`.** Other writes to `_config` are not governance changes.
 
-Writes to other `_group` Records, and to grants naming anyone else, are not in it.
+Writes to other `_group` Records and their charters, and to grants naming anyone else, are not in it.
 
 ### Who sees which entries
 
@@ -159,7 +160,7 @@ Entries come oldest first by `at`, ties broken by `recordId` and then `seq`. A p
 
 ### What it does not audit
 
-**The log audits admins acting through `Stack`, not the key holder or the host.** Anyone with [full-trust access](./access-control.md#the-write-bit-a-recoverability-trust-model) — the unscoped `Stack`, the adapter, the database file — can purge or rewrite what it reads. Purging a roster or a grant [destroys its entries](#a-purge-destroys-the-journal) with it, and the log does not say that it did.
+**The log audits admins acting through `Stack`, not the key holder or the host.** Anyone with [full-trust access](./access-control.md#the-write-bit-a-recoverability-trust-model) — the unscoped `Stack`, the adapter, the database file — can purge or rewrite what it reads. Purging a roster, a grant or a charter [destroys its entries](#a-purge-destroys-the-journal) with it, and the log does not say that it did.
 
 Tamper evidence is a possible follow-up, and nothing here provides it: hash-chaining the log and having each member store the latest hash, for example, would let members detect a rewrite.
 

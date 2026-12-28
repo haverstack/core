@@ -79,7 +79,10 @@ export async function checkContentWrite(
     await checkAttachmentMimeType(stack, content as unknown as AttachmentContent);
   }
   if (family === SYSTEM_TYPES.CONFIG && content.rosterId !== undefined) {
-    await assertRosterIsLiveGroup(stack, content.rosterId as RecordId);
+    await assertLiveGroup(stack, content.rosterId as RecordId, "the stack's roster");
+  }
+  if (family === SYSTEM_TYPES.CHARTER && content.groupId !== held.groupId) {
+    await assertLiveGroup(stack, content.groupId as RecordId, 'the group a charter governs');
   }
   if (prior && isGroupRecord(prior) && family !== SYSTEM_TYPES.GROUP) {
     await assertNotStackRoster((id) => stack.get(id), prior.id, 'migrate');
@@ -378,11 +381,11 @@ export function validateRosterId(typeId: TypeId, content: unknown): ValidationEr
  * none of them carries a roster. See docs/spec/identity.md
  * § The stack's own roster.
  */
-async function assertRosterIsLiveGroup(stack: Stack, rosterId: RecordId): Promise<void> {
-  const record = await stack.get(rosterId);
+async function assertLiveGroup(stack: Stack, id: RecordId, as: string): Promise<void> {
+  const record = await stack.get(id);
   if (record && isGroupRecord(record)) return;
   throw new StackConflictError(
-    `Cannot name "${rosterId}" as the stack's roster: it is not a live _group record in this stack.`,
+    `Cannot name "${id}" as ${as}: it is not a live _group record in this stack.`,
   );
 }
 

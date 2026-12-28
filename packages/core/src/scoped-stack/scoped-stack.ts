@@ -27,6 +27,8 @@
  */
 
 import { baseIdOf } from '../schema.js';
+import { rosterWrite } from '../charters.js';
+import type { GroupWrite } from '../charters.js';
 import { createAssociations } from '../access.js';
 import { validatePatchValues } from '../validate.js';
 import { ChangeEmitter, assertSinceUsable } from '../stack/changes.js';
@@ -79,7 +81,7 @@ import {
   softDeletedRefusal,
 } from '../errors.js';
 import { assertAssociationEdits } from '../associations/validation.js';
-import { addsOf, associationEqual } from '../associations/identity.js';
+import { addsOf, applyAssociationEdits, associationEqual } from '../associations/identity.js';
 import {
   assertQueryCapabilities,
   assertValidBaseIdFilter,
@@ -329,7 +331,7 @@ export class ScopedStack implements StackClient {
   private async requireVerb(
     id: string,
     verb: RecordVerb,
-    opts: { fenceGrantRecord: boolean; expect?: ExpectationOptions },
+    opts: { fenceGrantRecord: boolean; expect?: ExpectationOptions; groupWrite?: GroupWrite },
     snapshot: AuthoritySnapshot,
   ): Promise<StackRecord> {
     const record = await this.stack.get(id, { includeDeleted: true });
@@ -337,19 +339,29 @@ export class ScopedStack implements StackClient {
     // Ahead of the gate, so another family's record is not found whatever
     // this requester may do to it — the answer a collection's get() gives.
     checkFamily(record, opts.expect);
-    await this.gateVerb(record, verb, opts.fenceGrantRecord, snapshot);
+    await this.gateVerb(record, verb, opts.fenceGrantRecord, snapshot, opts.groupWrite);
     return record;
   }
 
-  /** requireVerb()'s gate, asked of a record already found in its family. */
+  /**
+   * requireVerb()'s gate, asked of a record already found in its family.
+   * `groupWrite` is what the write does if the record is a `_group`, given
+   * by the verbs a charter can put to a rule.
+   */
   private async gateVerb(
     record: StackRecord,
     verb: RecordVerb,
     fenceGrantRecord: boolean,
     snapshot: AuthoritySnapshot,
+    groupWrite?: GroupWrite,
   ): Promise<void> {
     const { id } = record;
     const { writers } = familyPolicy(record.typeId);
+    if (writers === 'group-managers' && groupWrite) {
+      const refusal = await this.#authority.groupWriteRefusal(record, groupWrite, snapshot);
+      if (refusal) throw await this.#authority.denialFor(record, refusal, snapshot);
+      return;
+    }
     // The owner-alone fence is on writes only: reading how a grant came to
     // be is not the escalation it exists to stop.
     if (fenceGrantRecord || writers !== 'owner-alone') {
@@ -374,12 +386,14 @@ export class ScopedStack implements StackClient {
    */
   private requireDeletable(
     id: string,
+    action: 'delete' | 'undelete',
     expect: ExpectationOptions,
     snapshot: AuthoritySnapshot,
   ): Promise<StackRecord> {
+    const groupWrite = { changes: [{ action }], other: false };
     // No soft-delete refusal: undelete() shares this gate, and a tombstone
     // is exactly what it addresses.
-    return this.requireVerb(id, 'delete', { fenceGrantRecord: true, expect }, snapshot);
+    return this.requireVerb(id, 'delete', { fenceGrantRecord: true, expect, groupWrite }, snapshot);
   }
 
   /**
@@ -706,7 +720,10 @@ export class ScopedStack implements StackClient {
     return this.stack.editAssociations(id, edits, {
       ...opts,
       ...this.actor,
-      [WRITE_GATE]: (record) => this.gateAssociationWrite(record, addsOf(edits), snapshot),
+      [WRITE_GATE]: (record) => {
+        const next = applyAssociationEdits(record.associations ?? [], edits) as DataAssociation[];
+        return this.gateAssociationWrite(record, addsOf(edits), next, snapshot);
+      },
     });
   }
 
@@ -721,7 +738,8 @@ export class ScopedStack implements StackClient {
     return this.stack.setAssociations(id, associations, {
       ...opts,
       ...this.actor,
-      [WRITE_GATE]: (record) => this.gateAssociationWrite(record, associations, snapshot),
+      [WRITE_GATE]: (record) =>
+        this.gateAssociationWrite(record, associations, associations, snapshot),
     });
   }
 
@@ -734,9 +752,11 @@ export class ScopedStack implements StackClient {
   private async gateAssociationWrite(
     record: StackRecord,
     added: DeepReadonly<Association[]>,
+    next: DeepReadonly<DataAssociation[]>,
     snapshot: AuthoritySnapshot,
   ): Promise<void> {
-    await this.gateVerb(record, 'update', true, snapshot);
+    const groupWrite = rosterWrite(record.associations ?? [], next);
+    await this.gateVerb(record, 'update', true, snapshot, groupWrite);
     for (const association of added) {
       if ((record.associations ?? []).some((a) => associationEqual(a, association))) continue;
       await this.requireAssociationAccess(record.typeId, association, snapshot);
@@ -813,7 +833,7 @@ export class ScopedStack implements StackClient {
       createdBy,
       associations: createAssociations(typeId, undefined, createdBy, this.stack.ownerEntityId),
     };
-    if (!this.#authority.passesWriterFence(record)) {
+    if (!(await this.#authority.passesWriterFence(record, snapshot))) {
       throw new StackPermissionError(writerFenceRefusal(typeId));
     }
     if (
@@ -881,7 +901,7 @@ export class ScopedStack implements StackClient {
     record: StackRecord,
     snapshot: AuthoritySnapshot,
   ): Promise<void> {
-    if (this.#authority.passesWriterFence(record)) return;
+    if (await this.#authority.passesWriterFence(record, snapshot)) return;
     throw await this.#authority.denialFor(
       record,
       writerFenceRefusal(record.typeId, record.id),
@@ -900,7 +920,7 @@ export class ScopedStack implements StackClient {
     opts: DeepReadonly<DeleteRecordOptions & ExpectationOptions> = {},
   ): Promise<DeleteResult> {
     const snapshot = await this.#begin();
-    const record = await this.requireDeletable(id, opts, snapshot);
+    const record = await this.requireDeletable(id, 'delete', opts, snapshot);
     if (opts.purge && !this.#authority.ownerActingAlone) {
       throw new StackPermissionError('Purge is owner-only');
     }
@@ -930,7 +950,7 @@ export class ScopedStack implements StackClient {
     opts: DeepReadonly<IfVersionOptions & ExpectationOptions> = {},
   ): Promise<StackRecord> {
     const snapshot = await this.#begin();
-    await this.requireDeletable(id, opts, snapshot);
+    await this.requireDeletable(id, 'undelete', opts, snapshot);
     return this.stack.undelete(id, { ...opts, ...this.actor });
   }
 

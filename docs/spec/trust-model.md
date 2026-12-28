@@ -43,7 +43,7 @@ See [Wire format § Identity is trusted on transport](./wire-format.md#identity-
 
 - **Contained apps.** An app with [a key of its own](./identity.md#two-ways-an-app-reaches-a-stack) reaches only the types it was granted, and when it acts for a person, only what both may reach ([Delegation](./access-control.md#delegation-principal-and-subject)). An app that signs in as its user isn't contained: it can do what that user can.
 - **Visitors.** Someone given nothing by name reaches only what is open to everyone or to anyone who has authenticated, and [a refusal is limited in what it reveals](./disclosure.md).
-- **Members reaching too far.** A member has the access they were given and no more, and what they change through a `write` permission [the owner can undo](./access-control.md#the-write-bit-a-recoverability-trust-model). [Identity § Group](./identity.md#group) says who governs a group and what removal takes away, and [The stack's own roster](./identity.md#the-stacks-own-roster) says the same of a stack a group shares. Removal can't take back what a member has already read.
+- **Members reaching too far.** A member has the access they were given and no more, and what they change through a `write` permission [the owner can undo](./access-control.md#the-write-bit-a-recoverability-trust-model). [Identity § Group](./identity.md#group) says who governs a group and what removal takes away, and [The stack's own roster](./identity.md#the-stacks-own-roster) says the same of a stack a group shares. A group can hold its admins to more, with a [charter](./charters.md), which [doesn't bind the owner acting alone](./charters.md#what-a-charter-does-not-bind). Removal can't take back what a member has already read.
 
 It doesn't defend against:
 

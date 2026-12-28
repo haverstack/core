@@ -185,6 +185,9 @@ export type {
   InstallRequest,
   RevocationContent,
   SuccessionContent,
+  CharterAction,
+  CharterContent,
+  CharterRule,
   TypeGrant,
   PutAttachmentOptions,
   ConfigContent,
@@ -192,6 +195,8 @@ export type {
 } from './types/index.js';
 
 export type { GrantQuery } from './grants.js';
+export { CHARTER_TEMPLATES, charterOptionId } from './charters.js';
+export type { CharterChange } from './charters.js';
 
 export { SYSTEM_TYPES, NATIVE_SORT_FIELDS } from './types/index.js';
 

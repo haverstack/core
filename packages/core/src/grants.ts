@@ -198,8 +198,8 @@ export async function grantCoversGrantee(
  * would let the grantee mint their own grants, touch stack config, or
  * register an app card claiming a DID that isn't theirs — the last of which
  * is what verified app attribution rests on — approve an install, which
- * decides grants and migration authority, lift a revocation, or say which
- * identity follows another.
+ * decides grants and migration authority, lift a revocation, say which
+ * identity follows another, or rewrite the charter a Group is held to.
  */
 export const UNGRANTABLE_SYSTEM_TYPES: ReadonlySet<string> = new Set([
   SYSTEM_TYPES.GRANT,
@@ -208,6 +208,7 @@ export const UNGRANTABLE_SYSTEM_TYPES: ReadonlySet<string> = new Set([
   SYSTEM_TYPES.INSTALL,
   SYSTEM_TYPES.REVOCATION,
   SYSTEM_TYPES.SUCCESSION,
+  SYSTEM_TYPES.CHARTER,
 ]);
 
 /**
