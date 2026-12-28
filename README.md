@@ -377,6 +377,39 @@ A device can have a key of its own, which your identity [delegates to](./docs/sp
 
 **The identity key and its successor never go in a key store.** A store makes its own keys and never hands one over, so a key in it can't be written down and is lost with the device. The successor key isn't kept on a device any other way either: it is only ever [written down](./docs/spec/recovery.md#keys-a-device-holds).
 
+### Sealed records
+
+A host can read every record it stores. For the few a group would rather it couldn't, `@haverstack/core/seal` encrypts a record's content in the client. The format is a standard JWE, so any client with the key can open it:
+
+```ts
+import { generateId, typeHandle } from '@haverstack/core';
+import {
+  SEALED_SCHEMA,
+  generateSealingKeyBytes,
+  openContent,
+  sealContent,
+  sealingKeyFromBytes,
+} from '@haverstack/core/seal';
+
+const SealedNote = typeHandle({
+  id: 'com.example.myapp/sealed-note@1',
+  name: 'Sealed note',
+  schema: SEALED_SCHEMA,
+});
+await stack.defineType(SealedNote);
+
+const keyBytes = generateSealingKeyBytes(); // core keeps no copy: store it, and split it into shares
+const key = await sealingKeyFromBytes(keyBytes);
+
+const recordId = generateId();
+const sealed = await sealContent(key, { recordId, type: Note, content: { text: 'Door code' } });
+const record = await stack.create(SealedNote.id, sealed, { id: recordId });
+
+const { typeId, content } = await openContent([key], { recordId, content: record.content });
+```
+
+**A sealed record whose key is lost is lost.** Members can hold [shares of the key](./packages/keys). Sealed content can't be searched, filtered or sorted, and its type, dates, associations, permissions and author stay visible to the host. See [Sealed Records](./docs/spec/sealed.md).
+
 ### Types
 
 Types define the schema for a record's content. They are identified by a **namespaced, versioned string**:

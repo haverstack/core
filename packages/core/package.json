@@ -20,6 +20,10 @@
       "import": "./dist/adapter/index.js",
       "types": "./dist/adapter/index.d.ts"
     },
+    "./seal": {
+      "import": "./dist/seal.js",
+      "types": "./dist/seal.d.ts"
+    },
     "./testing": {
       "import": "./dist/testing.js",
       "types": "./dist/testing.d.ts"
