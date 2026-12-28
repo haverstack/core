@@ -196,6 +196,10 @@ A change to observable behavior — an API contract, a permission rule, a wire s
 
 When you link to a spec section from a comment, use the `docs/spec/<file>.md § Section` form and make sure the section actually exists. Section names are load-bearing; renaming a heading means updating the references to it.
 
+**Name every trust asymmetry.** Where one party must trust another without proof, the spec says so, as [`docs/spec/wire-format.md` § Identity is trusted on transport](./docs/spec/wire-format.md#identity-is-trusted-on-transport) does for a server's claim about whose stack it serves.
+
+**A default is a decision.** Where a caller or the spec says nothing, a default still governs, so the spec states the default and why. Opening a store defaults to `create: 'never'` ([`docs/spec.md` § Stack initialization](./docs/spec.md#stack-initialization)), and a field no schema mentions is refused ([`docs/spec/data-model.md` § Undeclared content fields](./docs/spec/data-model.md#undeclared-content-fields)).
+
 **Prose describes the system as it is, not how it got there.** The [no-references-to-previous-implementations](#comments) rule is not only about code comments — it is the same rule, and it bites harder in the spec, because a spec is read by people deciding what to build against. "Relationship targets are in core now", "`relatedTo` used to require a `recordId`", "reconciliation is expected when #15 lands" all date the document and describe a system the reader cannot see. They also rot silently: the sentence stays true-sounding long after the change it refers to stopped being news.
 
 ```md
@@ -262,6 +266,10 @@ People keep real data in stacks, so what is already stored may not be stranded b
 The package is `private` and **bundled into its consumers at build time** — `record-adapter-sqlite` builds with `tsup` and inlines it, so nothing installing that adapter from the registry resolves `@haverstack/sqlite-shared`. Two consequences when working here: adding an export to `sqlite-shared` does not expand any package's public API, and a new SQLite adapter reuses it by living in this repository rather than by installing it. Adding a `dependencies` entry on it would undo that — it belongs in `devDependencies`.
 
 **Wire-format behavior is pinned by shared fixtures.** `@haverstack/conformance-fixtures` is pure data — no test framework, no adapter, no server. Two independent consumers exercise the same fixtures: `adapter-api`'s tests, and any server implementation. A change to the wire contract updates the fixtures, the spec, and the implementation together.
+
+**Formats live in the spec, not in tooling.** Anything a person needs to recover their data can be decoded from the spec alone, without the tool that wrote it, as [`docs/spec/portability.md` § The portable format](./docs/spec/portability.md#the-portable-format) specifies for an export.
+
+**Leaving never needs permission.** A stack's owner can take the whole stack, authorship and history included, to another host or their own machine without the current host's approval or help. [`docs/spec/portability.md` § Copying a stack](./docs/spec/portability.md#copying-a-stack) is the example: the owner copies a hosted stack out through `APIAdapter` with their own credentials, using the same `copyStack()` call as any other copy.
 
 ---
 

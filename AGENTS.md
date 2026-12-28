@@ -54,6 +54,8 @@ Design lives in [`docs/spec.md`](./docs/spec.md) and [`docs/spec/`](./docs/spec/
 - Section names are load-bearing — code comments reference them as `docs/spec/<file>.md § Section`. Verify a section exists before linking to it, and update inbound references when renaming a heading. `pnpm run check:refs` enforces both directions, so a rename that strands a reference fails CI rather than rotting quietly.
 - Needing a long comment to explain a rule that isn't in the spec means the spec is missing a section. Add it.
 - **Spec prose states the system as it is, never how it got there.** The no-previous-implementations rule above applies to prose: "is in core now", "this used to be flat", "when #16 lands" date the document and describe a system the reader can't see. Say which layer carries what instead. This covers `docs/commons/` too — a design guide, not a changelog.
+- **Name every trust asymmetry.** Where one party must trust another without proof, the spec says so. Example: [Identity is trusted on transport](./docs/spec/wire-format.md#identity-is-trusted-on-transport).
+- **A default is a decision.** State what happens when a caller or the spec says nothing, and why. Examples: [`create: 'never'`](./docs/spec.md#stack-initialization), and the refusal of [undeclared content fields](./docs/spec/data-model.md#undeclared-content-fields).
 
 ## Backward compatibility
 
@@ -81,6 +83,8 @@ See [CONTRIBUTING.md § Backward compatibility](./CONTRIBUTING.md#backward-compa
 - **Optional capabilities are optional methods**, checked for truthiness at the call site with a documented fallback — never a boolean in `capabilities`.
 - **Shared SQLite logic goes in `@haverstack/sqlite-shared`**, not duplicated across adapters. It is `private` and bundled into its consumers at build time, so it is never a `dependencies` entry and adding an export to it does not widen any package's public API.
 - **Wire behavior is pinned by `@haverstack/conformance-fixtures`** — pure data, consumed by both `adapter-api` and server implementations. Changing the wire contract means updating fixtures, spec, and implementation together.
+- **Formats live in the spec, not in tooling.** Anything a person needs to recover their data can be decoded from the spec without the tool that wrote it. Example: [the portable format](./docs/spec/portability.md#the-portable-format).
+- **Leaving never needs permission.** A stack's owner can take the whole stack, authorship and history included, elsewhere without the current host's approval or help. Example: [Copying a stack](./docs/spec/portability.md#copying-a-stack), where the owner's own credentials and the ordinary `copyStack()` call are enough.
 
 ## Tests
 
