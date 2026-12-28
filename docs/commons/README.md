@@ -48,42 +48,76 @@ Everything outside `org.haverstack` (and the `_`-prefixed system types, which be
 the library) remains app territory, exactly as the spec defines: reverse-DNS namespace,
 app author is the authority.
 
-**Canonical definitions.** The schema in each type's file here is the type. Apps must
-register commons types exactly as written — a modified copy under the same ID is schema
-drift and will (correctly) trip the drift guard against other apps sharing the stack.
-Apps never need to extend a commons schema in place:
+---
 
-- **Missing something universal?** Propose the field upstream (see Governance). Additive
-  optional fields land in place, so accepted proposals reach every app without a bump.
-- **Need something app-specific?** Keep it out of the commons record. Put app-private
-  data in the app's own sidecar type and link it with a
+## Extending a commons type
+
+**A commons record carries only the fields its type declares.** A record with an
+undeclared content field is refused with a 422 at every depth, nested objects and array
+elements included; it is not stored with the extra field for other apps to ignore. This
+is the stack's rule for every type (see
+[Undeclared content fields](../spec/data-model.md#undeclared-content-fields)): a typo
+gets an error, and extending a type is always deliberate.
+
+**The schema in each type's file here is the type.** Apps must register commons types
+exactly as written. A modified copy under the same ID is schema drift and will
+(correctly) trip the drift guard against other apps sharing the stack.
+
+An app that needs more than a commons type declares has four ways to get it:
+
+- **Propose the field upstream**, when other apps would want it too (see
+  [Governance](#governance)). Additive optional fields land in place, so an accepted
+  proposal reaches every app without a version bump.
+- **Link a sidecar type**, when the data is specific to your app. Define your own type
+  for it and link its record to the commons record with a
   `{ kind: 'relationship', label: '...', target: { kind: 'record', recordId } }`
-  association to the commons record. The commons record stays cleanly interoperable; the
-  sidecar travels with it.
+  association. The commons record stays cleanly interoperable; the sidecar travels with
+  it.
+- **Define your own compatible type**, when your records are a richer version of the
+  same thing. A type in your namespace that satisfies `isCompatible()` with the commons
+  type declares whatever else it needs, and stays readable by apps that consume the
+  commons shape.
+- **Use an `open` container**, where the commons type declares one. The schema does not
+  describe the inside of an `open` object or array, so any JSON can go there. Only a
+  field the type itself declares `open` works this way, and no type in the initial set
+  declares one.
 
 ---
 
 ## How apps use commons types
 
-Three postures, in order of preference:
+An app can take any of three postures. They suit different apps, and one app can take
+different postures for different types.
 
 1. **Write commons types natively.** If your app's core object _is_ a note, a bookmark,
-   a task, or a contact, use the commons type as your storage type. You inherit interop
-   with every other commons-speaking app for free.
+   a task, or a contact, use the commons type as your storage type.
+   - _Buys:_ interop with every other commons-speaking app for free, including those
+     that filter by exact `typeId`.
+   - _Costs:_ the schema is not yours to change. Anything it doesn't declare takes one
+     of the paths [above](#extending-a-commons-type).
 2. **Design for read-compatibility.** If your domain type is richer than the commons
    type but shares its heart, define your own type such that it satisfies
    `isCompatible(yourSchema, commonsSchema)` — i.e. it carries the commons type's
-   required fields with matching kinds. Other apps that consume via `isCompatible()`
-   can then read your records even though they've never heard of your type. Each type
-   file documents its **read-compat core** — the minimal shape consumers should code
-   against. A core declares its arrays' element fields too, since `isCompatible()`
-   reads an array through its `items`: a compatible type promises every field a
-   consumer reads, at any depth.
+   required fields with matching kinds. Each type file documents its **read-compat
+   core** — the minimal shape consumers should code against. A core declares its arrays'
+   element fields too, since `isCompatible()` reads an array through its `items`: a
+   compatible type promises every field a consumer reads, at any depth.
+   - _Buys:_ control of your own schema and its versions, while other apps that consume
+     via `isCompatible()` can read your records even though they've never heard of your
+     type.
+   - _Costs:_ apps that filter by the commons `typeId` don't see your records, and
+     compatibility covers reading only: an app that writes your records has to satisfy
+     your full schema. Your type has to keep the core's fields required as it evolves.
 3. **Migrate in later.** An existing app with its own type can pass `Stack.open()` a
    migration into the commons type when ready and commit it with `migrateAll()` — a
    migration path may cross type families (see
-   [Type migrations](../spec/data-model.md#type-migrations)). It is a one-time cost paid
-   by the app author, not a per-user export ritual.
+   [Type migrations](../spec/data-model.md#type-migrations)).
+   - _Buys:_ you can ship on your own schema now and take up native interop when it
+     suits you.
+   - _Costs:_ a migration to write, and a place to find for each field the commons type
+     doesn't declare. It is a one-time cost paid by the app author, not a per-user
+     export ritual. Until it runs, your records have only the reach your own type gives
+     them.
 
 Consumers should filter by exact `typeId` when they need commons semantics, and use
 `isCompatible()` with the read-compat core when they want maximum reach.
