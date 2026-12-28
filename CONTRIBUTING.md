@@ -127,14 +127,14 @@ Four things in `release.yml` are load-bearing:
 
 - **`id-token: write`** — no OIDC token is minted without it.
 - **No `registry-url` on `actions/setup-node`** — it writes an `.npmrc` referencing `${NODE_AUTH_TOKEN}`, a variable trusted publishing never sets. pnpm reaches the default registry without it.
-- **pnpm 11** — `changeset publish` shells out to `pnpm publish`, and the OIDC exchange is an 11.x feature.
+- **pnpm 11** — `changeset publish` shells out to `pnpm publish`, and the OIDC exchange is an 11.x feature. From 11.13.0 it also sends each package's `README.md` to the registry as metadata, which is what the npm page shows. No setting is needed: `embedReadme` only adds a second copy to the packed `package.json`.
 - **`changesets/action@v2`** — it reads which packages published from the `CHANGESETS_OUTPUT` file the CLI writes, and pairs with Changesets CLI v3. It is what pushes the git tags and cuts the GitHub releases after a publish.
 
 Renaming the workflow file breaks every trusted publisher at once; each matches on the filename — which is also why `publish-missing` is a second job in `release.yml` rather than a workflow of its own.
 
 Under **Settings → Actions → General**, _Allow GitHub Actions to create and approve pull requests_ must stay on, or the version PR is never opened.
 
-**A new package** needs one manual publish (trusted publishing configures only on a package that exists), then its own trusted publisher and an entry in the `package` dropdown in `.github/workflows/changeset.yml`.
+**A new package** needs a non-empty `README.md` (`verify:pack` refuses a release without one), one manual publish (trusted publishing configures only on a package that exists), then its own trusted publisher and an entry in the `package` dropdown in `.github/workflows/changeset.yml`.
 
 **To gate the publish on a human:** create a GitHub environment with required reviewers, add `environment:` to the release job, and name it in every trusted publisher. All three must agree.
 

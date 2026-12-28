@@ -3,7 +3,7 @@
  *
  * Packs every publishable workspace package, installs the tarballs into a
  * throwaway project OUTSIDE the workspace, and imports each entry point.
- * This catches the two failure modes that a green `pnpm build` cannot:
+ * This catches the three failure modes that a green `pnpm build` cannot:
  *
  *   1. A subpath `exports` map that resolves in the workspace but not from
  *      a published tarball (`files` missing an emitted entry, a stale path).
@@ -11,6 +11,9 @@
  *      actually declared — most importantly @haverstack/sqlite-shared,
  *      which is private and must be bundled into record-adapter-sqlite
  *      rather than installed.
+ *   3. A package without a README, whose npm page is blank. `pnpm publish`
+ *      sends README.md to the registry as metadata without copying it into
+ *      the packed package.json, so the tarball's README.md is what to check.
  *
  * Runs as part of `pnpm run release`, before `changeset publish`. Exits
  * non-zero on the first failure.
@@ -122,6 +125,23 @@ for (const pkg of publishable) {
   }
   tarballs[pkg.name] = join(tarballDir, produced);
   log(`  packed  ${pkg.name}@${pkg.version}`);
+}
+
+// -- assert every tarball ships a README -----------------------------------
+
+log('\nChecking READMEs...');
+for (const [name, tarball] of Object.entries(tarballs)) {
+  let readme = '';
+  try {
+    readme = execFileSync('tar', ['-xzOf', tarball, 'package/README.md'], {
+      encoding: 'utf8',
+      stdio: 'pipe',
+    });
+  } catch {
+    // tar exits non-zero when the entry is absent; reported as missing below.
+  }
+  if (readme.trim()) log(`  ok  ${name}`);
+  else fail(`${name} has a missing or empty README.md, so its npm page would be blank`);
 }
 
 // -- install into a throwaway project outside the workspace ----------------
