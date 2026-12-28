@@ -18,6 +18,7 @@ import type {
   DeepReadonly,
   GroupRole,
   RecordChange,
+  VerifiedRecordDelegation,
 } from '../src/types/index.js';
 
 // See docs/spec/charters.md.
@@ -54,8 +55,8 @@ const about = (recordId: string): DataAssociation => ({
 
 const ROSTER = [on('admin', ANN), on('admin', BEN), ...[CAT, DAN, EVE].map((d) => on('member', d))];
 
-async function open(adapter: StackAdapter) {
-  stack = await Stack.open(adapter);
+async function open(adapter: StackAdapter, opts: Parameters<typeof Stack.open>[1] = {}) {
+  stack = await Stack.open(adapter, opts);
   await stack.defineType({ id: `${NOTE}@1`, name: 'Note', schema: { text: { kind: 'text' } } });
   await stack.defineType({
     id: `${POLL}@1`,
@@ -171,6 +172,27 @@ const rosterOf = async (role: GroupRole) =>
       ? [a.target.entityId]
       : [],
   );
+
+/** Reopens the stack, and returns ANN's session acting as its owner by signed delegation. */
+const actingAsOwner = async (families: string[]) => {
+  const verifyDelegation = async (): Promise<VerifiedRecordDelegation> => ({
+    kind: 'record',
+    subjectId: OWNER,
+    principalId: ANN,
+    families,
+    verbs: ['create', 'read', 'update', 'delete'],
+    cids: ['zdpuA'],
+    issuers: [OWNER],
+    notBefore: null,
+    expiresAt: null,
+  });
+  await open(await MemoryAdapter.open({ ownerEntityId: OWNER }), { verifyDelegation });
+  return stack.asActor({
+    subjectId: OWNER,
+    principalId: ANN,
+    delegationChain: [new Uint8Array([1])],
+  });
+};
 
 const removeCat: CharterChange = { action: 'remove-member', entityId: CAT };
 const recallAnn: CharterChange = { action: 'remove-admin', entityId: ANN };
@@ -354,6 +376,35 @@ describe('rules', () => {
     expect(await rosterOf('member')).toEqual([EVE]);
   });
 
+  test("the owner's own software is held to what its subject is", async () => {
+    await charter(CHARTER_TEMPLATES.twoAdmins);
+    const view = stack.asActor({ principalId: OWNER, subjectId: ANN });
+    const remove = () => view.editAssociations(groupId, [removes('member', CAT)]);
+    await expect(remove()).rejects.toThrow(/remove-member/);
+    await vote(BEN, await openPoll(BEN, [removeCat]), [removeCat]);
+    await remove();
+  });
+
+  test('a delegation acting as the owner writes no _group, even one naming the family', async () => {
+    const view = await actingAsOwner(['_group']);
+    await stack.patchContent('_config', { rosterId: groupId });
+    const refused = async () => {
+      for (const write of [
+        () => view.editAssociations(groupId, [removes('member', CAT)]),
+        () => view.patchContent(groupId, { name: 'x' }),
+        () => view.delete(groupId),
+        () => view.create('_group@1', { name: 'x' }),
+      ]) {
+        await expect(write()).rejects.toThrow(StackPermissionError);
+      }
+    };
+    expect(await view.get(groupId)).not.toBeNull();
+    await refused();
+    await charter({ rules: [rule('remove-member', 'member', { count: 1 })] });
+    await refused();
+    await edit(ANN, removes('member', CAT));
+  });
+
   test('a contained app is refused whatever its user may do', async () => {
     await charter({ rules: [rule('remove-member', 'member', { count: 1 })] });
     const app = stack.asActor({ principalId: APP, subjectId: ANN });
@@ -432,6 +483,16 @@ describe('which ballots approve', () => {
       'a poll with an invalid scoreMax',
       async () =>
         vote(BEN, await openPoll(BEN, [removeCat], { content: { scoreMax: 0 } }), [removeCat]),
+    ],
+    [
+      'a ballot migrated to a later version',
+      async () => {
+        const poll = await openPoll(BEN, [removeCat]);
+        const id = await vote(BEN, poll, [removeCat]);
+        const { name, schema } = (await stack.getType(`${VOTE}@1`))!;
+        await stack.defineType({ id: `${VOTE}@2`, name, schema });
+        await stack.commitMigration(id, `${VOTE}@2`, ballot(poll, [removeCat]));
+      },
     ],
     [
       'a poll linked to another record',
@@ -669,29 +730,9 @@ describe('terms', () => {
   });
 
   test("end a delegation acting as the owner on the stack's own roster", async () => {
-    const adapter = await MemoryAdapter.open({ ownerEntityId: OWNER });
-    stack = await Stack.open(adapter, {
-      verifyDelegation: async () => ({
-        kind: 'record',
-        subjectId: OWNER,
-        principalId: ANN,
-        families: [NOTE],
-        verbs: ['read'],
-        cids: ['zdpuA'],
-        issuers: [OWNER],
-        notBefore: null,
-        expiresAt: null,
-      }),
-    });
-    await stack.defineType({ id: `${NOTE}@1`, name: 'Note', schema: { text: { kind: 'text' } } });
-    groupId = await makeGroup();
+    const view = await actingAsOwner([NOTE]);
     await stack.patchContent('_config', { rosterId: groupId });
     await charter(TERM);
-    const view = stack.asActor({
-      subjectId: OWNER,
-      principalId: ANN,
-      delegationChain: [new Uint8Array([1])],
-    });
     await view.query({ filter: { baseId: NOTE } });
     tick(10 * DAY);
     await expect(view.query({ filter: { baseId: NOTE } })).rejects.toThrow(DelegationRefusedError);

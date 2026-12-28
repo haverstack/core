@@ -162,9 +162,10 @@ a tie among them.
   and ballot edits; closing early is setting it to now. Readers count ballots as they
   stand and never test a ballot's timestamps against it. No timestamp a reader sees
   moves only when a voter changes their vote — deletes, restores and migrations move
-  `updatedAt` too — and a [charter](../spec/charters.md#approvals) counts ballots as they
-  stand too, so nothing needs a deadline enforced against the stack's clocks. An app that ignores `closesAt` can still change a ballot after
-  it, and readers cannot tell.
+  `updatedAt` too — and a [charter](../spec/charters.md#approvals) counts ballots as
+  they stand too, so nothing needs a deadline enforced against the stack's clocks. An
+  app that ignores `closesAt` can still change a ballot after it, and readers cannot
+  tell.
 - **Ballot visibility is the grant system, and @1 is honest about it: polls are open
   ballot by default.** Members with read access to the group's records see who voted
   for what — right for when-to-meet and most small-group decisions. A semi-secret

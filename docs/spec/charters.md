@@ -81,11 +81,12 @@ await member.create(
 
 **The option's `id` is what a ballot approves.** It names the action, the Group and the person, so rewording a poll after people have voted can't make their ballots approve something else.
 
-**Ballots are read as the poll type [counts them](../commons/poll.md#counting-methods)**: soft-deleted ones count for nothing, a voter's first ballot stands, and a score above 0 is a yes. A charter asks four more things:
+**Ballots are read as the poll type [counts them](../commons/poll.md#counting-methods)**: soft-deleted ones count for nothing, a voter's first ballot stands, and a score above 0 is a yes. A charter asks five more things:
 
 - **The voter is counted by the rule now**, on the roster [in force](#terms). A ballot from someone who has left stops counting, and one from someone who joined after the poll opened counts.
 - **The voter was the last to write the ballot.** Anyone holding `update-any` on `vote` can edit another's ballot, so a ballot someone else has touched approves nothing.
 - **The voter wrote it themselves**, or through [the owner's own software](./access-control.md#delegation-principal-and-subject). A contained app [holds none of its user's standing on a roster](./access-control.md#who-a-grant-reaches), so a ballot it writes for them is a voice in the poll and not an approval.
+- **The poll and the ballot are both `@1`.** Core reads no other version, so one migrated to a later version approves nothing.
 - **They are all on one poll.** Ballots on two polls about the same change are not added together.
 
 **Carrying out a change spends its approval.** A poll counts only if it was opened after the last time that same change was made, so recalling someone once doesn't let anyone recall them again after they are reinstated. Until then an approval stands, and any requester the rule counts may act on it. A voter takes theirs back by changing or deleting their ballot. `closesAt` is not read, since [the deadline is for writers](../commons/poll.md#conventions).
@@ -124,7 +125,12 @@ await stack.create('_charter@1', { groupId, ...CHARTER_TEMPLATES.recall });
 
 ## What a charter does not bind
 
-**Whoever acts as the owner.** The owner's authority is unconditional, so a charter binds only admins and members acting as themselves. Someone holding [a delegation from the owner](./access-control.md#acting-as-the-owner) that reaches `_group` acts as the owner, and is bound by none of its rules. A Group that means its charter to hold keeps its key offline and leaves `_group` out of the delegations it signs. Where the Group is [the stack's own roster](./identity.md#the-stacks-own-roster), removing an admin, or their term running out, ends their delegation as well.
+**The owner acting alone.** Its authority is unconditional, so whoever signs in with the owner's key, the owner's own software included, is held to no rule, and neither is an unscoped `Stack`. Where a Group owns the stack, that key is the Group's, so a Group that means its charter to hold keeps its key offline.
+
+**Acting for someone else, or for the owner, is no way around a charter:**
+
+- **The owner's own software acting for someone** is held to what the charter asks of that person.
+- **[A signed delegation acting as the owner](./access-control.md#acting-as-the-owner) can't write a `_group` at all**, even one naming that family. Managing a Group [asks the principal to be the owner](./identity.md#group), and here the principal is the key the chain ends at. So an admin who acts as the Group for everything else changes its roster as themselves, under its charter.
 
 **The host, and anyone with [direct adapter access](./trust-model.md#direct-adapter-access-is-full-trust)**, for whom no rule here holds.
 
