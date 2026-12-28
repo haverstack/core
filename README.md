@@ -19,7 +19,7 @@ The key idea: apps talk to the Haverstack library, not to a storage format direc
 ## How apps share a stack
 
 - **One app, one stack:** the app embeds `adapter-local` and owns the file directly. This is the simple, common case.
-- **Multiple apps, one stack:** run a server (local or hosted) that owns the file, and have each app connect through `adapter-api` — the same client works against `localhost` or a remote provider.
+- **Multiple apps, one stack:** run a server (local or hosted) that owns the file, and have each app connect through `adapter-api` — the same client works against `localhost` or a remote provider. Whoever runs a hosted server can read what the stack holds: see [What to expect from a community host](./docs/guides/community-host.md).
 
 Don't point more than one app at the same stack file with `adapter-local`. Nothing enforces permissions at that layer — `appId` is self-reported and grants aren't checked — so direct file access is a full-trust, single-owner arrangement, not a way to share data between apps. See [Concurrency & storage ownership](./docs/spec/adapters.md#concurrency--storage-ownership) in the spec for the full rationale.
 
