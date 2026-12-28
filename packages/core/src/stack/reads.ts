@@ -12,25 +12,19 @@
  * None of these is a public API.
  */
 
-import { groupRoleFromAssociations, isGroupRecord } from '../access.js';
-import type { RecordResolver } from '../access.js';
 import { StackBadRequestError } from '../errors.js';
 import { filtersContent } from '../query-validation.js';
 import { EVERY_RECORD, SYSTEM_TYPES } from '../types/index.js';
 import type { Stack } from './stack.js';
 import type {
   AppContent,
-  ConfigContent,
-  DataAssociation,
   EntityContent,
   EntityId,
   GrantContent,
-  GroupRole,
   InstallContent,
   RevocationContent,
   SuccessionContent,
   QueryResult,
-  RecordId,
   StackQuery,
   StackRecord,
 } from '../types/index.js';
@@ -213,21 +207,6 @@ export async function findSuccession(
 }
 
 /**
- * The associations of the stack's own roster, or null when `_config` names
- * none. A designated Record that is not a live `_group` names nobody, so
- * it reads as an empty roster, never as no roster. `read` hides deleted
- * Records, as Stack.get() does. See docs/spec/identity.md
- * § The stack's own roster.
- */
-export async function loadStackRoster(read: RecordResolver): Promise<DataAssociation[] | null> {
-  const config = await read(SYSTEM_TYPES.CONFIG);
-  const rosterId = (config?.content as ConfigContent | undefined)?.rosterId;
-  if (rosterId === undefined) return null;
-  const roster = await read(rosterId);
-  return roster && isGroupRecord(roster) ? (roster.associations ?? []) : [];
-}
-
-/**
  * Every `_grant` Record, cursor-walked through an unscoped query: a grant
  * decides who may read, so it can't sit behind a read check. Unlisted ones
  * count, as listing decides nothing about what a grant confers; deleted
@@ -240,30 +219,4 @@ export async function loadGrantRecords(
     filter: { typeId: `${SYSTEM_TYPES.GRANT}@1`, includeUnlisted: true },
   });
   return records as (StackRecord & { content: GrantContent })[];
-}
-
-/**
- * The role `entityId` holds on every roster that holds it, keyed by group
- * id — the one reading of which rosters reach an entity. A roster is a
- * live `_group`'s relationships: a Record outside the family or a deleted
- * Group reaches nobody, and unlisted ones count, as for grants above. See
- * docs/spec/access-control.md § Record-level permissions.
- */
-export async function loadRosterRoles(
-  run: (query: StackQuery) => Promise<QueryResult>,
-  entityId: EntityId,
-): Promise<Map<RecordId, GroupRole>> {
-  const groups = await queryAllPages(run, {
-    filter: {
-      baseId: SYSTEM_TYPES.GROUP,
-      relatedTo: { target: { kind: 'entity', entityId } },
-      includeUnlisted: true,
-    },
-  });
-  const roles = new Map<RecordId, GroupRole>();
-  for (const group of groups) {
-    const role = groupRoleFromAssociations(group.associations, entityId);
-    if (role) roles.set(group.id, role);
-  }
-  return roles;
 }

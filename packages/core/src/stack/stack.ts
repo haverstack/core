@@ -137,6 +137,8 @@ import {
   noRosterRefusal,
   pageOf,
 } from './governance-log.js';
+import { validateCharter } from '../charters.js';
+import { loadCharters, loadStackRoster } from './rosters.js';
 import { applyAssociationEdits, associationDelta } from '../associations/identity.js';
 import { validateGrantActions, validateGrantee, validateGrantBaseId } from '../grants.js';
 import type { GrantQuery } from '../grants.js';
@@ -153,7 +155,6 @@ import {
   findSuccession,
   queryAllPages,
   loadRevokedCids,
-  loadStackRoster,
   loadSuccessions,
   lookupEntityByDid,
 } from './reads.js';
@@ -251,8 +252,9 @@ function throwValidation(
 
 /**
  * Every problem `content` has as a record of `typeId`: its schema, plus the
- * rules the `_grant`, `_install` and `_config` families hold their content
- * to on top of one. Owed by every write that sets content, whatever shape it takes.
+ * rules the `_grant`, `_install`, `_config` and `_charter` families hold
+ * their content to on top of one. Owed by every write that sets content,
+ * whatever shape it takes.
  */
 function typedContentErrors(
   typeId: TypeId,
@@ -266,6 +268,7 @@ function typedContentErrors(
     ...validateGrantActions(typeId, content),
     ...validateInstall(typeId, content),
     ...validateRosterId(typeId, content),
+    ...validateCharter(typeId, content),
   ];
 }
 
@@ -337,7 +340,7 @@ export class Stack implements StackClient {
           ownerEntityId: () => this.ownerEntityId,
           revocations: () => loadRevokedCids((q) => this.query(q)),
           successions: () => loadSuccessions((q) => this.query(q)),
-          stackRoster: () => loadStackRoster((id) => this.get(id)),
+          stackRoster: async () => (await loadStackRoster(this, () => loadCharters(this))).value,
         });
         return verified;
       };

@@ -204,8 +204,8 @@ sense for it.
 - **`decided-by`** —
   `{ kind: 'relationship', label: 'decided-by', target: { kind: 'record', recordId: <poll> } }`
   means a [`poll`](./poll.md) is what settled this record: the event a scheduling poll
-  picked, the task a group voted to take on. Provenance only — like the poll itself, it
-  confers nothing and gates no write.
+  picked, the task a group voted to take on. Provenance only: it confers
+  nothing and gates no write.
 
 Cross-type conventions are governed like fields: proposing one is proposing it for
 every record in every stack, so the bar is correspondingly higher.

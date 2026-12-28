@@ -16,7 +16,8 @@ import {
 } from '../grants.js';
 import { ARGUMENTS_INVALID, StackValidationError } from '../errors.js';
 import { assertFamilyId } from '../query-validation.js';
-import { loadGrantRecords, loadRosterRoles } from './reads.js';
+import { loadGrantRecords } from './reads.js';
+import { loadCharters, loadRosterRoles } from './rosters.js';
 import { Lazy } from '../lazy.js';
 import { SYSTEM_TYPES } from '../types/index.js';
 import type { GrantQuery } from '../grants.js';
@@ -53,7 +54,10 @@ export async function listTypeGrants(
   // the entity belongs to also currently applies to them. Shares
   // grantCoversGrantee() with the access checks, so a listing can't
   // disagree with them about who a grant covers.
-  const rosters = new Lazy(() => loadRosterRoles((q) => stack.query(q), query.entityId));
+  const rosters = new Lazy(async () => {
+    const roles = await loadRosterRoles(stack, query.entityId, () => loadCharters(stack));
+    return roles.value;
+  });
   const result: (StackRecord & { content: GrantContent })[] = [];
   for (const r of all) {
     const covers = await grantCoversGrantee(r.content, query.entityId, {

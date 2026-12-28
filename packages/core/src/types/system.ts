@@ -2,7 +2,7 @@
  * Content shapes for the reserved `_`-prefixed system types.
  */
 
-import type { Grantee } from './associations.js';
+import type { Grantee, GroupRole } from './associations.js';
 import type { TypeId, BaseId, FileId, AppId, EntityId, RecordId } from './ids.js';
 
 /**
@@ -177,6 +177,48 @@ export type SuccessionContent = {
   commitment: string;
 };
 
+/**
+ * The changes to a Group a charter can put to a rule. The array is the
+ * source of truth, as GRANT_ACTIONS is.
+ */
+export const CHARTER_ACTIONS = [
+  'add-member',
+  'remove-member',
+  'add-admin',
+  'remove-admin',
+  'delete',
+  'undelete',
+] as const;
+
+export type CharterAction = (typeof CHARTER_ACTIONS)[number];
+
+/**
+ * One way to approve an action: enough of those standing at `by` on the
+ * roster, the requester among them. Exactly one of `count` and `moreThan`
+ * is set. See docs/spec/charters.md § Rules.
+ */
+export type CharterRule = {
+  action: CharterAction;
+  by: GroupRole;
+  /** How many must approve. */
+  count?: number;
+  /** The share of them that approvals must exceed: 0.5 is a majority. */
+  moreThan?: number;
+};
+
+/**
+ * Content for _charter records: what changing one Group's roster takes. An
+ * action with no rule takes one admin. See docs/spec/charters.md.
+ */
+export type CharterContent = {
+  /** The `_group` it governs. A binding: immutable, and unique among charters. */
+  groupId: RecordId;
+  /** Alternatives: any one rule naming an action is enough for it. */
+  rules: CharterRule[];
+  /** How long an admin's standing lasts before it lapses to a member's. */
+  adminTermDays?: number;
+};
+
 /** Content for _config records — one singleton per stack, created on initialization. */
 export type ConfigContent = {
   /**
@@ -208,4 +250,6 @@ export const SYSTEM_TYPES = {
   REVOCATION: '_revocation',
   /** A record that one identity follows another. See SuccessionContent. */
   SUCCESSION: '_succession',
+  /** What changing a Group's roster takes. See CharterContent. */
+  CHARTER: '_charter',
 } as const;

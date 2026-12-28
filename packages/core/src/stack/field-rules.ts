@@ -20,7 +20,7 @@ import type { DeepReadonly } from '../types/index.js';
  */
 export const isUnset = (value: unknown): boolean => value === undefined || value === '';
 
-export type BindingField = 'did' | 'appId' | 'successor';
+export type BindingField = 'did' | 'appId' | 'successor' | 'groupId';
 
 interface Binding {
   field: BindingField;
@@ -52,6 +52,8 @@ const BINDINGS: ReadonlyMap<string, DeepReadonly<Binding[]>> = new Map([
   ],
   // One install answers for each app; see docs/spec/apps.md § The `_install` record.
   [SYSTEM_TYPES.INSTALL, [{ field: 'appId', unique: true }]],
+  // One charter governs each Group; see docs/spec/charters.md § Who writes one.
+  [SYSTEM_TYPES.CHARTER, [{ field: 'groupId', unique: true }]],
 ]);
 
 export const bindingsOf = (family: string): DeepReadonly<Binding[]> => BINDINGS.get(family) ?? [];

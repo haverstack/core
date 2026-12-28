@@ -126,4 +126,25 @@ export const systemTypeDefinitions = (): DefineTypeOptions[] => [
       commitment: { kind: 'string', required: true },
     },
   },
+  {
+    id: `${SYSTEM_TYPES.CHARTER}@1`,
+    name: 'Charter',
+    schema: {
+      groupId: { kind: 'string', required: true },
+      rules: {
+        kind: 'array',
+        required: true,
+        items: {
+          kind: 'object',
+          properties: {
+            action: { kind: 'string', required: true },
+            by: { kind: 'string', required: true },
+            count: { kind: 'number' },
+            moreThan: { kind: 'number' },
+          },
+        },
+      },
+      adminTermDays: { kind: 'number' },
+    },
+  },
 ];
