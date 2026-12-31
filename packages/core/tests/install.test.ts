@@ -883,6 +883,250 @@ describe('commitMigration() for an installed app', () => {
   });
 });
 
+describe('migrating into a family the app doesn’t own', () => {
+  const NOTE_FAMILY = 'com.example.notes/note';
+  const COMMONS_TYPE = { id: COMMONS_NOTE, name: 'Note', schema: { text: { kind: 'text' } } };
+  const INTO = [{ from: NOTE_FAMILY, to: COMMONS_NOTE }];
+
+  const graduating = (overrides: Partial<AppManifest> = {}): AppManifest =>
+    manifest({
+      types: [NOTE_1_TYPE, COMMONS_TYPE as AppManifest['types'][number]],
+      requests: [...MIGRATING, { baseId: 'org.haverstack/note', actions: ['create'] }],
+      migratesInto: INTO,
+      ...overrides,
+    });
+
+  const graduate = (id: string, to = COMMONS_NOTE) =>
+    stack.asEntity(APP_DID).commitMigration(id, to, { text: 'hello' });
+
+  test('the approved move is admitted, with create alone on the target', async () => {
+    const record = await install(graduating());
+    expect(record.content.migratesInto).toEqual(INTO);
+    expect(record.content.defines).toEqual([NOTE_1]);
+    const note = await stack.create(NOTE_1, { text: 'hello' });
+    const migrated = await graduate(note.id);
+    expect(migrated.typeId).toBe(COMMONS_NOTE);
+    expect(migrated.updatedBy).toEqual({ subjectId: APP_DID });
+  });
+
+  test('the app’s own migrateAll() carries its listed records across', async () => {
+    await install(graduating());
+    const note = await stack.create(NOTE_1, { text: 'hello' });
+    const scoped = stack.asEntity(APP_DID);
+    // The app's side of the wire: its sweep and commits answered by its scoped view.
+    const remote = Object.assign(await MemoryAdapter.open({ ownerEntityId: OWNER }), {
+      getType: scoped.getType.bind(scoped),
+      listTypes: scoped.listTypes.bind(scoped),
+      queryRecords: ({ filter, limit }: { filter: { typeId?: string }; limit?: number }) =>
+        scoped.query({ filter: { typeId: filter.typeId, includeDeleted: true }, limit }),
+      commitMigration: (id: string, to: string, content: Record<string, unknown>) =>
+        scoped.commitMigration(id, to, content),
+    });
+    const app = await Stack.open(remote as unknown as MemoryAdapter, {
+      migrations: [
+        migration(
+          NOTE_1_TYPE,
+          typeHandle({ id: COMMONS_NOTE, name: 'Note', schema: { text: { kind: 'text' } } }),
+          ({ fields }) => fields({}),
+        ),
+      ],
+    });
+    expect(await app.migrateAll(NOTE_FAMILY, { sweep: 'listed' })).toEqual({
+      migrated: 1,
+      skipped: 0,
+    });
+    expect(await stack.get(note.id)).toMatchObject({
+      typeId: COMMONS_NOTE,
+      content: { text: 'hello' },
+    });
+  });
+
+  test('without an approved entry, no grant admits it', async () => {
+    await install(
+      graduating({
+        migratesInto: undefined,
+        requests: [
+          ...MIGRATING,
+          { baseId: 'org.haverstack/note', actions: ['create', 'read-any', 'update-any'] },
+        ],
+      }),
+    );
+    const note = await stack.create(NOTE_1, { text: 'hello' });
+    await expect(graduate(note.id)).rejects.toThrow(StackPermissionError);
+  });
+
+  test('an entry admits nothing without update-any on the source and create on the target', async () => {
+    for (const requests of [
+      MIGRATING,
+      [
+        { baseId: NOTE_FAMILY, actions: ['read-any', 'update-own'] },
+        { baseId: 'org.haverstack/note', actions: ['create'] },
+      ] as AppManifest['requests'],
+    ]) {
+      await install(graduating({ requests }));
+      const note = await stack.create(NOTE_1, { text: 'hello' });
+      await expect(graduate(note.id)).rejects.toThrow(StackPermissionError);
+    }
+  });
+
+  test('an entry covers one source family and one target version', async () => {
+    const MEMO_1 = 'com.example.notes/memo@1';
+    const memo = { id: MEMO_1, name: 'Memo', schema: { text: { kind: 'text' } } } as const;
+    await install(
+      graduating({
+        types: [...graduating().types, memo],
+        requests: [
+          ...graduating().requests,
+          { baseId: 'com.example.notes/memo', actions: ['read-any', 'update-any'] },
+        ],
+      }),
+    );
+    await stack.defineType({ ...memo, id: 'org.haverstack/note@2', name: 'Note' });
+    const note = await stack.create(NOTE_1, { text: 'hello' });
+    await expect(graduate(note.id, 'org.haverstack/note@2')).rejects.toThrow(StackPermissionError);
+    const other = await stack.create(MEMO_1, { text: 'hello' });
+    await expect(graduate(other.id)).rejects.toThrow(StackPermissionError);
+  });
+
+  test('the move is one way: a restore back out is refused', async () => {
+    await install(
+      graduating({
+        requests: [
+          ...MIGRATING,
+          { baseId: 'org.haverstack/note', actions: ['create', 'read-any', 'update-any'] },
+        ],
+      }),
+    );
+    const note = await stack.create(NOTE_1, { text: 'hello' });
+    await graduate(note.id);
+    await expect(stack.asEntity(APP_DID).restoreVersion(note.id, 1)).rejects.toThrow(
+      StackPermissionError,
+    );
+    expect((await stack.restoreVersion(note.id, 1)).typeId).toBe(NOTE_1);
+  });
+
+  test('a delegated request, an unlinked key and an uninstalled app are refused', async () => {
+    await install(graduating());
+    const note = await stack.create(NOTE_1, { text: 'hello' });
+    const content = { text: 'hello' };
+    for (const entityId of [PERSON, OTHER_DID]) {
+      for (const r of graduating().requests) {
+        await stack.grantType(r.baseId, {
+          actions: r.actions,
+          grantee: { kind: 'entity', entityId },
+        });
+      }
+    }
+    await expect(
+      stack
+        .asActor({ principalId: APP_DID, subjectId: PERSON })
+        .commitMigration(note.id, COMMONS_NOTE, content),
+    ).rejects.toThrow(StackPermissionError);
+    await expect(
+      stack.asEntity(OTHER_DID).commitMigration(note.id, COMMONS_NOTE, content),
+    ).rejects.toThrow(StackPermissionError);
+
+    await stack.uninstallApp('com.example.notes');
+    for (const r of graduating().requests) {
+      await stack.grantType(r.baseId, {
+        actions: r.actions,
+        grantee: { kind: 'entity', entityId: APP_DID },
+      });
+    }
+    await expect(graduate(note.id)).rejects.toThrow(StackPermissionError);
+  });
+
+  test('new content may reference only files the app can already read', async () => {
+    const withPhoto = { ...COMMONS_TYPE, schema: { photo: { kind: 'file-ref' } } };
+    await install(graduating({ types: [NOTE_1_TYPE, withPhoto as AppManifest['types'][number]] }));
+    const note = await stack.create(NOTE_1, { text: 'hello' });
+    const owners = await stack.putAttachment(new Uint8Array([1, 2, 3]), { mimeType: 'image/png' });
+    await expect(
+      stack
+        .asEntity(APP_DID)
+        .commitMigration(note.id, COMMONS_NOTE, { photo: owners.content.fileId }),
+    ).rejects.toThrow(StackPermissionError);
+  });
+
+  test('the plan shows an added and a removed entry, and neither is empty', async () => {
+    await install(graduating({ migratesInto: [] }));
+    const added = await stack.planInstall(graduating(), { did: APP_DID });
+    expect(added).toMatchObject({ migrationsAdded: INTO, migrationsRemoved: [] });
+    expect(isPlanEmpty(added)).toBe(false);
+    await apply(added);
+    expect(isPlanEmpty(await stack.planInstall(graduating(), { did: APP_DID }))).toBe(true);
+
+    const removed = await stack.planInstall(graduating({ migratesInto: undefined }), {
+      did: APP_DID,
+    });
+    expect(removed).toMatchObject({ migrationsAdded: [], migrationsRemoved: INTO });
+    expect(isPlanEmpty(removed)).toBe(false);
+    expect((await apply(removed)).content).not.toHaveProperty('migratesInto');
+    const note = await stack.create(NOTE_1, { text: 'hello' });
+    await expect(graduate(note.id)).rejects.toThrow(StackPermissionError);
+  });
+
+  test('a fingerprint reads the list as a set, and an empty one as none', async () => {
+    const more = [...INTO, { from: NOTE_FAMILY, to: 'org.haverstack/article@1' }];
+    const print = async (migratesInto: AppManifest['migratesInto']) =>
+      (await stack.planInstall(graduating({ migratesInto }), { did: APP_DID })).fingerprint;
+    expect(await print(more)).toBe(await print([...more].reverse()));
+    expect(await print([])).toBe(await print(undefined));
+    expect(await print(more)).not.toBe(await print(INTO));
+  });
+
+  test('an upgrade may migrate from a family only an earlier manifest listed', async () => {
+    await install(manifest());
+    const plan = await stack.planInstall(
+      graduating({ types: [COMMONS_TYPE as AppManifest['types'][number]] }),
+      { did: APP_DID },
+    );
+    expect(plan.migrationsAdded).toEqual(INTO);
+    expect((await apply(plan)).content.migratesInto).toEqual(INTO);
+  });
+
+  test.each([
+    [
+      'a source the app doesn’t define',
+      { from: 'com.example.notes/memo', to: COMMONS_NOTE },
+      'from',
+    ],
+    [
+      'a source it doesn’t own',
+      { from: 'org.haverstack/note', to: 'com.example.tags/tag@1' },
+      'from',
+    ],
+    ['a target family with no version', { from: NOTE_FAMILY, to: 'org.haverstack/note' }, 'to'],
+    ['a system target', { from: NOTE_FAMILY, to: '_attachment@1' }, 'to'],
+    ['a target of its own', { from: NOTE_FAMILY, to: NOTE_1 }, 'to'],
+  ])('%s is refused in a manifest and in an _install alike', async (_, entry, field) => {
+    const { appId, name, requests } = graduating();
+    for (const attempt of [
+      () => stack.planInstall(graduating({ migratesInto: [entry] }), { did: APP_DID }),
+      () =>
+        stack.create<InstallContent>('_install@1', {
+          appId,
+          name,
+          requests,
+          defines: [NOTE_1],
+          migratesInto: [entry],
+        }),
+    ]) {
+      const refused = await attempt().catch((e: unknown) => e);
+      expect(refused).toBeInstanceOf(StackValidationError);
+      expect((refused as StackValidationError).errors.map((e) => e.path)).toEqual([
+        `migratesInto[0].${field}`,
+      ]);
+    }
+  });
+
+  test('an entry listed twice is refused', async () => {
+    await expect(
+      stack.planInstall(graduating({ migratesInto: [...INTO, ...INTO] }), { did: APP_DID }),
+    ).rejects.toThrow(StackValidationError);
+  });
+});
+
 describe("migrateAll({ sweep: 'listed' })", () => {
   test('migrates live, listed records and counts the deleted ones it passed over', async () => {
     stack = await Stack.open(await MemoryAdapter.open({ ownerEntityId: OWNER }), {

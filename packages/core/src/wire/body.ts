@@ -341,14 +341,14 @@ export function parseMigrationBody(body: unknown): WireMigrationRequest {
 /**
  * Parse a `POST /installs` body, `{ manifest }`, into the manifest
  * `planInstall()` takes. Each type is read as a `POST /types` body is.
- * Which families a manifest may define, and which requests the grant rules
- * allow, are `planInstall()`'s to judge. See docs/spec/wire-format.md § Installs.
+ * Which families a manifest may define or migrate into, and which requests
+ * the grant rules allow, are `planInstall()`'s to judge. See docs/spec/wire-format.md § Installs.
  */
 export function parseInstallBody(body: unknown): AppManifest {
   const b = requireKnownBody(body, ['manifest'], 'install body');
   const m = requireKnownBody(
     requiredObject(b, 'manifest', 'install body'),
-    ['appId', 'name', 'version', 'types', 'requests'],
+    ['appId', 'name', 'version', 'types', 'requests', 'migratesInto'],
     'manifest',
   );
   const manifest: AppManifest = {
@@ -375,6 +375,15 @@ export function parseInstallBody(body: unknown): AppManifest {
   if (m.version !== undefined) {
     if (typeof m.version !== 'string') fieldError('manifest.version', 'version must be a string');
     manifest.version = m.version;
+  }
+  if (m.migratesInto !== undefined) {
+    manifest.migratesInto = nestedArray(m, 'manifest', 'migratesInto').map((entry, i) => {
+      const path = `manifest.migratesInto[${i}]`;
+      if (typeof entry !== 'object' || entry === null || Array.isArray(entry))
+        fieldError(path, 'a migration must be an object');
+      const move = requireKnownBody(entry, ['from', 'to'], path);
+      return { from: nestedString(move, path, 'from'), to: nestedString(move, path, 'to') };
+    });
   }
   return manifest;
 }

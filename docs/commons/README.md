@@ -111,7 +111,12 @@ different postures for different types.
 3. **Migrate in later.** An existing app with its own type can pass `Stack.open()` a
    migration into the commons type when ready and commit it with `migrateAll()` — a
    migration path may cross type families (see
-   [Type migrations](../spec/data-model.md#type-migrations)).
+   [Type migrations](../spec/data-model.md#type-migrations)). An app the owner doesn't
+   run asks for the move in its manifest: a `migratesInto` entry naming its family and
+   the commons version, with `update-any` on its own family and `create` on the commons
+   one. Once the owner approves, it runs
+   `migrateAll(MyNoteV1.baseId, { sweep: 'listed' })` itself (see
+   [Migrating into a family the app doesn't own](../spec/apps.md#migrating-into-a-family-the-app-doesnt-own)).
    - _Buys:_ you can ship on your own schema now and take up native interop when it
      suits you.
    - _Costs:_ a migration to write, and a place to find for each field the commons type

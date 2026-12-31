@@ -11,8 +11,8 @@
  *
  * An install claims the families it defines, one install per family. That
  * claim is what lets a contained app commit migrations within its own
- * families without the owner running its code — see
- * ScopedStack.commitMigration().
+ * families, and out of them into a version the owner approved, without
+ * the owner running its code — see ScopedStack.commitMigration().
  *
  * This module holds the parts that read an install as data: the write-time
  * shape rules, the family claim, and the plan diff. The verbs that write
@@ -31,6 +31,7 @@ import type {
   EntityId,
   GrantContent,
   InstallContent,
+  InstallMigration,
   InstallRequest,
   RecordId,
   RelationshipAssociation,
@@ -40,13 +41,14 @@ import type {
 import type { DefineTypeOptions } from './stack/client.js';
 import type { ValidationError } from './validate.js';
 
-/** What an app ships: the types it defines and the grants it asks for. */
+/** What an app ships: the types it defines, and the grants and migrations it asks for. */
 export type AppManifest = {
   appId: AppId;
   name: string;
   version?: string;
   types: DefineTypeOptions[];
   requests: InstallRequest[];
+  migratesInto?: InstallMigration[];
 };
 
 /** A request on a family this install does not define, and who owns that family. */
@@ -86,6 +88,9 @@ export type InstallPlan = {
   newVersions: TypeId[];
   requestsAdded: InstallRequest[];
   requestsRemoved: InstallRequest[];
+  /** Moves out of the app's own families the install doesn't allow yet. */
+  migrationsAdded: InstallMigration[];
+  migrationsRemoved: InstallMigration[];
   /** Requests on families the manifest does not define — the ones an approval most needs to show. */
   foreignRequests: ForeignRequest[];
   /** Every manifest type `installApp()` would define or redefine. */
@@ -238,9 +243,64 @@ export function validateRequests(
 }
 
 /**
- * An `_install`'s `defines` and `requests`, asked of its content on every
- * write. A schema can say both are lists; only this can say what their
- * entries must name. See docs/spec/apps.md § The `_install` record.
+ * A `migratesInto` list as every write of one holds it: each entry from a
+ * family in `claimed` that is the app's own, to a version of one that is
+ * neither the app's nor the system's, and each pair listed once.
+ * See docs/spec/apps.md § Migrating into a family the app doesn't own.
+ */
+export function validateMigratesInto(
+  entries: DeepReadonly<unknown[]>,
+  appId: AppId,
+  claimed: ReadonlySet<BaseId>,
+): ValidationError[] {
+  const errors: ValidationError[] = [];
+  const seen = new Set<string>();
+  entries.forEach((entry, i) => {
+    const { from, to } = (entry ?? {}) as Partial<Record<keyof InstallMigration, unknown>>;
+    const at = `migratesInto[${i}]`;
+    if (typeof from !== 'string' || !claimed.has(from) || familyStanding(from, appId) !== 'own') {
+      errors.push({
+        path: `${at}.from`,
+        message: `Expected a family the app defines, not "${String(from)}"`,
+      });
+    }
+    const target = typeof to === 'string' ? parseTypeId(to) : null;
+    if (!target) {
+      errors.push({ path: `${at}.to`, message: 'Expected a versioned TypeId' });
+      return;
+    }
+    const standing = familyStanding(target.baseId, appId);
+    if (standing === 'system') {
+      errors.push({
+        path: `${at}.to`,
+        message: `"${target.baseId}" is a system type; no app can migrate into it`,
+      });
+    } else if (standing === 'own') {
+      errors.push({
+        path: `${at}.to`,
+        message: `"${target.baseId}" is the app's own; defining a version is what allows migrating to it`,
+      });
+    }
+    const pair = migrationKey({ from: String(from), to: String(to) });
+    if (seen.has(pair)) {
+      errors.push({ path: at, message: `"${String(from)}" into "${String(to)}" is listed twice` });
+    }
+    seen.add(pair);
+  });
+  return errors;
+}
+
+/** One string per move, for comparing and ordering them. */
+const migrationKey = (m: InstallMigration): string => `${m.from} ${m.to}`;
+
+/** Whether two entries name the same source family and the same target version. */
+export const sameMigration = (a: InstallMigration, b: InstallMigration): boolean =>
+  migrationKey(a) === migrationKey(b);
+
+/**
+ * An `_install`'s `defines`, `requests` and `migratesInto`, asked of its
+ * content on every write. A schema can say each is a list; only this can
+ * say what the entries must name. See docs/spec/apps.md § The `_install` record.
  */
 export function validateInstall(typeId: TypeId, content: unknown): ValidationError[] {
   if (baseIdOf(typeId) !== SYSTEM_TYPES.INSTALL) return [];
@@ -263,6 +323,9 @@ export function validateInstall(typeId: TypeId, content: unknown): ValidationErr
     });
   }
   if (Array.isArray(c?.requests)) errors.push(...validateRequests(c.requests, 'requests'));
+  if (Array.isArray(c?.migratesInto) && typeof c.appId === 'string') {
+    errors.push(...validateMigratesInto(c.migratesInto, c.appId, claimedFamilies(c)));
+  }
   return errors;
 }
 
@@ -308,7 +371,9 @@ export function isPlanEmpty(plan: DeepReadonly<InstallPlan>): boolean {
     plan.newVersions.length === 0 &&
     plan.typeChanges.length === 0 &&
     plan.requestsAdded.length === 0 &&
-    plan.requestsRemoved.length === 0
+    plan.requestsRemoved.length === 0 &&
+    plan.migrationsAdded.length === 0 &&
+    plan.migrationsRemoved.length === 0
   );
 }
 
@@ -329,6 +394,11 @@ export async function planFingerprint(plan: Omit<InstallPlan, 'fingerprint'>): P
     })),
   );
   const request = (r: InstallRequest) => ({ baseId: r.baseId, actions: [...r.actions].sort() });
+  const migrations = (list: InstallMigration[]) =>
+    byKey(
+      list.map((m) => ({ from: m.from, to: m.to })),
+      migrationKey,
+    );
   return sha256Hex(
     JSON.stringify({
       appId: manifest.appId,
@@ -336,6 +406,7 @@ export async function planFingerprint(plan: Omit<InstallPlan, 'fingerprint'>): P
       version: manifest.version ?? null,
       types: byKey(types, (t) => t.id),
       requests: byKey(manifest.requests.map(request), (r) => r.baseId),
+      migratesInto: migrations(manifest.migratesInto ?? []),
       did: plan.did,
       existing: existing && {
         name: existing.content.name,
@@ -346,6 +417,8 @@ export async function planFingerprint(plan: Omit<InstallPlan, 'fingerprint'>): P
       newVersions: [...plan.newVersions].sort(),
       requestsAdded: byKey(plan.requestsAdded.map(request), (r) => r.baseId),
       requestsRemoved: byKey(plan.requestsRemoved.map(request), (r) => r.baseId),
+      migrationsAdded: migrations(plan.migrationsAdded),
+      migrationsRemoved: migrations(plan.migrationsRemoved),
       // Follows from the manifest, but hashed because the owner is shown it.
       foreignRequests: byKey(
         plan.foreignRequests.map((r) => ({ ...request(r), owner: r.owner })),

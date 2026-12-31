@@ -321,6 +321,18 @@ describe('parseInstallBody', () => {
       ),
     ).toBe('manifest.requests[0].actions[0]');
   });
+
+  test('reads migratesInto as strictly as the rest', () => {
+    const move = { from: 'com.example.notes/note', to: 'org.haverstack/note@1' };
+    const read = (migratesInto: unknown) =>
+      parseInstallBody({ manifest: { ...manifest, migratesInto } });
+    expect(read([move]).migratesInto).toEqual([move]);
+    expect(pathOf(() => read({}))).toBe('manifest.migratesInto');
+    expect(pathOf(() => read([1]))).toBe('manifest.migratesInto[0]');
+    expect(pathOf(() => read([{ ...move, to: 1 }]))).toBe('manifest.migratesInto[0].to');
+    expect(() => read([{ from: move.from }])).toThrow(StackBadRequestError);
+    expect(() => read([{ ...move, fields: {} }])).toThrow(StackBadRequestError);
+  });
 });
 
 // The library and the wire answer one malformed value with one error, so a

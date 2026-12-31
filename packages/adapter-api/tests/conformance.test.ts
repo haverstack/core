@@ -1166,6 +1166,13 @@ describe('error response fixtures', () => {
             ifVersionOf(fixture),
           );
         }
+        if (fixture.method === 'POST' && fixture.path.endsWith('/migrate')) {
+          const { toTypeId, content } = fixture.requestBody as {
+            toTypeId: string;
+            content: Record<string, unknown>;
+          };
+          return adapter.commitMigration(idFromPath(fixture.path), toTypeId, content);
+        }
         throw new Error(`no dispatch wired for error fixture "${fixture.name}"`);
       };
 

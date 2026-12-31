@@ -108,6 +108,16 @@ export const systemTypeDefinitions = (): DefineTypeOptions[] => [
           },
         },
       },
+      migratesInto: {
+        kind: 'array',
+        items: {
+          kind: 'object',
+          properties: {
+            from: { kind: 'string', required: true },
+            to: { kind: 'string', required: true },
+          },
+        },
+      },
     },
   },
   {

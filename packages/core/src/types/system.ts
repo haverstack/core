@@ -123,6 +123,16 @@ export type GrantContent = TypeGrant & {
 export type InstallRequest = Omit<GrantContent, 'grantee'>;
 
 /**
+ * One move out of an app's own families that its manifest asks for: every
+ * Record of `from`, at any version, into the one version `to` names.
+ * See docs/spec/apps.md § Migrating into a family the app doesn't own.
+ */
+export type InstallMigration = {
+  from: BaseId;
+  to: TypeId;
+};
+
+/**
  * Content for _install records: what the owner approved of an app's
  * manifest, one live record per `appId`. See docs/spec/apps.md.
  */
@@ -141,6 +151,8 @@ export type InstallContent = {
   defines: TypeId[];
   /** The grants each of the app's keys holds. */
   requests: InstallRequest[];
+  /** The families outside its own the app may migrate its Records into. Absent means none. */
+  migratesInto?: InstallMigration[];
 };
 
 /** Content for _attachment records — one per upload, tracks file metadata. */

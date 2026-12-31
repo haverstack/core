@@ -33,6 +33,28 @@ export const installRequestFixtures: ConformanceFixture<
     responseBody: { status: 'pending' },
   },
   {
+    name: 'install-request-migrates-into-commons',
+    description:
+      'POST /installs with a manifest whose migratesInto asks to move records of a family the ' +
+      'app defines into a version of one it does not own is read like any other and answers ' +
+      '202 until the owner approves it. Adding an entry to an approved manifest, or removing ' +
+      'one, is pending again in the same way.',
+    method: 'POST',
+    path: '/installs',
+    requestBody: {
+      manifest: {
+        ...INSTALL_MANIFEST,
+        requests: [
+          { baseId: 'com.example.notes/note', actions: ['create', 'read-any', 'update-any'] },
+          { baseId: 'org.haverstack/note', actions: ['create', 'read-any'] },
+        ],
+        migratesInto: [{ from: 'com.example.notes/note', to: 'org.haverstack/note@1' }],
+      },
+    },
+    responseStatus: 202,
+    responseBody: { status: 'pending' },
+  },
+  {
     name: 'install-request-already-installed',
     description:
       'POST /installs with a manifest whose plan for this key is empty — the install is live, ' +

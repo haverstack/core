@@ -20,7 +20,7 @@ import type { SplitQuery } from '../query-validation.js';
 import { baseIdOf, fileRefFields } from '../schema.js';
 import { copy } from '../copy.js';
 import { familyPolicy } from './family-policy.js';
-import { claimedFamilies, familyStanding, INSTALL_APP_LABEL, linkedIds } from '../install.js';
+import { claimedFamilies, INSTALL_APP_LABEL, linkedIds } from '../install.js';
 import {
   findFirstMatch,
   loadGrantRecords,
@@ -45,7 +45,6 @@ import type {
   GrantAction,
   GrantContent,
   Grantee,
-  InstallContent,
   QueryResult,
   Reach,
   RecordVerb,
@@ -503,9 +502,9 @@ export class ScopeAuthority {
 
   /**
    * Whether this request is an installed app, acting as itself, migrating
-   * `record` within families its one live install claims, to a version the
-   * owner approved, holding `update-any` on each directly.
-   * See docs/spec/apps.md § Migrating an installed app's types.
+   * `record` out of a family its live install claims, to a version the
+   * owner approved: one it defines, or one `migratesInto` names for that
+   * family. See docs/spec/apps.md § Migrating an installed app's types.
    */
   async installMayMigrate(
     record: StackRecord,
@@ -514,21 +513,16 @@ export class ScopeAuthority {
   ): Promise<boolean> {
     const principal = this.principalId;
     if (!principal || this.delegated) return false;
-    const families = new Set([baseIdOf(record.typeId), baseIdOf(toTypeId)]);
+    const from = baseIdOf(record.typeId);
+    const to = baseIdOf(toTypeId);
 
-    const installs = await loadInstallRecords(this.stack);
-    let install: (StackRecord & { content: InstallContent }) | undefined;
-    for (const family of families) {
-      const claimants = installs.filter((r) => claimedFamilies(r.content).has(family));
-      if (claimants.length !== 1) return false;
-      if (familyStanding(family, claimants[0]!.content.appId) !== 'own') return false;
-      if (install && install.id !== claimants[0]!.id) return false;
-      install = claimants[0];
-    }
-    if (!install || install.deletedAt) return false;
-    if (!Array.isArray(install.content.defines) || !install.content.defines.includes(toTypeId)) {
-      return false;
-    }
+    const install = (await loadInstallRecords(this.stack)).find(
+      (r) => !r.deletedAt && claimedFamilies(r.content).has(from),
+    );
+    if (!install) return false;
+    const { defines, migratesInto = [] } = install.content;
+    const defined = defines.includes(toTypeId);
+    if (!defined && !migratesInto.some((m) => m.from === from && m.to === toTypeId)) return false;
 
     let linked = false;
     for (const cardId of linkedIds(install, INSTALL_APP_LABEL)) {
@@ -540,9 +534,15 @@ export class ScopeAuthority {
     if (!linked) return false;
 
     // Grants naming the app itself: an install reaches only families the
-    // owner named it to, whoever else holds them.
-    const held = await this.familiesConveying(principal, PRINCIPAL_SIDE, ['update-any'], snapshot);
-    return [...families].every((family) => held.includes(family));
+    // owner named it to, whoever else holds them. A family the app doesn't
+    // own only gains a Record, so `create` is what it takes there.
+    const holds = async (action: GrantAction, family: BaseId) =>
+      (await this.familiesConveying(principal, PRINCIPAL_SIDE, [action], snapshot)).includes(
+        family,
+      );
+    return (
+      (await holds('update-any', from)) && (await holds(defined ? 'update-any' : 'create', to))
+    );
   }
 
   /** Names of the type's top-level file-ref fields — the content-reference half of referencesFileId matching. */

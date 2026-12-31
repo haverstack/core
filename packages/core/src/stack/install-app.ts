@@ -28,7 +28,9 @@ import {
   namespaceOf,
   ownTypeIds,
   planFingerprint,
+  sameMigration,
   sameRequest,
+  validateMigratesInto,
   validateRequests,
 } from '../install.js';
 import { copy } from '../copy.js';
@@ -59,6 +61,7 @@ import type {
   InstallContent,
   InstallRequest,
   StackRecord,
+  TypeId,
 } from '../types/index.js';
 import type { ValidationError } from '../validate.js';
 import type { Stack } from './stack.js';
@@ -72,10 +75,9 @@ export async function planInstall(
   // The plan's own copy: an approval re-plans and checks the fingerprint,
   // so changing either copy afterwards cannot change what is applied.
   const manifest = copy(submitted);
-  checkManifest(manifest, did);
-
   const installs = await loadInstallRecords(stack);
   const existing = installs.find((r) => r.content.appId === manifest.appId) ?? null;
+  checkManifest(manifest, did, existing?.content.defines ?? []);
   const ownVersions = ownTypeIds(manifest);
   const ownFamilies = new Set(ownVersions.map(baseIdOf));
 
@@ -89,6 +91,8 @@ export async function planInstall(
   const claimed = existing ? claimedFamilies(existing.content) : new Set<BaseId>();
   const defined = new Set(existing?.content.defines ?? []);
   const prior = existing?.content.requests ?? [];
+  const migratesInto = manifest.migratesInto ?? [];
+  const priorMigrations = existing?.content.migratesInto ?? [];
   const foreignRequests: ForeignRequest[] = [];
   for (const r of manifest.requests) {
     const standing = familyStanding(r.baseId, manifest.appId);
@@ -129,6 +133,10 @@ export async function planInstall(
     newVersions: ownVersions.filter((id) => !defined.has(id)),
     requestsAdded: manifest.requests.filter((r) => !prior.some((p) => sameRequest(p, r))),
     requestsRemoved: prior.filter((p) => !manifest.requests.some((r) => sameRequest(p, r))),
+    migrationsAdded: migratesInto.filter((m) => !priorMigrations.some((p) => sameMigration(p, m))),
+    migrationsRemoved: priorMigrations.filter(
+      (p) => !migratesInto.some((m) => sameMigration(p, m)),
+    ),
     foreignRequests,
     typeChanges,
     newKey:
@@ -163,6 +171,8 @@ export async function installApp(
     baseId: r.baseId,
     actions: [...r.actions],
   }));
+  // Stored only when there is one, so an empty list and none are one manifest.
+  const migratesInto = manifest.migratesInto?.length ? manifest.migratesInto : undefined;
 
   let install: StackRecord;
   if (!existing) {
@@ -174,6 +184,7 @@ export async function installApp(
         ...(manifest.version !== undefined && { version: manifest.version }),
         defines,
         requests,
+        ...(migratesInto && { migratesInto }),
       },
       { associations: [installAppLink(card.id)] },
     );
@@ -181,7 +192,13 @@ export async function installApp(
     const current = existing.deletedAt ? await stack.undelete(existing.id) : existing;
     install = await stack.patchContent(
       existing.id,
-      { name: manifest.name, version: manifest.version ?? null, defines, requests },
+      {
+        name: manifest.name,
+        version: manifest.version ?? null,
+        defines,
+        requests,
+        migratesInto: migratesInto ?? null,
+      },
       { ifVersion: current.version },
     );
     if (!linkedIds(install, INSTALL_APP_LABEL).includes(card.id)) {
@@ -213,8 +230,12 @@ export async function uninstallApp(
   return record as StackRecord & { content: InstallContent };
 }
 
-/** A manifest's own shape, and every request held to grantType()'s rules. */
-function checkManifest(manifest: AppManifest, did: EntityId): void {
+/**
+ * A manifest's own shape, every request held to grantType()'s rules, and
+ * every migration to the families the install would claim: the manifest's,
+ * and those in `defined`, the versions already approved.
+ */
+function checkManifest(manifest: AppManifest, did: EntityId, defined: TypeId[]): void {
   const errors: ValidationError[] = [];
   if (typeof did !== 'string' || !did.startsWith('did:')) {
     errors.push({ path: 'did', message: 'Expected a DID' });
@@ -258,6 +279,8 @@ function checkManifest(manifest: AppManifest, did: EntityId): void {
     }
   });
   errors.push(...validateRequests(manifest.requests, 'requests'));
+  const claimed = claimedFamilies({ defines: [...defined, ...manifest.types.map((t) => t.id)] });
+  errors.push(...validateMigratesInto(manifest.migratesInto ?? [], manifest.appId, claimed));
   if (errors.length > 0) throw new StackValidationError(errors, ARGUMENTS_INVALID);
 }
 

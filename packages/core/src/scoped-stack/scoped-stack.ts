@@ -1087,8 +1087,8 @@ export class ScopedStack implements StackClient {
 
   /**
    * Refuse migrating `record` to `toTypeId` unless this request is the owner
-   * acting alone, or an installed app within its own families migrating a
-   * live record — see ScopeAuthority.installMayMigrate(). commitMigration()
+   * acting alone, or an installed app moving a live record of its own
+   * families — see ScopeAuthority.installMayMigrate(). commitMigration()
    * and a cross-family restore ask it after the write gate.
    * See docs/spec/access-control.md § What a grant covers.
    */
@@ -1100,7 +1100,7 @@ export class ScopedStack implements StackClient {
     if (this.#authority.ownerActingAlone) return;
     if (!(await this.#authority.installMayMigrate(record, toTypeId, snapshot))) {
       throw new StackPermissionError(
-        `Only the stack owner, or an installed app within the type families it defines, may migrate a record to ${toTypeId}`,
+        `Only the stack owner, or an installed app the owner approved for it, may migrate a record from ${baseIdOf(record.typeId)} to ${toTypeId}`,
       );
     }
     // The install arm's own condition, asked once authority is settled: an

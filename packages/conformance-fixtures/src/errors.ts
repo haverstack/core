@@ -77,6 +77,21 @@ export const errorResponseFixtures: ConformanceFixture<unknown, WireError>[] = [
     responseBody: { error: { code: 'permission', message: 'Permission denied' } },
   },
   {
+    name: 'error-permission-denied-migrate-unapproved-target',
+    description:
+      "POST /records/:id/migrate from an installed app into a family outside the app's own " +
+      'returns 403 / code "permission" when no migratesInto entry of its install names that ' +
+      'source family and target version, whatever grants it holds: a grant on the target is not ' +
+      "the owner's approval of the move. Assumes the setup of " +
+      'commit-migration-installed-app-into-commons with no migratesInto on the install, and ' +
+      'read-any and update-any granted on org.haverstack/note besides create.',
+    method: 'POST',
+    path: '/records/1hk153x00001/migrate',
+    requestBody: { toTypeId: 'org.haverstack/note@1', content: { text: 'Hello' } },
+    responseStatus: 403,
+    responseBody: { error: { code: 'permission', message: 'Permission denied' } },
+  },
+  {
     name: 'error-permission-denied-attachment-non-owner-create',
     description:
       'POST /records creating an _attachment@1 record is refused for any non-owner ' +

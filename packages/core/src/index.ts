@@ -182,6 +182,7 @@ export type {
   GrantContent,
   GrantGrantee,
   InstallContent,
+  InstallMigration,
   InstallRequest,
   RevocationContent,
   SuccessionContent,
