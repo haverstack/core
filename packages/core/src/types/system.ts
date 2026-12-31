@@ -151,7 +151,7 @@ export type InstallContent = {
   defines: TypeId[];
   /** The grants each of the app's keys holds. */
   requests: InstallRequest[];
-  /** The families outside its own the app may migrate its Records into. Absent means none. */
+  /** The moves out of its own families the app may make. Absent means none. */
   migratesInto?: InstallMigration[];
 };
 
