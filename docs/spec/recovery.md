@@ -31,7 +31,7 @@ Core reads and writes none of this, since [key custody is not its job](./identit
 
 **A 1-of-1 phrase is the key.** Whoever reads it holds the key, as does any group holding `k` shares.
 
-**Only the offline identity key's phrase restores the same identity.** The kit and the shares let the old identity say who follows it, and a stack that recorded the commitment on the old identity's card can [record that succession](./identity.md#succession). That [rotates nothing](./identity.md#deferred-key-rotation): the new DID is a different identity with a card of its own. [Grants and roster entries](./identity.md#what-moves-and-what-stays) naming the old one move to it, ownership of a stack does not, and the delegations the old one issued end.
+**Only the offline identity key's phrase restores the same identity.** The kit and the shares let the old identity say who follows it, and a stack that recorded the commitment on the old identity's card can [record that succession](./identity.md#succession). That [rotates nothing](./identity.md#deferred-key-rotation): the new DID is a different identity with a card of its own. [Grants and roster entries](./identity.md#what-moves-and-what-stays) naming the old one move to it, [ownership of a stack](./identity.md#succeeding-the-owner) moves too if the old one held it, and the delegations the old one issued end.
 
 ## Keys a device holds
 
