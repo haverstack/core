@@ -111,13 +111,17 @@ different postures for different types.
 3. **Migrate in later.** An existing app with its own type can pass `Stack.open()` a
    migration into the commons type when ready and commit it with `migrateAll()` — a
    migration path may cross type families (see
-   [Type migrations](../spec/data-model.md#type-migrations)).
+   [Type migrations](../spec/data-model.md#type-migrations)). The commit takes owner
+   authority: an installed app running under its own key is refused (see
+   [Migrating an installed app's types](../spec/apps.md#migrating-an-installed-apps-types)).
+   If your app is meant to be installed under its own key, start with posture 1 or 2 for
+   the types where you want commons reach.
    - _Buys:_ you can ship on your own schema now and take up native interop when it
      suits you.
    - _Costs:_ a migration to write, and a place to find for each field the commons type
-     doesn't declare. It is a one-time cost paid by the app author, not a per-user
-     export ritual. Until it runs, your records have only the reach your own type gives
-     them.
+     doesn't declare. The app author pays that once, but the migration runs per stack:
+     for an installed app, each stack's owner has to run it once. Until it runs, your
+     records have only the reach your own type gives them.
 
 Consumers should filter by exact `typeId` when they need commons semantics, and use
 `isCompatible()` with the read-compat core when they want maximum reach.
