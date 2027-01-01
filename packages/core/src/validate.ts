@@ -542,16 +542,22 @@ const collectKeyErrors = (
   prefix: string,
   errors: ValidationError[],
   depth: number,
+  ancestors: object[] = [],
 ): void => {
   // The walk stops one level deeper than the longest filter path can
   // reach, so a name this never inspects is a name no filter can address.
   // Array nesting spends a level here and a segment there alike.
   if (depth > MAX_VALIDATION_DEPTH) return;
+  if (value === null || typeof value !== 'object') return;
+  // Silent, because validateContent reports the circular reference. Only
+  // ancestors count: a value shared by siblings is legal, and a bad name in
+  // it is owed an error at each path.
+  if (ancestors.includes(value)) return;
+  const next = [...ancestors, value];
   if (Array.isArray(value)) {
-    value.forEach((item, i) => collectKeyErrors(item, `${prefix}[${i}]`, errors, depth + 1));
+    value.forEach((item, i) => collectKeyErrors(item, `${prefix}[${i}]`, errors, depth + 1, next));
     return;
   }
-  if (value === null || typeof value !== 'object') return;
   for (const [key, child] of Object.entries(value)) {
     const path = prefix ? `${prefix}.${key}` : key;
     if (PATH_METACHARACTER_RE.test(key)) {
@@ -562,7 +568,7 @@ const collectKeyErrors = (
           `(${CONTENT_KEY_PATH_METACHARACTERS.join(' ')}) and cannot be used as a field name`,
       });
     }
-    collectKeyErrors(child, path, errors, depth + 1);
+    collectKeyErrors(child, path, errors, depth + 1, next);
   }
 };
 

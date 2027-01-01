@@ -1009,10 +1009,6 @@ export class Stack implements StackClient {
     ];
     if (patchErrors.length > 0) throw new StackValidationError(patchErrors);
 
-    // The patch is what travels, so the patch is what's measured — a
-    // small patch against a large record is not an oversized request.
-    assertContentSize(patch, this.capabilities.limits.contentBytes, 'Patch');
-
     const type = await this.getTypeCached(existing.typeId);
     if (!type) {
       throw new StackBadRequestError(`Unknown type: "${existing.typeId}"`);
@@ -1021,6 +1017,10 @@ export class Stack implements StackClient {
 
     const contentErrors = typedContentErrors(existing.typeId, merged, type.schema);
     if (contentErrors.length > 0) throw new StackValidationError(contentErrors);
+
+    // The patch is what travels, so the patch is what's measured — a
+    // small patch against a large record is not an oversized request.
+    assertContentSize(patch, this.capabilities.limits.contentBytes, 'Patch');
 
     await checkContentWrite(this, this.delegationVerifier, existing.typeId, merged, existing);
     return merged;

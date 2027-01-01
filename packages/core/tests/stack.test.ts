@@ -6369,6 +6369,40 @@ describe('limits.contentBytes pre-check', () => {
     );
   });
 
+  test('patchContent() reports an invalid, oversized patch as invalid', async () => {
+    const limitedStack = await openLimited(64);
+    const record = await limitedStack.create(NOTE_V1, { text: 'small' });
+
+    await expect(
+      limitedStack.patchContent(record.id, { undeclared: 'x'.repeat(200) }),
+    ).rejects.toThrow(StackValidationError);
+  });
+
+  test('circular content is refused as invalid, and a patch leaves the record unchanged', async () => {
+    const limitedStack = await openLimited(64);
+    await limitedStack.defineType({
+      id: 'com.example/list@1',
+      name: 'List',
+      schema: { xs: { kind: 'array', open: true } },
+    });
+    const record = await limitedStack.create('com.example/list@1', { xs: [1] });
+    const a: unknown[] = [];
+    a.push(a, a);
+
+    for (const write of [
+      () => limitedStack.create('com.example/list@1', { xs: a }),
+      () => limitedStack.patchContent(record.id, { xs: a }),
+    ]) {
+      const err = await write().then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+      expect(err).toBeInstanceOf(StackValidationError);
+      expect((err as StackValidationError).message).toMatch(/circular reference/);
+    }
+    expect((await limitedStack.get(record.id))?.content).toEqual({ xs: [1] });
+  });
+
   test('a null contentBytes never throws, regardless of size', async () => {
     await expect(stack.create(NOTE_V1, { text: 'x'.repeat(100000) })).resolves.toBeDefined();
   });
