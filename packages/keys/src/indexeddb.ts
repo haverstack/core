@@ -10,6 +10,7 @@ import type { DeepReadonly } from '@haverstack/core';
 import { didFromPublicKey } from '@haverstack/core/did';
 import type { DidKeypair } from '@haverstack/core/did';
 import { didCredentialFromKeypair } from '@haverstack/core/wire';
+import { KeyStoreError } from './errors.js';
 import type { KeyStore, StoredKey } from './key-store.js';
 
 const OBJECT_STORE = 'keys';
@@ -33,7 +34,12 @@ export class IndexedDBKeyStore implements KeyStore {
       'verify',
     ])) as CryptoKeyPair;
     const keypair: DidKeypair = { did: await didFromPublicKey(publicKey), publicKey, privateKey };
-    await this.run('readwrite', (keys) => keys.put(keypair, name));
+    try {
+      await this.run('readwrite', (keys) => keys.add(keypair, name));
+    } catch (err) {
+      if ((err as DOMException | null)?.name !== 'ConstraintError') throw err;
+      throw new KeyStoreError('key-exists', `The key store already holds "${name}".`);
+    }
     return didCredentialFromKeypair(keypair);
   }
 

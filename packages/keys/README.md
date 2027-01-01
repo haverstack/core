@@ -64,7 +64,7 @@ Show both phrase sets to be written down, and then drop them. **They are returne
 - **Record `successor` on your card in each stack at once**, by passing it in `ownerProfile` for your own. A stack acts only on [the commitment it recorded](https://github.com/haverstack/core/blob/main/docs/spec/identity.md#recording-it-on-a-card), so one that recorded none can't follow you to a new identity.
 - **Keep `device.delegation.bytes` on the device.** It isn't secret either, and the device can't act for you without it. Keep `device.delegation.cid` somewhere else as well: a revocation names it, and a lost device can't tell you what it was.
 
-Creating a key replaces any the store already holds under `deviceName`.
+**A `deviceName` the store already holds is refused** with `KeyStoreError`, code `key-exists`, and the stored key stays as it was. If the app is interrupted after the device key was stored but before the phrases were shown, that identity is lost and its device key is still in the store: call `store.delete(deviceName)` before trying again.
 
 ### Acting from a device
 
@@ -103,6 +103,8 @@ const { credential, delegation } = await delegateDevice({
 ```
 
 It rebuilds the identity key in memory, signs with it and keeps nothing. Pass `expectedDid` whenever you know it: a sheet doesn't say which key it holds, and without it a kit typed in by mistake delegates from the wrong key.
+
+A taken `deviceName` is refused here too. To give a device a new key, use a new name, or delete the old key first with `store.delete(deviceName)`.
 
 ### Recovering by succession
 
@@ -224,7 +226,7 @@ const credential = await credentialFromStore(store, 'device'); // { did, sign }
 
 `credentialFromStore()` throws `KeyStoreError` with the code `no-key` when the store holds no key of that name. It doesn't create one, because a new key is a new DID that nothing has been delegated to.
 
-**`create()` replaces any key already under the name**, so check with `get()` first, as above. Two tabs doing that at the same moment can both create a key, and the later one wins; hold a [Web Lock](https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API) around it if your app opens in several tabs at once.
+**`create()` never replaces a key.** It throws `KeyStoreError` with the code `key-exists` when anything is stored under the name. To replace a key, call `delete()` and then `create()`; the old key can't be recovered. When two tabs or processes race on first run, one creates the key and the other gets `key-exists`, and can then `get()` the key the first one created.
 
 **Don't put the identity key or the successor key in a store.** A store is as safe as the device it is on, and it is lost with that device. Those two keys have to outlive every device, so they are [written down](#writing-a-key-down). No store has a method that takes an existing key. An app that signs as the identity itself, with no device key, keeps its working copy by the [Key custody](https://github.com/haverstack/core/blob/main/README.md#key-custody) recipes instead, and the key is still written down.
 
@@ -243,7 +245,8 @@ import { FileKeyStore } from '@haverstack/keys/node';
 const store = new FileKeyStore({ path: (name) => `/var/lib/my-app/keys/${name}.jwk.json` });
 ```
 
-- The file has mode `0600` however it came to be there: `create()` writes a new file and renames it into place, so a wider mode on an existing file doesn't survive. Windows ignores the mode.
+- `create()` gives a new file mode `0600`. A key file the app put there itself keeps the mode it was given. Windows ignores the mode.
+- **A crash in the middle of `create()` can leave an incomplete file.** `get()` then throws `invalid-key` and `create()` throws `key-exists` until you `delete()` it. `create()` never returned that key, so nothing is lost. `get()` also throws `invalid-key` while another process is still writing the file, so after losing a race, try again before you treat the file as incomplete.
 - **The key in it is not encrypted.** Any process running as the same user can read it, and so can whoever holds a backup of the disk. This is the floor the [Key custody](https://github.com/haverstack/core/blob/main/README.md#key-custody) recipes describe; a desktop app should plug in the OS keychain instead.
 - It is the JWK `exportDidPrivateKeyJwk()` returns, and any file holding one works. A file holding anything else throws `KeyStoreError` with the code `invalid-key`.
 - `path` receives the name as you gave it. Don't build a name from untrusted input.
@@ -252,11 +255,11 @@ const store = new FileKeyStore({ path: (name) => `/var/lib/my-app/keys/${name}.j
 
 Everything else takes a `KeyStore`, so to replace a default you pass a different object. Implement three methods:
 
-| Method         | Resolves to                        | Must                                                                                               |
-| -------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `create(name)` | `{ did, sign }`                    | Generate an Ed25519 key, replace any key under `name`, and resolve once it would survive a restart |
-| `get(name)`    | `{ did, sign }`, or `null` if none | Give the same `did` every time, for as long as the key is there                                    |
-| `delete(name)` | nothing                            | Remove the key, and do nothing if there is none. A `sign` already handed out may keep working      |
+| Method         | Resolves to                        | Must                                                                                                                                                                      |
+| -------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `create(name)` | `{ did, sign }`                    | Generate an Ed25519 key and resolve once it would survive a restart. Refuse a taken `name` with `KeyStoreError`, code `key-exists`, in one atomic step if the backend can |
+| `get(name)`    | `{ did, sign }`, or `null` if none | Give the same `did` every time, for as long as the key is there                                                                                                           |
+| `delete(name)` | nothing                            | Remove the key, and do nothing if there is none. A `sign` already handed out may keep working                                                                             |
 
 `did` is the key's `did:key`, which `didFromPublicKey()` from `@haverstack/core/did` derives. `sign(payload)` resolves to the raw 64-byte Ed25519 signature over exactly the bytes it is given. It may take as long as it needs, so it can prompt. If the user declines, or the store is locked, reject with an error of your own; the caller sees it unchanged. Don't resolve `get()` to `null` for that, since an app takes `null` to mean it should create a key.
 
@@ -269,12 +272,16 @@ import {
   importDidPrivateKeyJwk,
   signWithDid,
 } from '@haverstack/core/did';
+import { KeyStoreError } from '@haverstack/keys/store';
 import type { KeyStore } from '@haverstack/keys/store';
 
 const keychainStore: KeyStore = {
   async create(name) {
     const { did, privateKey } = await generateDidKeypair();
     const jwk = await exportDidPrivateKeyJwk(privateKey);
+    if ((await keychain.get(name)) !== null) {
+      throw new KeyStoreError('key-exists', `The keychain already holds "${name}".`);
+    }
     await keychain.set(name, JSON.stringify({ did, jwk }));
     return { did, sign: (payload) => signWithDid(privateKey, payload) };
   },
@@ -291,11 +298,13 @@ const keychainStore: KeyStore = {
 };
 ```
 
+The check in `create` followed by `set` isn't atomic: two processes can both pass it, and one key is lost. If your keychain has a call that adds a secret or fails if the name is taken, use that instead, and turn its failure into `key-exists`.
+
 To ask the user on every signature, read the secret inside `sign` instead, and keep the DID somewhere that needs no prompt.
 
 **A passkey** can't be the key itself. A WebAuthn signature covers the authenticator's own data and a hash of the challenge, never the bytes `sign` is given, so it doesn't verify as one. Use the passkey to _unlock_ an Ed25519 key, with the [PRF extension](https://www.w3.org/TR/webauthn-3/#prf-extension), which gives the same 32 secret bytes for the same passkey and salt:
 
-- `create` registers a passkey with PRF enabled and gets the PRF output. Some authenticators report only that PRF is enabled when they register a passkey, so if the output is missing, ask for it with a `navigator.credentials.get()` for the new passkey, which prompts a second time. `create` then derives an AES-GCM key from the output with HKDF, generates an Ed25519 keypair, and stores the private key encrypted under that AES key, beside the credential ID, the salt and the DID.
+- `create` refuses a taken name with `key-exists` before it prompts. It then registers a passkey with PRF enabled and gets the PRF output. Some authenticators report only that PRF is enabled when they register a passkey, so if the output is missing, ask for it with a `navigator.credentials.get()` for the new passkey, which prompts a second time. `create` then derives an AES-GCM key from the output with HKDF, generates an Ed25519 keypair, and stores the private key encrypted under that AES key, beside the credential ID, the salt and the DID. Store that record with a call that fails if the name has been taken since, such as IndexedDB's `add()`, and turn that failure into `key-exists` too.
 - `get` reads the record and returns its DID without prompting.
 - `sign` asks for the passkey, decrypts the private key, signs and drops it.
 - `delete` removes the record. The passkey itself stays in the user's password manager until they remove it there.

@@ -1,7 +1,7 @@
-import { chmod, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { IDBFactory } from 'fake-indexeddb';
+import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { DidKeypair } from '@haverstack/core/did';
 import {
@@ -11,7 +11,7 @@ import {
 } from '@haverstack/core/did';
 import { didCredentialFromKeypair } from '@haverstack/core/wire';
 import { FileKeyStore } from '../src/node.js';
-import { IndexedDBKeyStore, credentialFromStore } from '../src/store.js';
+import { IndexedDBKeyStore, KeyStoreError, credentialFromStore } from '../src/store.js';
 import type { KeyStore, StoredKey } from '../src/store.js';
 
 const payload = new TextEncoder().encode('payload');
@@ -25,6 +25,7 @@ class MemoryKeyStore implements KeyStore {
 
   async create(name: string): Promise<StoredKey> {
     const key = didCredentialFromKeypair(await generateDidKeypair());
+    if (this.keys.has(name)) throw new KeyStoreError('key-exists', `"${name}" is taken.`);
     this.keys.set(name, key);
     return key;
   }
@@ -49,6 +50,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   await rm(dir, { recursive: true });
 });
 
@@ -81,9 +83,20 @@ describe.each<[string, () => KeyStore]>([
     expect((await store.get('b'))?.did).toBe(b.did);
   });
 
-  test('creating a key replaces the one under its name', async () => {
+  test('creating a key under a taken name is refused, and the first key stays', async () => {
+    const store = open();
+    const { did } = await store.create('device');
+    await expect(store.create('device')).rejects.toMatchObject({
+      name: 'KeyStoreError',
+      code: 'key-exists',
+    });
+    expect((await store.get('device'))?.did).toBe(did);
+  });
+
+  test('deleting a key and creating it again gives a new key', async () => {
     const store = open();
     const first = await store.create('device');
+    await store.delete('device');
     const second = await store.create('device');
     expect(second.did).not.toBe(first.did);
     expect((await store.get('device'))?.did).toBe(second.did);
@@ -100,6 +113,17 @@ describe.each<[string, () => KeyStore]>([
       code: 'no-key',
     });
   });
+});
+
+test.each<[string, () => KeyStore]>([
+  ['IndexedDBKeyStore', () => new IndexedDBKeyStore()],
+  ['FileKeyStore', fileStore],
+])('%s: of two simultaneous creates, one makes the key and one is refused', async (_name, open) => {
+  const results = await Promise.allSettled([open().create('device'), open().create('device')]);
+  const created = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value.did] : []));
+  const refused = results.flatMap((r) => (r.status === 'rejected' ? [r.reason] : []));
+  expect(refused).toEqual([expect.objectContaining({ name: 'KeyStoreError', code: 'key-exists' })]);
+  expect(created).toEqual([(await open().get('device'))?.did]);
 });
 
 describe('IndexedDBKeyStore', () => {
@@ -133,6 +157,14 @@ describe('IndexedDBKeyStore', () => {
     await expectSigns(credential);
   });
 
+  test('a failure other than a taken name passes through unchanged', async () => {
+    const failure = new DOMException('The disk is full.', 'QuotaExceededError');
+    vi.spyOn(IDBObjectStore.prototype, 'add').mockImplementationOnce(() => {
+      throw failure;
+    });
+    await expect(new IndexedDBKeyStore().create('device')).rejects.toBe(failure);
+  });
+
   test('databases hold separate keys', async () => {
     await new IndexedDBKeyStore({ database: 'one' }).create('device');
     expect(await new IndexedDBKeyStore({ database: 'two' }).get('device')).toBeNull();
@@ -147,13 +179,24 @@ describe('FileKeyStore', () => {
     expect(await modeOf(pathOf('device'))).toBe(0o600);
   });
 
-  test('a key file replacing one with wider permissions has mode 0600', async () => {
-    await fileStore().create('device');
-    await writeFile(pathOf('device'), 'something else');
-    await chmod(pathOf('device'), 0o666);
-    const { did } = await fileStore().create('device');
-    expect(await modeOf(pathOf('device'))).toBe(0o600);
-    expect((await fileStore().get('device'))?.did).toBe(did);
+  test('an existing file that is not a key is refused, unchanged and unquoted', async () => {
+    await mkdir(join(dir, 'keys'));
+    await writeFile(pathOf('device'), 'secret text');
+    const refusal = await fileStore()
+      .create('device')
+      .catch((err: unknown) => err);
+    expect(refusal).toMatchObject({ name: 'KeyStoreError', code: 'key-exists' });
+    expect((refusal as Error).message).not.toContain('secret');
+    expect(await readFile(pathOf('device'), 'utf8')).toBe('secret text');
+  });
+
+  test('a write that fails leaves no file behind and rejects with its own error', async () => {
+    const probe = await open(join(dir, 'probe'), 'w');
+    await probe.close();
+    const failure = new Error('The disk is full.');
+    vi.spyOn(Object.getPrototypeOf(probe), 'sync').mockRejectedValueOnce(failure);
+    await expect(fileStore().create('device')).rejects.toBe(failure);
+    expect(await readdir(join(dir, 'keys'))).toEqual([]);
   });
 
   test('creating a key leaves no other file behind', async () => {
