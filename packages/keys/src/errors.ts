@@ -33,6 +33,8 @@ export class RecoveryError extends Error {
 export type KeyStoreErrorCode =
   /** The store holds no key of that name. */
   | 'no-key'
+  /** Something is already stored under the name, whether or not it is a valid key. */
+  | 'key-exists'
   /** What the store holds under the name is not an Ed25519 private key. */
   | 'invalid-key';
 

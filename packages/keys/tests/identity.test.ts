@@ -19,6 +19,7 @@ import {
   fromRecoveryPhrases,
   recoverIdentity,
 } from '../src/index.js';
+import { KeyStoreError } from '../src/store.js';
 import type { KeyStore, StoredKey } from '../src/store.js';
 
 class MemoryKeyStore implements KeyStore {
@@ -26,6 +27,7 @@ class MemoryKeyStore implements KeyStore {
 
   async create(name: string): Promise<StoredKey> {
     const key = didCredentialFromKeypair(await generateDidKeypair());
+    if (this.keys.has(name)) throw new KeyStoreError('key-exists', `"${name}" is taken.`);
     this.keys.set(name, key);
     return key;
   }
@@ -83,13 +85,22 @@ describe('createIdentity()', () => {
     expect(await verifyDidSignature(credential.did, signature, payload)).toBe(true);
   });
 
-  test('a refused split leaves the store as it was', async () => {
+  test('a taken device name is refused, and the stored key stays', async () => {
     const store = new MemoryKeyStore();
     const before = await store.create('laptop');
+    await expect(createIdentity({ store, deviceName: 'laptop' })).rejects.toMatchObject({
+      name: 'KeyStoreError',
+      code: 'key-exists',
+    });
+    expect([...store.keys]).toEqual([['laptop', before]]);
+  });
+
+  test('a refused split leaves no key behind', async () => {
+    const store = new MemoryKeyStore();
     await expect(
       createIdentity({ store, deviceName: 'laptop', shares: { threshold: 3, shares: 2 } }),
     ).rejects.toMatchObject({ code: 'invalid-split' });
-    expect(await store.get('laptop')).toBe(before);
+    expect(store.keys.size).toBe(0);
   });
 });
 
@@ -109,6 +120,15 @@ describe('a device delegation', () => {
       ['phone', later.credential.did],
     ]);
     expect(later.credential.did).not.toBe(device.credential.did);
+  });
+
+  test('a taken device name is refused, and the stored key stays', async () => {
+    const { store, did, identityPhrases } = await create();
+    const before = [...store.keys];
+    await expect(
+      delegateDevice({ identityPhrases, store, deviceName: 'laptop', expectedDid: did }),
+    ).rejects.toMatchObject({ name: 'KeyStoreError', code: 'key-exists' });
+    expect([...store.keys]).toEqual(before);
   });
 
   test("another key's phrases are refused before the store changes, given the expected DID", async () => {

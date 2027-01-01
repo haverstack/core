@@ -7,8 +7,8 @@
  * because it needs the filesystem.
  */
 
-import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, open, readFile, rm } from 'node:fs/promises';
+import type { FileHandle } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { DeepReadonly } from '@haverstack/core';
 import {
@@ -27,6 +27,16 @@ export type FileKeyStoreOptions = {
   path: (name: string) => string;
 };
 
+/** Opens a file only by creating it, so a caller holding the handle knows the file is its own. */
+const openNew = async (path: string): Promise<FileHandle> => {
+  try {
+    return await open(path, 'wx', 0o600);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+    throw new KeyStoreError('key-exists', `A file already exists at ${path}`);
+  }
+};
+
 export class FileKeyStore implements KeyStore {
   private readonly path: (name: string) => string;
 
@@ -39,14 +49,15 @@ export class FileKeyStore implements KeyStore {
     const jwk = JSON.stringify(await exportDidPrivateKeyJwk(keypair.privateKey));
     const path = this.path(name);
     await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-    // A mode applies only to a file being created, so the key goes into a new
-    // one: writing over an existing file would keep that file's mode.
-    const tempPath = `${path}.tmp-${randomUUID()}`;
+    const file = await openNew(path);
     try {
-      await writeFile(tempPath, jwk, { mode: 0o600, flag: 'wx', flush: true });
-      await rename(tempPath, path);
+      await file.writeFile(jwk);
+      await file.sync();
+      await file.close();
     } catch (err) {
-      await rm(tempPath, { force: true });
+      // A cleanup that fails too must not hide the error that led to it.
+      await file.close().catch(() => undefined);
+      await rm(path, { force: true }).catch(() => undefined);
       throw err;
     }
     return didCredentialFromKeypair(keypair);

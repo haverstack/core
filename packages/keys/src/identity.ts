@@ -51,7 +51,7 @@ export type CreatedIdentity = {
 
 export type CreateIdentityOptions = {
   store: KeyStore;
-  /** Any key the store already holds under this name is replaced. */
+  /** A name the store already holds is refused with `KeyStoreError` (`key-exists`). */
   deviceName: string;
   /** How to split the successor key. Defaults to 1-of-1. */
   shares?: { threshold: number; shares: number };
@@ -60,7 +60,7 @@ export type CreateIdentityOptions = {
 export type DelegateDeviceOptions = {
   identityPhrases: string[];
   store: KeyStore;
-  /** Any key the store already holds under this name is replaced. */
+  /** A name the store already holds is refused with `KeyStoreError` (`key-exists`). */
   deviceName: string;
   /** The identity's DID. Without it, another key's phrases are not noticed. */
   expectedDid?: string;
@@ -110,7 +110,7 @@ export const createIdentity = async ({
     identity: didCredentialFromKeypair(identity),
     successorDid: successor.did,
   });
-  // Last, since it replaces a stored key and a refused split should not.
+  // Last, so that a refused split leaves no key behind to block the retry.
   const device = await delegateTo(identity, store, deviceName);
   return { did: identity.did, commitment, device, identityPhrases, recoveryPhrases };
 };

@@ -18,8 +18,10 @@ export type StoredKey = Pick<DidCredential, 'did' | 'sign'>;
  */
 export interface KeyStore {
   /**
-   * Generate a key and keep it under `name`, replacing any key already there.
-   * Resolves once the key would survive a restart.
+   * Generate a key and keep it under `name`. Resolves once the key would
+   * survive a restart. A store must refuse a taken name with `KeyStoreError`
+   * (`key-exists`), in one atomic step where its backend can; where it can't,
+   * the store checks first and accepts the gap. To replace a key, `delete()` it.
    */
   create(name: string): Promise<StoredKey>;
   /**
