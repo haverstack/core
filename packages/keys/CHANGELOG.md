@@ -1,5 +1,18 @@
 # @haverstack/keys
 
+## 0.2.0
+
+### Minor Changes
+
+- [#555](https://github.com/haverstack/core/pull/555) [`174c364`](https://github.com/haverstack/core/commit/174c36412decd6ee67f09994ddfad4b3b155b93e) Thanks [@cuibonobo-agent](https://github.com/apps/cuibonobo-agent)! - `KeyStore.create()` never replaces a key. When anything is already stored under the name, it rejects with `KeyStoreError`, code `key-exists`, and so do `createIdentity()` and `delegateDevice()` for a taken `deviceName`.
+  - To replace a key, call `delete()` before `create()`, `createIdentity()` or `delegateDevice()`.
+  - A custom `KeyStore` must refuse a taken name the same way, in one atomic step where its backend can.
+  - `FileKeyStore` creates the key's file in place, so a crash in the middle of `create()` can leave an incomplete file. `delete()` it before creating the key again.
+
+### Patch Changes
+
+- [#550](https://github.com/haverstack/core/pull/550) [`3e8b8fd`](https://github.com/haverstack/core/commit/3e8b8fdaee452c389acbf7aa6a6e78e5ad7d5397) Thanks [@cuibonobo-agent](https://github.com/apps/cuibonobo-agent)! - Correct the README: a succession moves ownership of a stack to the new identity when the old one owned it. Clients and apps configured with the old owner's DID must be updated to the new one.
+
 ## 0.1.1
 
 ### Patch Changes
