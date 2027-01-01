@@ -1,6 +1,7 @@
 import { describe, test, expect } from 'vitest';
 import {
   validateContent,
+  validateContentKeys,
   validateSchemaShape,
   validatePatchValues,
   validateReservedKeys,
@@ -570,6 +571,35 @@ describe('validateReservedKeys', () => {
     const content = JSON.parse('{"__proto__": 1, "prototype": 2}') as Record<string, unknown>;
 
     expect(validateReservedKeys(content).map((e) => e.path)).toEqual(['__proto__', 'prototype']);
+  });
+});
+
+// -------------------------------------------------------
+// validateContentKeys
+// -------------------------------------------------------
+
+describe('validateContentKeys', () => {
+  // Two self-references, so a walk bounded only by depth would double at
+  // every level.
+  test('circular content is walked once and earns no error here', () => {
+    const a: unknown[] = [];
+    a.push(a, a);
+    expect(validateContentKeys({ xs: a })).toEqual([]);
+  });
+
+  test('a bad name in a self-referencing object is reported once', () => {
+    const meta: Record<string, unknown> = { 'a.b': 1 };
+    meta.left = meta;
+    meta.right = meta;
+    expect(validateContentKeys({ meta }).map((e) => e.path)).toEqual(['meta.a.b']);
+  });
+
+  test('a bad name in an object shared by siblings is reported at both paths', () => {
+    const shared = { 'a.b': 1 };
+    expect(validateContentKeys({ xs: [shared, shared] }).map((e) => e.path)).toEqual([
+      'xs[0].a.b',
+      'xs[1].a.b',
+    ]);
   });
 });
 
