@@ -575,7 +575,7 @@ describe('validateReservedKeys', () => {
 });
 
 // -------------------------------------------------------
-// validatePatchValues
+// validateContentKeys
 // -------------------------------------------------------
 
 describe('validateContentKeys', () => {
@@ -602,6 +602,10 @@ describe('validateContentKeys', () => {
     ]);
   });
 });
+
+// -------------------------------------------------------
+// validatePatchValues
+// -------------------------------------------------------
 
 describe('validatePatchValues', () => {
   test('an undefined value is rejected', () => {
